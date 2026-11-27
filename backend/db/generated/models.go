@@ -97,6 +97,34 @@ type Professional struct {
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ProfessionalScheduleBlock struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	Reason          pgtype.Text        `json:"reason"`
+	OperationKey    pgtype.UUID        `json:"operation_key"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	CancelledAt     pgtype.Timestamptz `json:"cancelled_at"`
+	CancelledBy     pgtype.UUID        `json:"cancelled_by"`
+}
+
+type ProfessionalScheduleBlockRevision struct {
+	ID               pgtype.UUID        `json:"id"`
+	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
+	BlockID          pgtype.UUID        `json:"block_id"`
+	ChangedBy        pgtype.UUID        `json:"changed_by"`
+	ChangedAt        pgtype.Timestamptz `json:"changed_at"`
+	PreviousStartsAt pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt   pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousReason   pgtype.Text        `json:"previous_reason"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	Reason           pgtype.Text        `json:"reason"`
+}
+
 type ProfessionalService struct {
 	ID              pgtype.UUID        `json:"id"`
 	EstablishmentID pgtype.UUID        `json:"establishment_id"`

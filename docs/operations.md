@@ -145,6 +145,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 - A migration `00007_establishment_operational_lock.sql` preserva estabelecimentos existentes e inicia o marcador como nulo. Seu `Down` recusa rollback enquanto houver marcador, para não reabilitar alteração de fuso após a criação de dados operacionais.
 - A migration `00008_establishment_logos.sql` preserva estabelecimentos existentes e inicia `logo_id` como nulo. Seu `Down` recusa rollback quando existe metadado de logo, pois o volume local não possui backup no escopo inicial e apagar as referências do banco poderia deixar arquivos órfãos.
 - A migration `00011_professional_weekly_schedule.sql` preserva os cadastros e vínculos existentes e começa com jornadas vazias. Seu `Down` recusa rollback enquanto houver períodos gravados para preservar as jornadas configuradas.
+- A migration `00012_professional_schedule_blocks.sql` acrescenta tabelas inicialmente vazias para bloqueios e revisões. Seu `Down` bloqueia as duas tabelas durante a verificação e recusa rollback enquanto houver bloqueios ou revisões gravados, inclusive de bloqueios cancelados.
 
 ### Diagnóstico de slugs legados em conflito
 
