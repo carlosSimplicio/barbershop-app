@@ -720,6 +720,60 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/schedule-blocks:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getProfessionalScheduleBlocks
+      summary: Consulta os bloqueios de agenda do profissional
+      description: O proprietário consulta profissionais ativos e inativos do próprio estabelecimento. O profissional consulta somente os próprios bloqueios após a troca obrigatória de senha. Motivos são internos. A leitura permanece disponível após expiração do acesso.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [upcoming, history]
+            default: upcoming
+          description: Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de bloqueios, fuso do estabelecimento e direito atual de escrita
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlocksResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/deactivation:
     parameters:
       - name: professional_id
@@ -1048,6 +1102,49 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProfessionalWorkPeriod"
+    ProfessionalScheduleBlock:
+      type: object
+      required: [id, starts_at, ends_at, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [upcoming, ongoing, ended, cancelled]
+          description: O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+        reason:
+          type: string
+          maxLength: 250
+          description: Motivo interno, omitido quando ausente.
+    ProfessionalScheduleBlocksResponse:
+      type: object
+      required: [professional_id, time_zone, can_write, items, limit, offset, has_more]
+      properties:
+        professional_id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        can_write:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
     ProfessionalServiceRequest:
       type: object
       additionalProperties: false

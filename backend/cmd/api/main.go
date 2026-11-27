@@ -29,6 +29,7 @@ import (
 	"barbershop-app/backend/internal/platform/ratelimit"
 	"barbershop-app/backend/internal/platform/storage"
 	"barbershop-app/backend/internal/professionals"
+	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
 
@@ -131,6 +132,8 @@ func run() error {
 	professionalServices := offerings.NewService(professionalServicesStore, writeEntitlements)
 	professionalScheduleStore := schedule.NewPostgresStore(pool)
 	professionalSchedule := schedule.NewService(professionalScheduleStore, writeEntitlements)
+	scheduleBlocksStore := blocks.NewPostgresStore(pool)
+	scheduleBlocks := blocks.NewService(scheduleBlocksStore, writeEntitlements)
 	professionalStore := professionals.NewPostgresStore(pool)
 	professionalService := professionals.NewService(professionalStore, passwords, writeEntitlements)
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, emailSender, configuration.PublicAppURL)
@@ -144,6 +147,7 @@ func run() error {
 		catalog.NewHandler(catalogService),
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
+		blocks.NewHandler(scheduleBlocks),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

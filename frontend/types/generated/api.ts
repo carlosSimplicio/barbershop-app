@@ -355,6 +355,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/professionals/{professional_id}/schedule-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Consulta os bloqueios de agenda do profissional
+         * @description O proprietário consulta profissionais ativos e inativos do próprio estabelecimento. O profissional consulta somente os próprios bloqueios após a troca obrigatória de senha. Motivos são internos. A leitura permanece disponível após expiração do acesso.
+         */
+        get: operations["getProfessionalScheduleBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/deactivation": {
         parameters: {
             query?: never;
@@ -495,6 +517,32 @@ export interface components {
             time_zone: string;
             can_write: boolean;
             periods: components["schemas"]["ProfessionalWorkPeriod"][];
+        };
+        ProfessionalScheduleBlock: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /**
+             * @description O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+             * @enum {string}
+             */
+            status: "upcoming" | "ongoing" | "ended" | "cancelled";
+            /** @description Motivo interno, omitido quando ausente. */
+            reason?: string;
+        };
+        ProfessionalScheduleBlocksResponse: {
+            /** Format: uuid */
+            professional_id: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            can_write: boolean;
+            items: components["schemas"]["ProfessionalScheduleBlock"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
         };
         ProfessionalServiceRequest: {
             /** @description Estado desejado obrigatório; ausência e null são recusados. */
@@ -1508,6 +1556,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getProfessionalScheduleBlocks: {
+        parameters: {
+            query?: {
+                /** @description Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes. */
+                view?: "upcoming" | "history";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de bloqueios, fuso do estabelecimento e direito atual de escrita */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlocksResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
     };

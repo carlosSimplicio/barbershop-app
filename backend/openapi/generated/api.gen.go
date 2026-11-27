@@ -49,6 +49,30 @@ func (e HealthResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for ProfessionalScheduleBlockStatus.
+const (
+	ProfessionalScheduleBlockStatusCancelled ProfessionalScheduleBlockStatus = "cancelled"
+	ProfessionalScheduleBlockStatusEnded     ProfessionalScheduleBlockStatus = "ended"
+	ProfessionalScheduleBlockStatusOngoing   ProfessionalScheduleBlockStatus = "ongoing"
+	ProfessionalScheduleBlockStatusUpcoming  ProfessionalScheduleBlockStatus = "upcoming"
+)
+
+// Valid indicates whether the value is a known member of the ProfessionalScheduleBlockStatus enum.
+func (e ProfessionalScheduleBlockStatus) Valid() bool {
+	switch e {
+	case ProfessionalScheduleBlockStatusCancelled:
+		return true
+	case ProfessionalScheduleBlockStatusEnded:
+		return true
+	case ProfessionalScheduleBlockStatusOngoing:
+		return true
+	case ProfessionalScheduleBlockStatusUpcoming:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TrialStatus.
 const (
 	Active  TrialStatus = "active"
@@ -79,6 +103,24 @@ func (e UserRole) Valid() bool {
 	case Owner:
 		return true
 	case Professional:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetProfessionalScheduleBlocksParamsView.
+const (
+	GetProfessionalScheduleBlocksParamsViewHistory  GetProfessionalScheduleBlocksParamsView = "history"
+	GetProfessionalScheduleBlocksParamsViewUpcoming GetProfessionalScheduleBlocksParamsView = "upcoming"
+)
+
+// Valid indicates whether the value is a known member of the GetProfessionalScheduleBlocksParamsView enum.
+func (e GetProfessionalScheduleBlocksParamsView) Valid() bool {
+	switch e {
+	case GetProfessionalScheduleBlocksParamsViewHistory:
+		return true
+	case GetProfessionalScheduleBlocksParamsViewUpcoming:
 		return true
 	default:
 		return false
@@ -270,6 +312,35 @@ type ProfessionalResponse struct {
 	Name   string              `json:"name"`
 }
 
+// ProfessionalScheduleBlock defines model for ProfessionalScheduleBlock.
+type ProfessionalScheduleBlock struct {
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Reason Motivo interno, omitido quando ausente.
+	Reason   *string   `json:"reason,omitempty"`
+	StartsAt time.Time `json:"starts_at"`
+
+	// Status O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+	Status ProfessionalScheduleBlockStatus `json:"status"`
+}
+
+// ProfessionalScheduleBlockStatus O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+type ProfessionalScheduleBlockStatus string
+
+// ProfessionalScheduleBlocksResponse defines model for ProfessionalScheduleBlocksResponse.
+type ProfessionalScheduleBlocksResponse struct {
+	CanWrite       bool                        `json:"can_write"`
+	HasMore        bool                        `json:"has_more"`
+	Items          []ProfessionalScheduleBlock `json:"items"`
+	Limit          int                         `json:"limit"`
+	Offset         int                         `json:"offset"`
+	ProfessionalId openapi_types.UUID          `json:"professional_id"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
 // ProfessionalServiceRequest defines model for ProfessionalServiceRequest.
 type ProfessionalServiceRequest struct {
 	// Associated Estado desejado obrigatório; ausência e null são recusados.
@@ -435,6 +506,17 @@ type GetProfessionalsParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetProfessionalScheduleBlocksParams defines parameters for GetProfessionalScheduleBlocks.
+type GetProfessionalScheduleBlocksParams struct {
+	// View Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes.
+	View   *GetProfessionalScheduleBlocksParamsView `form:"view,omitempty" json:"view,omitempty"`
+	Limit  *int                                     `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                                     `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetProfessionalScheduleBlocksParamsView defines parameters for GetProfessionalScheduleBlocks.
+type GetProfessionalScheduleBlocksParamsView string
+
 // GetProfessionalServicesParams defines parameters for GetProfessionalServices.
 type GetProfessionalServicesParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -566,6 +648,9 @@ type ServerInterface interface {
 	// PostProfessionalReactivation Reativa profissional com senha temporária e troca obrigatória
 	// (POST /professionals/{professional_id}/reactivation)
 	PostProfessionalReactivation(c *gin.Context, professionalId openapi_types.UUID)
+	// GetProfessionalScheduleBlocks Consulta os bloqueios de agenda do profissional
+	// (GET /professionals/{professional_id}/schedule-blocks)
+	GetProfessionalScheduleBlocks(c *gin.Context, professionalId openapi_types.UUID, params GetProfessionalScheduleBlocksParams)
 	// GetProfessionalServices Consulta catálogo e vínculos de um profissional do estabelecimento
 	// (GET /professionals/{professional_id}/services)
 	GetProfessionalServices(c *gin.Context, professionalId openapi_types.UUID, params GetProfessionalServicesParams)
@@ -938,6 +1023,58 @@ func (siw *ServerInterfaceWrapper) PostProfessionalReactivation(c *gin.Context) 
 	}
 
 	siw.Handler.PostProfessionalReactivation(c, professionalId)
+}
+
+// GetProfessionalScheduleBlocks operation middleware
+func (siw *ServerInterfaceWrapper) GetProfessionalScheduleBlocks(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProfessionalScheduleBlocksParams
+
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", c.Request.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter view: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfessionalScheduleBlocks(c, professionalId, params)
 }
 
 // GetProfessionalServices operation middleware
@@ -1315,6 +1452,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/professionals/:professional_id/services/:service_id", wrapper.PutProfessionalService)
 	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
+	router.GET(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.GetProfessionalScheduleBlocks)
 	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
 	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)

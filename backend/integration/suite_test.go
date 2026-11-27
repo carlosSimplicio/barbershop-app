@@ -40,6 +40,7 @@ import (
 	"barbershop-app/backend/internal/platform/ratelimit"
 	"barbershop-app/backend/internal/platform/storage"
 	"barbershop-app/backend/internal/professionals"
+	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
 
@@ -194,6 +195,8 @@ func newTestApplication(t *testing.T) *testApplication {
 	professionalServices := offerings.NewService(professionalServicesStore, writeEntitlements)
 	professionalScheduleStore := schedule.NewPostgresStore(integrationPool)
 	professionalSchedule := schedule.NewService(professionalScheduleStore, writeEntitlements)
+	scheduleBlocksStore := blocks.NewPostgresStore(integrationPool)
+	scheduleBlocks := blocks.NewService(scheduleBlocksStore, writeEntitlements)
 	professionalStore := professionals.NewPostgresStore(integrationPool)
 	professionalService := professionals.NewService(professionalStore, passwords, writeEntitlements)
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, messages, trustedOrigin)
@@ -207,6 +210,7 @@ func newTestApplication(t *testing.T) *testApplication {
 		catalog.NewHandler(catalogService),
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
+		blocks.NewHandler(scheduleBlocks),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
