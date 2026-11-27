@@ -18,6 +18,10 @@ func DecodeJSONRequest(httpContext *gin.Context, input any, maxBytes int64) erro
 		return err
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return tooLarge
+		}
 		return errors.New("expected a single JSON document")
 	}
 	return nil

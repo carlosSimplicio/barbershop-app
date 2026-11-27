@@ -13,7 +13,11 @@ import (
 	"github.com/google/uuid"
 )
 
-var ErrNotFound = errors.New("schedule resource not found")
+var (
+	ErrNotFound        = errors.New("schedule resource not found")
+	ErrStalePrincipal  = errors.New("professional authentication is no longer current")
+	ErrTimeZoneChanged = errors.New("schedule block time zone changed")
+)
 
 type fieldError struct {
 	Field   string
@@ -61,12 +65,26 @@ type ListInput struct {
 	Offset int
 }
 
+type CreateInput struct {
+	TimeZone     string
+	OperationKey uuid.UUID
+	StartsAt     string
+	EndsAt       string
+	Reason       string
+}
+
+type validateWrite func(context.Context, entitlements.Store) error
+type prepareBlock func(string) (Block, time.Time, error)
+
 type Store interface {
 	List(context.Context, string, uuid.UUID, ListInput, time.Time) (Page, error)
+	CheckTarget(context.Context, string, uuid.UUID) error
+	Create(context.Context, auth.Principal, uuid.UUID, CreateInput, prepareBlock, validateWrite) (Block, error)
 }
 
 type WriteEntitlements interface {
 	RequireWrite(context.Context, string) error
+	RequireWriteWithStore(context.Context, string, entitlements.Store) error
 }
 
 type Service struct {
@@ -116,6 +134,50 @@ func (service *Service) List(ctx context.Context, principal auth.Principal, prof
 
 func canAccess(principal auth.Principal, professionalID uuid.UUID) bool {
 	return principal.Role == "owner" || (principal.Role == "professional" && principal.UserID == professionalID.String())
+}
+
+func (service *Service) Create(ctx context.Context, principal auth.Principal, professionalID uuid.UUID, input CreateInput) (Block, error) {
+	if err := service.authorizeWrite(ctx, principal, professionalID); err != nil {
+		return Block{}, err
+	}
+	if input.OperationKey == uuid.Nil {
+		return Block{}, &fieldError{Field: "operation_key", Code: "invalid_operation_key", Message: "Informe uma chave de operação válida."}
+	}
+	prepare := func(zone string) (Block, time.Time, error) {
+		location, err := time.LoadLocation(zone)
+		if err != nil {
+			return Block{}, time.Time{}, err
+		}
+		now := service.now().UTC().Truncate(time.Microsecond)
+		startsAt, endsAt, err := validateNewInterval(input.StartsAt, input.EndsAt, location, now)
+		if err != nil {
+			return Block{}, time.Time{}, err
+		}
+		reason, err := normalizeReason(input.Reason)
+		return Block{StartsAt: startsAt, EndsAt: endsAt, Reason: reason}, now, err
+	}
+	block, err := service.store.Create(ctx, principal, professionalID, input, prepare, service.writeCheck(principal.EstablishmentID))
+	if err != nil {
+		return Block{}, err
+	}
+	block.Status = block.statusAt(service.now())
+	return block, nil
+}
+
+func (service *Service) authorizeWrite(ctx context.Context, principal auth.Principal, professionalID uuid.UUID) error {
+	if !canAccess(principal, professionalID) {
+		return ErrNotFound
+	}
+	if err := service.store.CheckTarget(ctx, principal.EstablishmentID, professionalID); err != nil {
+		return err
+	}
+	return service.writes.RequireWrite(ctx, principal.EstablishmentID)
+}
+
+func (service *Service) writeCheck(establishmentID string) validateWrite {
+	return func(ctx context.Context, store entitlements.Store) error {
+		return service.writes.RequireWriteWithStore(ctx, establishmentID, store)
+	}
 }
 
 func (block Block) statusAt(now time.Time) Status {

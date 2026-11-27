@@ -774,6 +774,50 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postProfessionalScheduleBlock
+      summary: Cria um bloqueio pontual para o profissional
+      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProfessionalScheduleBlockRequest"
+      responses:
+        "201":
+          description: Bloqueio confirmado após a transação, inclusive ao repetir a mesma operação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: O fuso mudou desde a consulta. Código time_zone_changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima de 8192 bytes. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/deactivation:
     parameters:
       - name: professional_id
@@ -1102,6 +1146,31 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProfessionalWorkPeriod"
+    ProfessionalScheduleBlockLocalTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(Z|[+-]\d{2}:\d{2})$'
+      description: Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
+    CreateProfessionalScheduleBlockRequest:
+      type: object
+      additionalProperties: false
+      required: [time_zone, operation_key, starts_at, ends_at]
+      properties:
+        time_zone:
+          type: string
+          description: Fuso IANA retornado pela consulta e usado ao preencher o formulário.
+        operation_key:
+          type: string
+          format: uuid
+          description: Chave por estabelecimento, profissional e autor. Reutilize a chave ao repetir a mesma tentativa e gere uma nova chave para outra criação.
+        starts_at:
+          $ref: "#/components/schemas/ProfessionalScheduleBlockLocalTime"
+        ends_at:
+          $ref: "#/components/schemas/ProfessionalScheduleBlockLocalTime"
+        reason:
+          type: string
+          nullable: true
+          description: Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência.
     ProfessionalScheduleBlock:
       type: object
       required: [id, starts_at, ends_at, status]

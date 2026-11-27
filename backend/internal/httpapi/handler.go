@@ -168,3 +168,7 @@ func (handler *Handler) PutProfessionalWeeklySchedule(httpContext *gin.Context, 
 func (handler *Handler) GetProfessionalScheduleBlocks(httpContext *gin.Context, professionalID uuid.UUID, parameters api.GetProfessionalScheduleBlocksParams) {
 	handler.scheduleBlocks.GetProfessionalScheduleBlocks(httpContext, professionalID, parameters)
 }
+
+func (handler *Handler) PostProfessionalScheduleBlock(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.scheduleBlocks.PostProfessionalScheduleBlock(httpContext, professionalID)
+}

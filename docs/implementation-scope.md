@@ -181,7 +181,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar persistência base para estabelecimentos, usuários, credenciais, sessões e tokens de autenticação.
 - [x] Persistir descrição, endereço, telefone de contato, links sociais ordenados e limites opcionais de agenda por estabelecimento; aplicação das configurações aos fluxos de agenda permanece pendente no escopo 7.
 - [x] Consultar perfil, logo e links das configurações no mesmo snapshot SQL, com regressão HTTP sob atualização concorrente.
-- [x] Persistir o marcador imutável de início dos dados operacionais e a query que bloqueia a linha do estabelecimento; a alteração de fuso já usa esse bloqueio; a integração atômica com futuros agendamentos, bloqueios e lançamentos permanece pendente no escopo 7.
+- [x] Persistir o marcador imutável de início operacional e compartilhar o bloqueio da linha do estabelecimento entre a alteração de fuso e a criação de bloqueios. Agendamentos e lançamentos usarão o mecanismo do escopo 7.
 - [ ] Criar persistência para clientes.
 - [x] Criar persistência para serviços, com preço exato em centavos, tenant e queries de catálogo; integração com API e painel consta no escopo 10.
 - [x] Criar perfil persistido de profissionais com vínculo ao estabelecimento e queries de criação e listagem, integradas aos fluxos entregues da API.
@@ -292,7 +292,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Retornar dados opcionais, links ordenados, limites, metadados públicos do logo e estados de conclusão/publicação; sinalizar slug legado reservado sem expor chave ou caminho interno do arquivo.
 - [x] Consultar sem sessão o perfil informativo de estabelecimento publicável por `GET /api/v1/public/establishments/{slug}`, expondo apenas nome, slug, URL pública do logo e dados opcionais preenchidos; manter a resposta após expiração do trial e recusar estabelecimentos incompletos ou com slug reservado.
 - [x] Informar elegibilidade de escrita pelo componente central de direitos e permitir alteração futura do fuso somente antes do primeiro dado operacional.
-- [x] Permitir que `PATCH /api/v1/establishment/settings` altere o fuso somente enquanto o marcador operacional estiver ausente, sob o mesmo bloqueio transacional; integrar o marcador aos futuros primeiros agendamentos, bloqueios e lançamentos permanece pendente.
+- [x] Permitir alteração do fuso enquanto o marcador operacional estiver ausente; a primeira criação de bloqueio fixa o fuso na mesma transação.
+- [ ] Integrar o marcador operacional à primeira criação de agendamento ou lançamento financeiro.
 - [x] Configurar pela API antecedência mínima e prazo de alteração em minutos não negativos, horizonte futuro em dias positivos e ausência/`null` como ausência de restrição.
 - [ ] Aplicar os limites configurados nas validações de criação, cancelamento e reagendamento de clientes.
 - [x] Criar painel de configurações do estabelecimento para editar dados da página pública e limites opcionais de agenda, preservando links legados incompatíveis com o editor e mantendo a edição disponível quando a consulta falha após salvamento confirmado.

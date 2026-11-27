@@ -29,3 +29,14 @@ WHERE p.establishment_id = sqlc.arg(establishment_id) AND p.user_id = sqlc.arg(p
 ORDER BY CASE WHEN sqlc.arg(include_history)::boolean THEN COALESCE(b.cancelled_at, b.ends_at) END DESC,
          CASE WHEN sqlc.arg(include_history)::boolean THEN b.id END DESC,
          b.starts_at, b.id;
+
+-- name: FindScheduleBlockByOperation :one
+SELECT id, starts_at, ends_at, reason, cancelled_at
+FROM professional_schedule_blocks
+WHERE establishment_id = $1 AND professional_id = $2 AND created_by = $3 AND operation_key = $4;
+
+-- name: InsertScheduleBlock :one
+INSERT INTO professional_schedule_blocks (
+    establishment_id, professional_id, starts_at, ends_at, reason, operation_key, created_by, created_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, starts_at, ends_at, reason, cancelled_at;

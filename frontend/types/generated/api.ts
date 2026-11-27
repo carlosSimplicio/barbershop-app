@@ -370,7 +370,11 @@ export interface paths {
          */
         get: operations["getProfessionalScheduleBlocks"];
         put?: never;
-        post?: never;
+        /**
+         * Cria um bloqueio pontual para o profissional
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+         */
+        post: operations["postProfessionalScheduleBlock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -517,6 +521,24 @@ export interface components {
             time_zone: string;
             can_write: boolean;
             periods: components["schemas"]["ProfessionalWorkPeriod"][];
+        };
+        /**
+         * Format: date-time
+         * @description Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
+         */
+        ProfessionalScheduleBlockLocalTime: string;
+        CreateProfessionalScheduleBlockRequest: {
+            /** @description Fuso IANA retornado pela consulta e usado ao preencher o formulário. */
+            time_zone: string;
+            /**
+             * Format: uuid
+             * @description Chave por estabelecimento, profissional e autor. Reutilize a chave ao repetir a mesma tentativa e gere uma nova chave para outra criação.
+             */
+            operation_key: string;
+            starts_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            ends_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            /** @description Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência. */
+            reason?: string | null;
         };
         ProfessionalScheduleBlock: {
             /** Format: uuid */
@@ -1588,6 +1610,55 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postProfessionalScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProfessionalScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Bloqueio confirmado após a transação, inclusive ao repetir a mesma operação */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description O fuso mudou desde a consulta. Código time_zone_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima de 8192 bytes. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };

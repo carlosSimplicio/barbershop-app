@@ -1,11 +1,13 @@
 package blocks
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/httpserver"
 	"barbershop-app/backend/internal/platform/pagination"
 	api "barbershop-app/backend/openapi/generated"
@@ -13,6 +15,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
+
+const maxRequestBytes = 8 * 1024
+
+var errInvalidRequest = errors.New("invalid schedule block request body")
 
 type Handler struct {
 	service *Service
@@ -60,6 +66,84 @@ func blockResponse(block Block) api.ProfessionalScheduleBlock {
 	}
 }
 
+func (handler *Handler) PostProfessionalScheduleBlock(httpContext *gin.Context, professionalID uuid.UUID) {
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, err := readBlockFields(httpContext)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	var input CreateInput
+	if err := readCreateFields(fields, &input); err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	block, err := handler.service.Create(httpContext.Request.Context(), principal, professionalID, input)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	writeBlock(httpContext, http.StatusCreated, block)
+}
+
+func readBlockFields(httpContext *gin.Context) (map[string]json.RawMessage, error) {
+	if httpContext.Request.ContentLength > maxRequestBytes {
+		return nil, &http.MaxBytesError{Limit: maxRequestBytes}
+	}
+	var fields map[string]json.RawMessage
+	if err := httpserver.DecodeJSONRequest(httpContext, &fields, maxRequestBytes); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return nil, tooLarge
+		}
+		return nil, errInvalidRequest
+	}
+	if fields == nil {
+		return nil, errInvalidRequest
+	}
+	return fields, nil
+}
+
+func readCreateFields(fields map[string]json.RawMessage, input *CreateInput) error {
+	// Decode keys explicitly to enforce the contract's casing and nullability.
+	for key := range fields {
+		switch key {
+		case "time_zone", "operation_key", "starts_at", "ends_at", "reason":
+		default:
+			return errInvalidRequest
+		}
+	}
+	for _, field := range []struct {
+		name  string
+		value *string
+	}{
+		{"time_zone", &input.TimeZone}, {"starts_at", &input.StartsAt}, {"ends_at", &input.EndsAt},
+	} {
+		if err := json.Unmarshal(fields[field.name], field.value); err != nil || *field.value == "" {
+			return &fieldError{Field: field.name, Code: "invalid_value", Message: "Informe um valor válido."}
+		}
+	}
+	if err := json.Unmarshal(fields["operation_key"], &input.OperationKey); err != nil {
+		return &fieldError{Field: "operation_key", Code: "invalid_operation_key", Message: "Informe uma chave de operação válida."}
+	}
+	return readReason(fields["reason"], &input.Reason)
+}
+
+func readReason(raw json.RawMessage, reason *string) error {
+	if raw != nil && json.Unmarshal(raw, reason) != nil {
+		return &fieldError{Field: "reason", Code: "invalid_reason", Message: "Informe o motivo como texto."}
+	}
+	return nil
+}
+
+func writeBlock(httpContext *gin.Context, status int, block Block) {
+	httpContext.Header("Cache-Control", "private, no-store")
+	httpContext.JSON(status, blockResponse(block))
+}
+
 func writeError(httpContext *gin.Context, err error) {
 	var validation *fieldError
 	if errors.As(err, &validation) {
@@ -70,7 +154,18 @@ func writeError(httpContext *gin.Context, err error) {
 		return
 	}
 	status, code, message := http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação."
+	var tooLarge *http.MaxBytesError
 	switch {
+	case errors.As(err, &tooLarge):
+		status, code, message = http.StatusRequestEntityTooLarge, "request_too_large", "O bloqueio excede o tamanho permitido."
+	case errors.Is(err, errInvalidRequest):
+		status, code, message = http.StatusBadRequest, "invalid_request", "Verifique os dados do bloqueio."
+	case errors.Is(err, ErrStalePrincipal):
+		status, code, message = http.StatusUnauthorized, "authentication_required", "Entre novamente para continuar."
+	case errors.Is(err, entitlements.ErrReadOnly):
+		status, code, message = http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura."
+	case errors.Is(err, ErrTimeZoneChanged):
+		status, code, message = http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Atualize a lista e tente novamente."
 	case errors.Is(err, ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Recurso não encontrado."
 	default:

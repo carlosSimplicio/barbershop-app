@@ -11,6 +11,93 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const findScheduleBlockByOperation = `-- name: FindScheduleBlockByOperation :one
+SELECT id, starts_at, ends_at, reason, cancelled_at
+FROM professional_schedule_blocks
+WHERE establishment_id = $1 AND professional_id = $2 AND created_by = $3 AND operation_key = $4
+`
+
+type FindScheduleBlockByOperationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	CreatedBy       pgtype.UUID `json:"created_by"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+}
+
+type FindScheduleBlockByOperationRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	StartsAt    pgtype.Timestamptz `json:"starts_at"`
+	EndsAt      pgtype.Timestamptz `json:"ends_at"`
+	Reason      pgtype.Text        `json:"reason"`
+	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
+}
+
+func (q *Queries) FindScheduleBlockByOperation(ctx context.Context, arg FindScheduleBlockByOperationParams) (FindScheduleBlockByOperationRow, error) {
+	row := q.db.QueryRow(ctx, findScheduleBlockByOperation,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.CreatedBy,
+		arg.OperationKey,
+	)
+	var i FindScheduleBlockByOperationRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
+const insertScheduleBlock = `-- name: InsertScheduleBlock :one
+INSERT INTO professional_schedule_blocks (
+    establishment_id, professional_id, starts_at, ends_at, reason, operation_key, created_by, created_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, starts_at, ends_at, reason, cancelled_at
+`
+
+type InsertScheduleBlockParams struct {
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	Reason          pgtype.Text        `json:"reason"`
+	OperationKey    pgtype.UUID        `json:"operation_key"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+type InsertScheduleBlockRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	StartsAt    pgtype.Timestamptz `json:"starts_at"`
+	EndsAt      pgtype.Timestamptz `json:"ends_at"`
+	Reason      pgtype.Text        `json:"reason"`
+	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
+}
+
+func (q *Queries) InsertScheduleBlock(ctx context.Context, arg InsertScheduleBlockParams) (InsertScheduleBlockRow, error) {
+	row := q.db.QueryRow(ctx, insertScheduleBlock,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.Reason,
+		arg.OperationKey,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	var i InsertScheduleBlockRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
 const listProfessionalScheduleBlocks = `-- name: ListProfessionalScheduleBlocks :many
 SELECT e.time_zone, b.id, b.starts_at, b.ends_at, b.reason, b.cancelled_at
 FROM professionals AS p

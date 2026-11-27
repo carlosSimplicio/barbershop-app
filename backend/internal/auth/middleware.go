@@ -52,6 +52,7 @@ var csrfProtectedPaths = []pathRule{
 	{path: "/api/v1/establishment/logo"},
 	{path: "/api/v1/professionals"},
 	{pattern: regexp.MustCompile(`^/api/v1/professionals/[^/]+/services/[^/]+$`)},
+	{pattern: regexp.MustCompile(`^/api/v1/professionals/[^/]+/schedule-blocks$`)},
 	{pattern: regexp.MustCompile(`^/api/v1/professionals/[^/]+(?:/(?:deactivation|reactivation|weekly-schedule))?$`)},
 }
 
