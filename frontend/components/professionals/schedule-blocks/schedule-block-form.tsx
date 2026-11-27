@@ -7,21 +7,22 @@ import {
   TextField,
 } from "@/components/ui";
 import {
+  scheduleBlockTimeDraft,
   scheduleBlockTimeFormatter,
   scheduleBlockTimeOptions,
 } from "@/lib/professionals/schedule-block-time";
-import { MAX_BLOCK_REASON_CODE_POINTS } from "@/lib/professionals/schedule-blocks";
+import type { ScheduleBlock } from "@/lib/professionals/schedule-blocks-api";
+import {
+  blockChanges,
+  MAX_BLOCK_REASON_CODE_POINTS,
+  type ScheduleBlockValues,
+} from "@/lib/professionals/schedule-blocks";
 import styles from "./schedule-blocks.module.css";
-
-export type ScheduleBlockValues = {
-  starts_at: string;
-  ends_at: string;
-  reason: string | null;
-};
 
 type DraftTime = { value: string; preferred?: string };
 type Props = {
   timeZone: string;
+  initial?: ScheduleBlock;
   disabled: boolean;
   submitting: boolean;
   notice?: ReactNode;
@@ -34,6 +35,7 @@ type TimeFieldProps = {
   draft: DraftTime;
   options: string[];
   disabled: boolean;
+  readOnly?: boolean;
   error?: string;
   onChange: (draft: DraftTime) => void;
 };
@@ -49,6 +51,7 @@ function BlockTimeField({
   draft,
   options,
   disabled,
+  readOnly = false,
   error,
   onChange,
 }: TimeFieldProps) {
@@ -60,7 +63,10 @@ function BlockTimeField({
         step={60}
         required
         value={draft.value}
-        onChange={(event) => onChange({ value: event.target.value })}
+        readOnly={readOnly}
+        onChange={(event) => {
+          if (!readOnly) onChange({ value: event.target.value });
+        }}
         disabled={disabled}
         error={error}
       />
@@ -71,7 +77,7 @@ function BlockTimeField({
           onChange={(event) =>
             onChange({ ...draft, preferred: event.target.value })
           }
-          disabled={disabled}
+          disabled={disabled || readOnly}
         >
           {options.map((option) => (
             <option key={option} value={option}>
@@ -86,20 +92,29 @@ function BlockTimeField({
 
 export function ScheduleBlockForm({
   timeZone,
+  initial,
   disabled,
   submitting,
   notice,
   onSave,
   onCancel,
 }: Props) {
-  const [start, setStart] = useState<DraftTime>({ value: "" });
-  const [end, setEnd] = useState<DraftTime>({ value: "" });
-  const [reason, setReason] = useState("");
-  const [validated, setValidated] = useState(false);
   const formatter = useMemo(
     () => scheduleBlockTimeFormatter(timeZone),
     [timeZone],
   );
+  const [start, setStart] = useState<DraftTime>(() =>
+    initial
+      ? scheduleBlockTimeDraft(initial.starts_at, formatter)
+      : { value: "" },
+  );
+  const [end, setEnd] = useState<DraftTime>(() =>
+    initial
+      ? scheduleBlockTimeDraft(initial.ends_at, formatter)
+      : { value: "" },
+  );
+  const [reason, setReason] = useState(initial?.reason ?? "");
+  const [validated, setValidated] = useState(false);
   const startOptions = scheduleBlockTimeOptions(start.value, formatter);
   const endOptions = scheduleBlockTimeOptions(end.value, formatter);
   const startsAt = blockTimeValue(start, startOptions);
@@ -122,17 +137,25 @@ export function ScheduleBlockForm({
       ? `Informe um motivo com até ${MAX_BLOCK_REASON_CODE_POINTS} caracteres válidos.`
       : undefined;
   const locked = disabled || submitting;
+  const values: ScheduleBlockValues | null =
+    startsAt && endsAt
+      ? {
+          starts_at: startsAt,
+          ends_at: endsAt,
+          reason: normalizedReason || null,
+        }
+      : null;
+  const unchanged =
+    initial &&
+    values &&
+    Object.keys(blockChanges(initial, values)).length === 0;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (locked) return;
+    if (locked || unchanged) return;
     setValidated(true);
-    if (!startsAt || !endsAt || endError || reasonError) return;
-    onSave({
-      starts_at: startsAt,
-      ends_at: endsAt,
-      reason: normalizedReason || null,
-    });
+    if (!values || endError || reasonError) return;
+    onSave(values);
   }
 
   return (
@@ -150,6 +173,7 @@ export function ScheduleBlockForm({
         draft={start}
         options={startOptions}
         disabled={locked}
+        readOnly={initial?.status === "ongoing"}
         onChange={setStart}
         error={validated ? startError : undefined}
       />
@@ -180,7 +204,7 @@ export function ScheduleBlockForm({
         >
           Cancelar
         </Button>
-        <Button type="submit" disabled={locked}>
+        <Button type="submit" disabled={locked || !!unchanged}>
           {submitting ? "Salvando…" : "Salvar"}
         </Button>
       </ModalActions>

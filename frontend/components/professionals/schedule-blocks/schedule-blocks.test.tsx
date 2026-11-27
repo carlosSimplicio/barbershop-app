@@ -151,3 +151,87 @@ test("bloqueia o formulário e notifica a tela após read_only", async () => {
     screen.queryByRole("button", { name: "Novo bloqueio" }),
   ).not.toBeInTheDocument();
 });
+
+test("edita horário futuro e limpa o motivo enviando somente os campos alterados", async () => {
+  const changed = {
+    ...block,
+    starts_at: "2030-04-03T14:00:00Z",
+    ends_at: "2030-04-05T20:00:00Z",
+    reason: undefined,
+  };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(Response.json(changed));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Editar bloqueio" }),
+  );
+  expect(dialog.getByLabelText("Início")).toHaveValue("2030-04-03T10:00");
+  expect(dialog.getByLabelText("Fim")).toHaveValue("2030-04-05T16:00");
+  expect(dialog.getByLabelText("Motivo")).toHaveValue("Folga fictícia");
+  expect(dialog.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("Início"), {
+    target: { value: "2030-04-03T11:00" },
+  });
+  fireEvent.change(dialog.getByLabelText("Motivo"), { target: { value: "" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  expect(screen.getByText(/11:00.*17:00/)).toBeVisible();
+  expect(screen.queryByText("Folga fictícia")).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1][0]).toBe(
+    `/api/v1/professionals/${professionalId}/schedule-blocks/${block.id}`,
+  );
+  expect(fetch.mock.calls[1][1]?.method).toBe("PATCH");
+  expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({
+    starts_at: "2030-04-03T11:00:00-03:00",
+    reason: null,
+  });
+});
+
+test("preserva início em andamento e mantém o rascunho depois de uma falha", async () => {
+  const ongoing = { ...block, status: "ongoing" } satisfies ScheduleBlock;
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([ongoing]))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...ongoing,
+        ends_at: "2030-04-05T20:00:00Z",
+        reason: "Rascunho de motivo",
+      }),
+    );
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Editar bloqueio" }),
+  );
+  expect(dialog.getByLabelText("Início")).toHaveAttribute("readonly");
+  fireEvent.change(dialog.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T17:00" },
+  });
+  fireEvent.change(dialog.getByLabelText("Motivo"), {
+    target: { value: "Rascunho de motivo" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(
+    await dialog.findByText("Não foi possível editar o bloqueio"),
+  ).toBeVisible();
+  expect(dialog.getByLabelText("Fim")).toHaveValue("2030-04-05T17:00");
+  expect(dialog.getByLabelText("Motivo")).toHaveValue("Rascunho de motivo");
+  expect(screen.getByText("Folga fictícia")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  expect(screen.getByText("Rascunho de motivo")).toBeVisible();
+  expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({
+    ends_at: "2030-04-05T17:00:00-03:00",
+    reason: "Rascunho de motivo",
+  });
+});

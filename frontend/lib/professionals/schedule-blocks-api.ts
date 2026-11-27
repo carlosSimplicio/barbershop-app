@@ -6,6 +6,8 @@ export type ScheduleBlocksPage =
   components["schemas"]["ProfessionalScheduleBlocksResponse"];
 export type CreateScheduleBlock =
   components["schemas"]["CreateProfessionalScheduleBlockRequest"];
+export type EditScheduleBlock =
+  components["schemas"]["EditProfessionalScheduleBlockRequest"];
 export type ScheduleBlocksQuery = Required<
   NonNullable<
     operations["getProfessionalScheduleBlocks"]["parameters"]["query"]
@@ -44,4 +46,22 @@ export function createScheduleBlock(
     body: JSON.stringify(input),
     signal,
   });
+}
+
+export function editScheduleBlock(
+  professionalId: string,
+  blockId: string,
+  input: EditScheduleBlock,
+  signal: AbortSignal,
+) {
+  return apiFetch<ScheduleBlock>(
+    `${scheduleBlocksPath(professionalId)}/${encodeURIComponent(blockId)}`,
+    {
+      method: "PATCH",
+      csrf: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal,
+    },
+  );
 }

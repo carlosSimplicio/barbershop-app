@@ -28,6 +28,14 @@ function localMinuteAt(
   };
 }
 
+export function scheduleBlockTimeDraft(
+  timestamp: string,
+  formatter: Intl.DateTimeFormat,
+) {
+  const time = localMinuteAt(Date.parse(timestamp), formatter);
+  return { value: time.value, preferred: `${time.value}:00${time.offset}` };
+}
+
 export function scheduleBlockTimeOptions(
   value: string,
   formatter: Intl.DateTimeFormat,

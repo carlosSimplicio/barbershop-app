@@ -1,8 +1,15 @@
 import type {
+  EditScheduleBlock,
   ScheduleBlock,
   ScheduleBlocksPage,
   ScheduleBlocksQuery,
 } from "./schedule-blocks-api";
+
+export type ScheduleBlockValues = {
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+};
 
 export const MAX_BLOCK_REASON_CODE_POINTS = 250;
 
@@ -22,6 +29,20 @@ export function blockStatusLabel(block: ScheduleBlock) {
 
 export function isHistoryBlock(block: ScheduleBlock) {
   return block.status === "ended" || block.status === "cancelled";
+}
+
+export function blockChanges(
+  original: ScheduleBlock,
+  values: ScheduleBlockValues,
+): EditScheduleBlock {
+  const changes: EditScheduleBlock = {};
+  if (Date.parse(values.starts_at) !== Date.parse(original.starts_at))
+    changes.starts_at = values.starts_at;
+  if (Date.parse(values.ends_at) !== Date.parse(original.ends_at))
+    changes.ends_at = values.ends_at;
+  if (values.reason !== (original.reason ?? null))
+    changes.reason = values.reason;
+  return changes;
 }
 
 export function blockFormatter(timeZone: string) {
