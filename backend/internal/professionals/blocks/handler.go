@@ -89,6 +89,29 @@ func (handler *Handler) PostProfessionalScheduleBlock(httpContext *gin.Context, 
 	writeBlock(httpContext, http.StatusCreated, block)
 }
 
+func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, err := readBlockFields(httpContext)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	input, err := readEditFields(fields)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	block, err := handler.service.Edit(httpContext.Request.Context(), principal, professionalID, blockID, input)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	writeBlock(httpContext, http.StatusOK, block)
+}
+
 func readBlockFields(httpContext *gin.Context) (map[string]json.RawMessage, error) {
 	if httpContext.Request.ContentLength > maxRequestBytes {
 		return nil, &http.MaxBytesError{Limit: maxRequestBytes}
@@ -122,14 +145,47 @@ func readCreateFields(fields map[string]json.RawMessage, input *CreateInput) err
 	}{
 		{"time_zone", &input.TimeZone}, {"starts_at", &input.StartsAt}, {"ends_at", &input.EndsAt},
 	} {
-		if err := json.Unmarshal(fields[field.name], field.value); err != nil || *field.value == "" {
-			return &fieldError{Field: field.name, Code: "invalid_value", Message: "Informe um valor válido."}
+		if err := readNonEmptyText(fields[field.name], field.name, field.value); err != nil {
+			return err
 		}
 	}
 	if err := json.Unmarshal(fields["operation_key"], &input.OperationKey); err != nil {
 		return &fieldError{Field: "operation_key", Code: "invalid_operation_key", Message: "Informe uma chave de operação válida."}
 	}
 	return readReason(fields["reason"], &input.Reason)
+}
+
+func readEditFields(fields map[string]json.RawMessage) (EditInput, error) {
+	var input EditInput
+	for name, raw := range fields {
+		var value string
+		switch name {
+		case "starts_at", "ends_at":
+			if err := readNonEmptyText(raw, name, &value); err != nil {
+				return EditInput{}, err
+			}
+			if name == "starts_at" {
+				input.StartsAt = &value
+			} else {
+				input.EndsAt = &value
+			}
+		case "reason":
+			if err := readReason(raw, &value); err != nil {
+				return EditInput{}, err
+			}
+			input.Reason = &value
+		default:
+			return EditInput{}, errInvalidRequest
+		}
+	}
+	return input, nil
+}
+
+func readNonEmptyText(raw json.RawMessage, field string, value *string) error {
+	if err := json.Unmarshal(raw, value); err != nil || *value == "" {
+		return &fieldError{Field: field, Code: "invalid_value", Message: "Informe um valor válido."}
+	}
+	return nil
 }
 
 func readReason(raw json.RawMessage, reason *string) error {
@@ -166,6 +222,10 @@ func writeError(httpContext *gin.Context, err error) {
 		status, code, message = http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura."
 	case errors.Is(err, ErrTimeZoneChanged):
 		status, code, message = http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Atualize a lista e tente novamente."
+	case errors.Is(err, ErrBlockStarted):
+		status, code, message = http.StatusConflict, "block_started", "O bloqueio já começou. Preserve o horário de início."
+	case errors.Is(err, ErrBlockReadOnly):
+		status, code, message = http.StatusConflict, "block_read_only", "Este bloqueio está disponível somente para consulta."
 	case errors.Is(err, ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Recurso não encontrado."
 	default:

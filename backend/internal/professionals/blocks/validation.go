@@ -18,7 +18,7 @@ func validateNewInterval(start, end string, location *time.Location, now time.Ti
 		return time.Time{}, time.Time{}, err
 	}
 	if startsAt.Before(now) {
-		return time.Time{}, time.Time{}, &fieldError{Field: "starts_at", Code: "start_in_past", Message: "Informe um início a partir do horário atual."}
+		return time.Time{}, time.Time{}, startInPast()
 	}
 	endsAt, err := parseBlockTime("ends_at", end, location)
 	if err != nil {
@@ -47,7 +47,11 @@ func parseBlockTime(field, value string, location *time.Location) (time.Time, er
 }
 
 func invalidEnd() error {
-	return &fieldError{Field: "ends_at", Code: "invalid_end", Message: "Informe um fim posterior ao início."}
+	return &fieldError{Field: "ends_at", Code: "invalid_end", Message: "Informe um fim posterior ao início e ao horário atual."}
+}
+
+func startInPast() error {
+	return &fieldError{Field: "starts_at", Code: "start_in_past", Message: "Informe um início a partir do horário atual."}
 }
 
 func normalizeReason(reason string) (*string, error) {

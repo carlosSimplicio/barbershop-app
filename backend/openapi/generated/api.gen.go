@@ -179,6 +179,18 @@ type CreateServiceRequest struct {
 	PriceCents int64  `json:"price_cents"`
 }
 
+// EditProfessionalScheduleBlockRequest defines model for EditProfessionalScheduleBlockRequest.
+type EditProfessionalScheduleBlockRequest struct {
+	// EndsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
+	EndsAt *ProfessionalScheduleBlockLocalTime `json:"ends_at,omitempty"`
+
+	// Reason Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual.
+	Reason *string `json:"reason,omitempty"`
+
+	// StartsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
+	StartsAt *ProfessionalScheduleBlockLocalTime `json:"starts_at,omitempty"`
+}
+
 // EmailConfirmationRequest defines model for EmailConfirmationRequest.
 type EmailConfirmationRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -595,6 +607,9 @@ type PostProfessionalReactivationJSONRequestBody = ReactivateProfessionalRequest
 // PostProfessionalScheduleBlockJSONRequestBody defines body for PostProfessionalScheduleBlock for application/json ContentType.
 type PostProfessionalScheduleBlockJSONRequestBody = CreateProfessionalScheduleBlockRequest
 
+// PatchProfessionalScheduleBlockJSONRequestBody defines body for PatchProfessionalScheduleBlock for application/json ContentType.
+type PatchProfessionalScheduleBlockJSONRequestBody = EditProfessionalScheduleBlockRequest
+
 // PutProfessionalServiceJSONRequestBody defines body for PutProfessionalService for application/json ContentType.
 type PutProfessionalServiceJSONRequestBody = ProfessionalServiceRequest
 
@@ -678,6 +693,9 @@ type ServerInterface interface {
 	// PostProfessionalScheduleBlock Cria um bloqueio pontual para o profissional
 	// (POST /professionals/{professional_id}/schedule-blocks)
 	PostProfessionalScheduleBlock(c *gin.Context, professionalId openapi_types.UUID)
+	// PatchProfessionalScheduleBlock Edita um bloqueio e preserva a revisão anterior
+	// (PATCH /professionals/{professional_id}/schedule-blocks/{block_id})
+	PatchProfessionalScheduleBlock(c *gin.Context, professionalId openapi_types.UUID, blockId openapi_types.UUID)
 	// GetProfessionalServices Consulta catálogo e vínculos de um profissional do estabelecimento
 	// (GET /professionals/{professional_id}/services)
 	GetProfessionalServices(c *gin.Context, professionalId openapi_types.UUID, params GetProfessionalServicesParams)
@@ -1129,6 +1147,40 @@ func (siw *ServerInterfaceWrapper) PostProfessionalScheduleBlock(c *gin.Context)
 	siw.Handler.PostProfessionalScheduleBlock(c, professionalId)
 }
 
+// PatchProfessionalScheduleBlock operation middleware
+func (siw *ServerInterfaceWrapper) PatchProfessionalScheduleBlock(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "block_id" -------------
+	var blockId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "block_id", c.Param("block_id"), &blockId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter block_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PatchProfessionalScheduleBlock(c, professionalId, blockId)
+}
+
 // GetProfessionalServices operation middleware
 func (siw *ServerInterfaceWrapper) GetProfessionalServices(c *gin.Context) {
 
@@ -1506,6 +1558,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.GetProfessionalScheduleBlocks)
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.PostProfessionalScheduleBlock)
+	router.PATCH(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id", wrapper.PatchProfessionalScheduleBlock)
 	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
 	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)

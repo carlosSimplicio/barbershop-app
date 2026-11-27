@@ -80,6 +80,7 @@ type Store interface {
 	List(context.Context, string, uuid.UUID, ListInput, time.Time) (Page, error)
 	CheckTarget(context.Context, string, uuid.UUID) error
 	Create(context.Context, auth.Principal, uuid.UUID, CreateInput, prepareBlock, validateWrite) (Block, error)
+	Edit(context.Context, auth.Principal, uuid.UUID, uuid.UUID, editBlock, validateWrite) (Block, error)
 }
 
 type WriteEntitlements interface {

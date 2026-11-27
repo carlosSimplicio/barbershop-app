@@ -98,6 +98,42 @@ func (q *Queries) InsertScheduleBlock(ctx context.Context, arg InsertScheduleBlo
 	return i, err
 }
 
+const insertScheduleBlockRevision = `-- name: InsertScheduleBlockRevision :exec
+INSERT INTO professional_schedule_block_revisions (
+    establishment_id, block_id, changed_by, changed_at,
+    previous_starts_at, previous_ends_at, previous_reason, starts_at, ends_at, reason
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type InsertScheduleBlockRevisionParams struct {
+	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
+	BlockID          pgtype.UUID        `json:"block_id"`
+	ChangedBy        pgtype.UUID        `json:"changed_by"`
+	ChangedAt        pgtype.Timestamptz `json:"changed_at"`
+	PreviousStartsAt pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt   pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousReason   pgtype.Text        `json:"previous_reason"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	Reason           pgtype.Text        `json:"reason"`
+}
+
+func (q *Queries) InsertScheduleBlockRevision(ctx context.Context, arg InsertScheduleBlockRevisionParams) error {
+	_, err := q.db.Exec(ctx, insertScheduleBlockRevision,
+		arg.EstablishmentID,
+		arg.BlockID,
+		arg.ChangedBy,
+		arg.ChangedAt,
+		arg.PreviousStartsAt,
+		arg.PreviousEndsAt,
+		arg.PreviousReason,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.Reason,
+	)
+	return err
+}
+
 const listProfessionalScheduleBlocks = `-- name: ListProfessionalScheduleBlocks :many
 SELECT e.time_zone, b.id, b.starts_at, b.ends_at, b.reason, b.cancelled_at
 FROM professionals AS p
@@ -181,4 +217,85 @@ func (q *Queries) ListProfessionalScheduleBlocks(ctx context.Context, arg ListPr
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockScheduleBlock = `-- name: LockScheduleBlock :one
+SELECT b.id, b.starts_at, b.ends_at, b.reason, b.cancelled_at, e.time_zone
+FROM professional_schedule_blocks AS b
+JOIN establishments AS e ON e.id = b.establishment_id
+WHERE b.establishment_id = $1 AND b.professional_id = $2 AND b.id = $3
+FOR UPDATE OF b FOR SHARE OF e
+`
+
+type LockScheduleBlockParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	ID              pgtype.UUID `json:"id"`
+}
+
+type LockScheduleBlockRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	StartsAt    pgtype.Timestamptz `json:"starts_at"`
+	EndsAt      pgtype.Timestamptz `json:"ends_at"`
+	Reason      pgtype.Text        `json:"reason"`
+	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
+	TimeZone    string             `json:"time_zone"`
+}
+
+func (q *Queries) LockScheduleBlock(ctx context.Context, arg LockScheduleBlockParams) (LockScheduleBlockRow, error) {
+	row := q.db.QueryRow(ctx, lockScheduleBlock, arg.EstablishmentID, arg.ProfessionalID, arg.ID)
+	var i LockScheduleBlockRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CancelledAt,
+		&i.TimeZone,
+	)
+	return i, err
+}
+
+const updateScheduleBlock = `-- name: UpdateScheduleBlock :one
+UPDATE professional_schedule_blocks
+SET starts_at = $4, ends_at = $5, reason = $6
+WHERE establishment_id = $1 AND professional_id = $2 AND id = $3
+RETURNING id, starts_at, ends_at, reason, cancelled_at
+`
+
+type UpdateScheduleBlockParams struct {
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	ID              pgtype.UUID        `json:"id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	Reason          pgtype.Text        `json:"reason"`
+}
+
+type UpdateScheduleBlockRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	StartsAt    pgtype.Timestamptz `json:"starts_at"`
+	EndsAt      pgtype.Timestamptz `json:"ends_at"`
+	Reason      pgtype.Text        `json:"reason"`
+	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
+}
+
+func (q *Queries) UpdateScheduleBlock(ctx context.Context, arg UpdateScheduleBlockParams) (UpdateScheduleBlockRow, error) {
+	row := q.db.QueryRow(ctx, updateScheduleBlock,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.ID,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.Reason,
+	)
+	var i UpdateScheduleBlockRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CancelledAt,
+	)
+	return i, err
 }

@@ -381,6 +381,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/professionals/{professional_id}/schedule-blocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edita um bloqueio e preserva a revisão anterior
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Antes do início, os dois horários podem mudar. Em andamento, preserve o início e informe um fim futuro se quiser alterá-lo. Bloqueios encerrados ou cancelados são somente leitura. Campos omitidos preservam o valor. Repetir os valores atuais não cria revisão.
+         */
+        patch: operations["patchProfessionalScheduleBlock"];
+        trace?: never;
+    };
     "/professionals/{professional_id}/deactivation": {
         parameters: {
             query?: never;
@@ -538,6 +561,12 @@ export interface components {
             starts_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             ends_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             /** @description Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência. */
+            reason?: string | null;
+        };
+        EditProfessionalScheduleBlockRequest: {
+            starts_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            ends_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            /** @description Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual. */
             reason?: string | null;
         };
         ProfessionalScheduleBlock: {
@@ -1642,6 +1671,56 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description O fuso mudou desde a consulta. Código time_zone_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima de 8192 bytes. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    patchProfessionalScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditProfessionalScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Bloqueio atual confirmado após a transação */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Bloqueio já iniciou e o início foi alterado (block_started), ou está disponível somente para consulta (block_read_only). */
             409: {
                 headers: {
                     [name: string]: unknown;

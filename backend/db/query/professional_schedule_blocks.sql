@@ -40,3 +40,22 @@ INSERT INTO professional_schedule_blocks (
     establishment_id, professional_id, starts_at, ends_at, reason, operation_key, created_by, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id, starts_at, ends_at, reason, cancelled_at;
+
+-- name: LockScheduleBlock :one
+SELECT b.id, b.starts_at, b.ends_at, b.reason, b.cancelled_at, e.time_zone
+FROM professional_schedule_blocks AS b
+JOIN establishments AS e ON e.id = b.establishment_id
+WHERE b.establishment_id = $1 AND b.professional_id = $2 AND b.id = $3
+FOR UPDATE OF b FOR SHARE OF e;
+
+-- name: UpdateScheduleBlock :one
+UPDATE professional_schedule_blocks
+SET starts_at = $4, ends_at = $5, reason = $6
+WHERE establishment_id = $1 AND professional_id = $2 AND id = $3
+RETURNING id, starts_at, ends_at, reason, cancelled_at;
+
+-- name: InsertScheduleBlockRevision :exec
+INSERT INTO professional_schedule_block_revisions (
+    establishment_id, block_id, changed_by, changed_at,
+    previous_starts_at, previous_ends_at, previous_reason, starts_at, ends_at, reason
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
