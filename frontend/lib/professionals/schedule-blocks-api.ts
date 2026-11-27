@@ -4,6 +4,8 @@ import type { components, operations } from "@/types/generated/api";
 export type ScheduleBlock = components["schemas"]["ProfessionalScheduleBlock"];
 export type ScheduleBlocksPage =
   components["schemas"]["ProfessionalScheduleBlocksResponse"];
+export type CreateScheduleBlock =
+  components["schemas"]["CreateProfessionalScheduleBlockRequest"];
 export type ScheduleBlocksQuery = Required<
   NonNullable<
     operations["getProfessionalScheduleBlocks"]["parameters"]["query"]
@@ -28,4 +30,18 @@ export function listScheduleBlocks(
     `${scheduleBlocksPath(professionalId)}?${query}`,
     { signal },
   );
+}
+
+export function createScheduleBlock(
+  professionalId: string,
+  input: CreateScheduleBlock,
+  signal: AbortSignal,
+) {
+  return apiFetch<ScheduleBlock>(scheduleBlocksPath(professionalId), {
+    method: "POST",
+    csrf: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
 }

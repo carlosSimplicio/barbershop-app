@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { AuthProvider } from "@/components/session/auth-provider/auth-provider";
@@ -176,6 +182,46 @@ test("remove conteúdo protegido se a consulta de bloqueios perde a sessão", as
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
   expect(screen.queryByLabelText("Jornada semanal")).not.toBeInTheDocument();
   expect(screen.queryByText("Folga fictícia")).not.toBeInTheDocument();
+});
+
+test("bloqueio recusado por expiração também impede salvar a jornada em edição", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, init) => {
+      if (url === "/api/v1/auth/me") return session("professional");
+      if (url === path) return schedule(true);
+      if (init?.method === "POST")
+        return Response.json(
+          { code: "read_only", message: "Remota", request_id: "test" },
+          { status: 403 },
+        );
+      return blocks(true);
+    });
+  renderPage();
+  const weekly = within(
+    await screen.findByRole("form", { name: "Jornada semanal" }),
+  );
+  const weeklyEnd = await weekly.findByRole("textbox", {
+    name: /Fim do período/,
+  });
+  fireEvent.change(weeklyEnd, { target: { value: "11:00" } });
+  expect(weekly.getByRole("button", { name: "Salvar" })).toBeEnabled();
+  fireEvent.click(await screen.findByRole("button", { name: "Novo bloqueio" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Novo bloqueio" }));
+  fireEvent.change(dialog.getByLabelText("Início"), {
+    target: { value: "2030-04-03T10:00" },
+  });
+  fireEvent.change(dialog.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T16:00" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await dialog.findByText(/modo somente leitura/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  expect(weekly.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  expect(weeklyEnd).toHaveValue("11:00");
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false,
+  );
 });
 
 test.each([

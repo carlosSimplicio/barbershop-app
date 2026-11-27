@@ -261,12 +261,15 @@ function ProfessionalsRequest() {
                       open
                       title={`Bloqueios de ${record.name}`}
                       onClose={closeSecondaryPanel}
+                      closeDisabled={busy}
                       returnFocusRef={blocksAction}
                     >
                       <ScheduleBlocks
                         professionalId={record.id}
                         canWrite={writeAllowed}
                         onClose={closeSecondaryPanel}
+                        onBusyChange={trackOperation}
+                        onReadOnly={onReadOnly}
                         onUnauthorized={onUnauthorized}
                       />
                     </Modal>
