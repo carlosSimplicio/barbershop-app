@@ -43,6 +43,28 @@ func (store *PostgresStore) Edit(ctx context.Context, principal auth.Principal, 
 		})
 }
 
+func (store *PostgresStore) Cancel(ctx context.Context, principal auth.Principal, professionalID, blockID uuid.UUID, cancel cancelBlock, revalidate validateWrite) (Block, error) {
+	return store.withLockedBlock(ctx, principal, professionalID, blockID, revalidate,
+		func(queries *db.Queries, target blockTarget, row db.LockScheduleBlockRow) (Block, error) {
+			current := storedBlock(row.ID, row.StartsAt, row.EndsAt, row.Reason, row.CancelledAt)
+			cancelledAt, err := cancel(current)
+			if err != nil {
+				return Block{}, err
+			}
+			if cancelledAt == nil {
+				return current, nil
+			}
+			result, err := queries.CancelScheduleBlock(ctx, db.CancelScheduleBlockParams{
+				EstablishmentID: target.tenant, ProfessionalID: target.professional, ID: row.ID,
+				CancelledAt: dbTime(*cancelledAt), CancelledBy: target.actor,
+			})
+			if err != nil {
+				return Block{}, err
+			}
+			return storedBlock(result.ID, result.StartsAt, result.EndsAt, result.Reason, result.CancelledAt), nil
+		})
+}
+
 func (store *PostgresStore) withLockedBlock(ctx context.Context, principal auth.Principal, professionalID, blockID uuid.UUID, revalidate validateWrite, apply func(*db.Queries, blockTarget, db.LockScheduleBlockRow) (Block, error)) (Block, error) {
 	transaction, err := store.pool.Begin(ctx)
 	if err != nil {

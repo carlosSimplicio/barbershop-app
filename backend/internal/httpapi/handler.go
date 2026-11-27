@@ -176,3 +176,7 @@ func (handler *Handler) PostProfessionalScheduleBlock(httpContext *gin.Context, 
 func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
 	handler.scheduleBlocks.PatchProfessionalScheduleBlock(httpContext, professionalID, blockID)
 }
+
+func (handler *Handler) PostProfessionalScheduleBlockCancellation(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
+	handler.scheduleBlocks.PostProfessionalScheduleBlockCancellation(httpContext, professionalID, blockID)
+}

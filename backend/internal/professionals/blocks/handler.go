@@ -3,6 +3,7 @@ package blocks
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -105,6 +106,24 @@ func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context,
 		return
 	}
 	block, err := handler.service.Edit(httpContext.Request.Context(), principal, professionalID, blockID, input)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	writeBlock(httpContext, http.StatusOK, block)
+}
+
+func (handler *Handler) PostProfessionalScheduleBlockCancellation(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	// Reject even an empty JSON object so the transition has one input shape.
+	if _, err := io.ReadAll(http.MaxBytesReader(httpContext.Writer, httpContext.Request.Body, 0)); err != nil {
+		writeError(httpContext, errInvalidRequest)
+		return
+	}
+	block, err := handler.service.Cancel(httpContext.Request.Context(), principal, professionalID, blockID)
 	if err != nil {
 		writeError(httpContext, err)
 		return

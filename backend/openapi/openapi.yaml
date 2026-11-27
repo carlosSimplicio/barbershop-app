@@ -876,6 +876,52 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/schedule-blocks/{block_id}/cancellation:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: block_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postProfessionalScheduleBlockCancellation
+      summary: Cancela um bloqueio vigente ou futuro
+      description: Sem corpo. Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Preserva horário, motivo e revisões. Repetir devolve o bloqueio já cancelado sem novo registro.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: Bloqueio cancelado, disponível no histórico
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Bloqueio encerrado. Código block_read_only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/deactivation:
     parameters:
       - name: professional_id

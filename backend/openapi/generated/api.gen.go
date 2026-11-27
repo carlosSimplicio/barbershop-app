@@ -696,6 +696,9 @@ type ServerInterface interface {
 	// PatchProfessionalScheduleBlock Edita um bloqueio e preserva a revisão anterior
 	// (PATCH /professionals/{professional_id}/schedule-blocks/{block_id})
 	PatchProfessionalScheduleBlock(c *gin.Context, professionalId openapi_types.UUID, blockId openapi_types.UUID)
+	// PostProfessionalScheduleBlockCancellation Cancela um bloqueio vigente ou futuro
+	// (POST /professionals/{professional_id}/schedule-blocks/{block_id}/cancellation)
+	PostProfessionalScheduleBlockCancellation(c *gin.Context, professionalId openapi_types.UUID, blockId openapi_types.UUID)
 	// GetProfessionalServices Consulta catálogo e vínculos de um profissional do estabelecimento
 	// (GET /professionals/{professional_id}/services)
 	GetProfessionalServices(c *gin.Context, professionalId openapi_types.UUID, params GetProfessionalServicesParams)
@@ -1181,6 +1184,40 @@ func (siw *ServerInterfaceWrapper) PatchProfessionalScheduleBlock(c *gin.Context
 	siw.Handler.PatchProfessionalScheduleBlock(c, professionalId, blockId)
 }
 
+// PostProfessionalScheduleBlockCancellation operation middleware
+func (siw *ServerInterfaceWrapper) PostProfessionalScheduleBlockCancellation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "block_id" -------------
+	var blockId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "block_id", c.Param("block_id"), &blockId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter block_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostProfessionalScheduleBlockCancellation(c, professionalId, blockId)
+}
+
 // GetProfessionalServices operation middleware
 func (siw *ServerInterfaceWrapper) GetProfessionalServices(c *gin.Context) {
 
@@ -1559,6 +1596,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.GetProfessionalScheduleBlocks)
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.PostProfessionalScheduleBlock)
 	router.PATCH(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id", wrapper.PatchProfessionalScheduleBlock)
+	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id/cancellation", wrapper.PostProfessionalScheduleBlockCancellation)
 	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
 	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)

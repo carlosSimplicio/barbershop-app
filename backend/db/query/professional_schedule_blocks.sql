@@ -59,3 +59,9 @@ INSERT INTO professional_schedule_block_revisions (
     establishment_id, block_id, changed_by, changed_at,
     previous_starts_at, previous_ends_at, previous_reason, starts_at, ends_at, reason
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+
+-- name: CancelScheduleBlock :one
+UPDATE professional_schedule_blocks
+SET cancelled_at = $4, cancelled_by = $5
+WHERE establishment_id = $1 AND professional_id = $2 AND id = $3
+RETURNING id, starts_at, ends_at, reason, cancelled_at;

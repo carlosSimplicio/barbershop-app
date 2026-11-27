@@ -11,6 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelScheduleBlock = `-- name: CancelScheduleBlock :one
+UPDATE professional_schedule_blocks
+SET cancelled_at = $4, cancelled_by = $5
+WHERE establishment_id = $1 AND professional_id = $2 AND id = $3
+RETURNING id, starts_at, ends_at, reason, cancelled_at
+`
+
+type CancelScheduleBlockParams struct {
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	ID              pgtype.UUID        `json:"id"`
+	CancelledAt     pgtype.Timestamptz `json:"cancelled_at"`
+	CancelledBy     pgtype.UUID        `json:"cancelled_by"`
+}
+
+type CancelScheduleBlockRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	StartsAt    pgtype.Timestamptz `json:"starts_at"`
+	EndsAt      pgtype.Timestamptz `json:"ends_at"`
+	Reason      pgtype.Text        `json:"reason"`
+	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
+}
+
+func (q *Queries) CancelScheduleBlock(ctx context.Context, arg CancelScheduleBlockParams) (CancelScheduleBlockRow, error) {
+	row := q.db.QueryRow(ctx, cancelScheduleBlock,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.ID,
+		arg.CancelledAt,
+		arg.CancelledBy,
+	)
+	var i CancelScheduleBlockRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Reason,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
 const findScheduleBlockByOperation = `-- name: FindScheduleBlockByOperation :one
 SELECT id, starts_at, ends_at, reason, cancelled_at
 FROM professional_schedule_blocks

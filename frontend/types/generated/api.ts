@@ -404,6 +404,29 @@ export interface paths {
         patch: operations["patchProfessionalScheduleBlock"];
         trace?: never;
     };
+    "/professionals/{professional_id}/schedule-blocks/{block_id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancela um bloqueio vigente ou futuro
+         * @description Sem corpo. Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Preserva horário, motivo e revisões. Repetir devolve o bloqueio já cancelado sem novo registro.
+         */
+        post: operations["postProfessionalScheduleBlockCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/deactivation": {
         parameters: {
             query?: never;
@@ -1731,6 +1754,43 @@ export interface operations {
             };
             /** @description Corpo acima de 8192 bytes. Código request_too_large. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postProfessionalScheduleBlockCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bloqueio cancelado, disponível no histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Bloqueio encerrado. Código block_read_only. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
