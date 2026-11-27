@@ -235,3 +235,81 @@ test("preserva início em andamento e mantém o rascunho depois de uma falha", a
     reason: "Rascunho de motivo",
   });
 });
+
+test("fechar a confirmação de cancelamento devolve o foco e não grava", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  const trigger = await screen.findByRole("button", {
+    name: /Cancelar bloqueio de/,
+  });
+  fireEvent.click(trigger);
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Cancelar bloqueio" }),
+  );
+  expect(dialog.getByText(/10:00.*16:00/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  expect(fetch).toHaveBeenCalledOnce();
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+test("falha preserva o bloqueio e nova confirmação o move para o histórico", async () => {
+  document.cookie = "__Secure-barbershop_csrf=fixture-csrf; Secure; Path=/";
+  const cancelled = { ...block, status: "cancelled" } satisfies ScheduleBlock;
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(cancelled))
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(page([cancelled]));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Cancelar bloqueio de/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Cancelar bloqueio" }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(
+    await dialog.findByText("Não foi possível cancelar o bloqueio"),
+  ).toBeVisible();
+  const list = screen.getByRole("region", { name: "Lista de bloqueios" });
+  expect(within(list).getByText("Folga fictícia")).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Confirmar" })).toBeEnabled();
+  expect(dialog.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByText("Bloqueio cancelado")).toBeVisible();
+  expect(within(list).queryByText("Folga fictícia")).not.toBeInTheDocument();
+  await waitFor(() => expect(list).toHaveFocus());
+  const writes = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(writes).toHaveLength(2);
+  expect(writes[1][0]).toBe(
+    `/api/v1/professionals/${professionalId}/schedule-blocks/${block.id}/cancellation`,
+  );
+  expect(writes[1][1]?.body).toBeUndefined();
+  expect(new Headers(writes[1][1]?.headers).get("X-CSRF-Token")).toBe(
+    "fixture-csrf",
+  );
+  fireEvent.change(screen.getByLabelText("Mostrar"), {
+    target: { value: "history" },
+  });
+  expect(await screen.findByText("Folga fictícia")).toBeVisible();
+  expect(screen.getByText("Cancelado", { exact: true })).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: /Cancelar bloqueio de|Editar bloqueio|Novo bloqueio/,
+    }),
+  ).not.toBeInTheDocument();
+});
+
+test("não oferece cancelamento em modo somente leitura", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(page([block], false));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  expect(await screen.findByText("Folga fictícia")).toBeVisible();
+  expect(screen.getByText("Modo somente leitura")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Cancelar bloqueio de/ }),
+  ).not.toBeInTheDocument();
+});

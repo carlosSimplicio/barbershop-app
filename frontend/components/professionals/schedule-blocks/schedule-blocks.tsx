@@ -11,8 +11,10 @@ import {
   SelectField,
 } from "@/components/ui";
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
+import type { ApiResult } from "@/lib/api/client";
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import {
+  cancelScheduleBlock,
   createScheduleBlock,
   editScheduleBlock,
   listScheduleBlocks,
@@ -47,7 +49,17 @@ type ListState =
   | { status: "loading" | "error" | "unauthorized" }
   | { status: "success"; page: ScheduleBlocksPage; refreshFailed?: boolean };
 type Notice = { title: string; variant: "error" | "success"; detail?: string };
-type BlockForm = { timeZone: string; original?: ScheduleBlock };
+type BlockDialog =
+  | { kind: "form"; timeZone: string; original?: ScheduleBlock }
+  | { kind: "cancellation"; block: ScheduleBlock; interval: string };
+type Mutation = {
+  send: (signal: AbortSignal) => Promise<ApiResult<ScheduleBlock>>;
+  status: 200 | 201;
+  accepts: (block: ScheduleBlock) => boolean;
+  needsRefresh: (block: ScheduleBlock, page: ScheduleBlocksPage) => boolean;
+  success: string;
+  failure: string;
+};
 
 export function ScheduleBlocks(props: Props) {
   return (
@@ -72,12 +84,12 @@ function ScheduleBlocksRequest({
   const [offset, setOffset] = useState(FIRST_PAGE_OFFSET);
   const [reload, setReload] = useState(0);
   const [writeRefused, setWriteRefused] = useState(false);
-  const [form, setForm] = useState<BlockForm | null>(null);
+  const [dialog, setDialog] = useState<BlockDialog | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const activeRead = useRef<AbortController | null>(null);
   const sessionInvalid = useRef(false);
   const listPanel = useRef<HTMLElement>(null);
-  const formAction = useRef<HTMLButtonElement | null>(null);
+  const dialogAction = useRef<HTMLButtonElement | null>(null);
   const lastAttempt = useRef<{ signature: string; key: string } | null>(null);
   const { begin, isPending, submitting } = useMutationRequest(onBusyChange);
 
@@ -85,7 +97,7 @@ function ScheduleBlocksRequest({
     sessionInvalid.current = true;
     activeRead.current?.abort();
     lastAttempt.current = null;
-    setForm(null);
+    setDialog(null);
     setNotice(null);
     setList({ status: "unauthorized" });
     onUnauthorized?.();
@@ -132,7 +144,7 @@ function ScheduleBlocksRequest({
   }, [professionalId, filter, offset, reload]);
 
   function loadPage(nextOffset: number, nextFilter = filter) {
-    if (busy || isPending()) return;
+    if (dialog || busy || isPending()) return;
     activeRead.current?.abort();
     setNotice(null);
     setList({ status: "loading" });
@@ -147,53 +159,97 @@ function ScheduleBlocksRequest({
     (list.status === "success" && !list.page.can_write);
   const writable = list.status === "success" && !readOnly;
 
-  function closeForm() {
+  function closeDialog() {
     if (isPending()) return;
-    setForm(null);
+    setDialog(null);
     setNotice(null);
     lastAttempt.current = null;
   }
 
   function openForm(trigger: HTMLButtonElement, original?: ScheduleBlock) {
-    if (!writable || busy || filter === "history" || isPending()) return;
-    formAction.current = trigger;
-    setNotice(null);
-    setForm({ timeZone: list.page.time_zone, original });
+    if (list.status !== "success") return;
+    openDialog(trigger, {
+      kind: "form",
+      timeZone: list.page.time_zone,
+      original,
+    });
   }
 
-  async function save(values: ScheduleBlockValues) {
-    if (!writable || !form || busy || sessionInvalid.current) return;
-    const { original, timeZone } = form;
+  function openDialog(trigger: HTMLButtonElement, next: BlockDialog) {
+    if (!writable || dialog || busy || filter === "history" || isPending())
+      return;
+    dialogAction.current = trigger;
+    setNotice(null);
+    setDialog(next);
+  }
+
+  function save(values: ScheduleBlockValues) {
+    if (dialog?.kind !== "form") return;
+    const { original, timeZone } = dialog;
     const changes = original ? blockChanges(original, values) : values;
     if (original && Object.keys(changes).length === 0) return;
+    void mutate({
+      send: (signal) =>
+        original
+          ? editScheduleBlock(professionalId, original.id, changes, signal)
+          : createScheduleBlock(
+              professionalId,
+              {
+                ...values,
+                time_zone: timeZone,
+                operation_key: operationKey(timeZone, values),
+              },
+              signal,
+            ),
+      status: original ? 200 : 201,
+      accepts: (block) =>
+        (!original || block.id === original.id) &&
+        (changes.starts_at === undefined ||
+          Date.parse(block.starts_at) === Date.parse(changes.starts_at)) &&
+        (changes.ends_at === undefined ||
+          Date.parse(block.ends_at) === Date.parse(changes.ends_at)) &&
+        (changes.reason === undefined ||
+          (block.reason ?? null) === changes.reason),
+      needsRefresh: (block, page) =>
+        !original ||
+        isHistoryBlock(block) ||
+        (Date.parse(block.starts_at) !== Date.parse(original.starts_at) &&
+          (page.offset > FIRST_PAGE_OFFSET || page.has_more)),
+      success: original ? "Bloqueio atualizado" : "Bloqueio criado",
+      failure: original
+        ? "Não foi possível editar o bloqueio"
+        : "Não foi possível criar o bloqueio",
+    });
+  }
+
+  function confirmCancellation() {
+    if (dialog?.kind !== "cancellation") return;
+    const blockId = dialog.block.id;
+    void mutate({
+      send: (signal) => cancelScheduleBlock(professionalId, blockId, signal),
+      status: 200,
+      accepts: (block) => block.id === blockId && block.status === "cancelled",
+      needsRefresh: () => true,
+      success: "Bloqueio cancelado",
+      failure: "Não foi possível cancelar o bloqueio",
+    });
+  }
+
+  async function mutate(mutation: Mutation) {
+    if (!writable || busy || sessionInvalid.current) return;
     const request = begin();
     if (!request) return;
     setNotice(null);
-    const failure = (detail = "Confira os campos e tente novamente.") =>
+    const failure = (
+      detail = "Você pode tentar novamente ou fechar esta janela.",
+    ) =>
       setNotice({
-        title: original
-          ? "Não foi possível editar o bloqueio"
-          : "Não foi possível criar o bloqueio",
+        title: mutation.failure,
         detail,
         variant: "error",
       });
     try {
-      const result = original
-        ? await editScheduleBlock(
-            professionalId,
-            original.id,
-            changes,
-            request.signal,
-          )
-        : await createScheduleBlock(
-            professionalId,
-            {
-              ...values,
-              time_zone: timeZone,
-              operation_key: operationKey(timeZone, values),
-            },
-            request.signal,
-          );
+      const result = await mutation.send(request.signal);
       if (request.signal.aborted || sessionInvalid.current) return;
       if (result.status === 401) {
         invalidate();
@@ -239,28 +295,19 @@ function ScheduleBlocksRequest({
       }
       const block =
         result.state === "success" &&
-        result.status === (original ? 200 : 201) &&
+        result.status === mutation.status &&
         isScheduleBlock(result.data)
           ? result.data
           : null;
-      if (
-        !block ||
-        (original && block.id !== original.id) ||
-        (changes.starts_at !== undefined &&
-          Date.parse(block.starts_at) !== Date.parse(changes.starts_at)) ||
-        (changes.ends_at !== undefined &&
-          Date.parse(block.ends_at) !== Date.parse(changes.ends_at)) ||
-        (changes.reason !== undefined &&
-          (block.reason ?? null) !== changes.reason)
-      ) {
+      if (!block || !mutation.accepts(block)) {
         failure();
         return;
       }
       lastAttempt.current = null;
-      setForm(null);
+      setDialog(null);
       setNotice({
         variant: "success",
-        title: original ? "Bloqueio atualizado" : "Bloqueio criado",
+        title: mutation.success,
       });
       setList((current) =>
         current.status === "success"
@@ -271,13 +318,7 @@ function ScheduleBlocksRequest({
             }
           : current,
       );
-      if (
-        activeRead.current ||
-        !original ||
-        isHistoryBlock(block) ||
-        (Date.parse(block.starts_at) !== Date.parse(original.starts_at) &&
-          (list.page.offset > FIRST_PAGE_OFFSET || list.page.has_more))
-      ) {
+      if (activeRead.current || mutation.needsRefresh(block, list.page)) {
         activeRead.current?.abort();
         setReload((current) => current + 1);
       }
@@ -343,24 +384,55 @@ function ScheduleBlocksRequest({
           </Button>
         </ModalActions>
       ) : null}
-      {form ? (
+      {dialog ? (
         <Modal
           open
-          title={form.original ? "Editar bloqueio" : "Novo bloqueio"}
-          onClose={closeForm}
+          title={
+            dialog.kind === "cancellation"
+              ? "Cancelar bloqueio"
+              : dialog.original
+                ? "Editar bloqueio"
+                : "Novo bloqueio"
+          }
+          description={
+            dialog.kind === "cancellation" ? dialog.interval : undefined
+          }
+          onClose={closeDialog}
           closeDisabled={submitting}
-          returnFocusRef={formAction}
+          returnFocusRef={dialogAction}
           fallbackFocusRef={listPanel}
         >
-          <ScheduleBlockForm
-            timeZone={form.timeZone}
-            initial={form.original}
-            disabled={!writable || busy}
-            submitting={submitting}
-            notice={feedback}
-            onSave={(values) => void save(values)}
-            onCancel={closeForm}
-          />
+          {dialog.kind === "form" ? (
+            <ScheduleBlockForm
+              timeZone={dialog.timeZone}
+              initial={dialog.original}
+              disabled={!writable || busy}
+              submitting={submitting}
+              notice={feedback}
+              onSave={save}
+              onCancel={closeDialog}
+            />
+          ) : (
+            <>
+              <p>Você poderá consultar este bloqueio no histórico.</p>
+              {feedback}
+              <ModalActions>
+                <Button
+                  variant="secondary"
+                  disabled={submitting}
+                  onClick={closeDialog}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  disabled={!writable || interactionsBlocked}
+                  onClick={confirmCancellation}
+                >
+                  {submitting ? "Cancelando…" : "Confirmar"}
+                </Button>
+              </ModalActions>
+            </>
+          )}
         </Modal>
       ) : (
         feedback
@@ -407,6 +479,21 @@ function ScheduleBlocksRequest({
                       onClick={(event) => openForm(event.currentTarget, block)}
                     >
                       Editar
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      aria-haspopup="dialog"
+                      aria-label={`Cancelar bloqueio de ${interval}`}
+                      disabled={interactionsBlocked}
+                      onClick={(event) =>
+                        openDialog(event.currentTarget, {
+                          kind: "cancellation",
+                          block,
+                          interval,
+                        })
+                      }
+                    >
+                      Cancelar
                     </Button>
                   </ModalActions>
                 )

@@ -8,6 +8,10 @@
   max-inline-size: 20rem;
 }
 
+.timeField {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .reason {
   margin: 0;
   overflow-wrap: anywhere;

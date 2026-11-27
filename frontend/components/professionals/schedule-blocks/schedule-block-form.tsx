@@ -60,6 +60,7 @@ function BlockTimeField({
       <TextField
         label={label}
         type="datetime-local"
+        fieldClassName={styles.timeField}
         step={60}
         required
         value={draft.value}

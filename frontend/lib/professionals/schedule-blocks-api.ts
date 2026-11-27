@@ -18,6 +18,13 @@ function scheduleBlocksPath(professionalId: string): `/api/v1/${string}` {
   return `/api/v1/professionals/${encodeURIComponent(professionalId)}/schedule-blocks`;
 }
 
+function scheduleBlockPath(
+  professionalId: string,
+  blockId: string,
+): `/api/v1/${string}` {
+  return `${scheduleBlocksPath(professionalId)}/${encodeURIComponent(blockId)}`;
+}
+
 export function listScheduleBlocks(
   professionalId: string,
   { view, limit, offset }: ScheduleBlocksQuery,
@@ -54,13 +61,25 @@ export function editScheduleBlock(
   input: EditScheduleBlock,
   signal: AbortSignal,
 ) {
+  return apiFetch<ScheduleBlock>(scheduleBlockPath(professionalId, blockId), {
+    method: "PATCH",
+    csrf: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export function cancelScheduleBlock(
+  professionalId: string,
+  blockId: string,
+  signal: AbortSignal,
+) {
   return apiFetch<ScheduleBlock>(
-    `${scheduleBlocksPath(professionalId)}/${encodeURIComponent(blockId)}`,
+    `${scheduleBlockPath(professionalId, blockId)}/cancellation`,
     {
-      method: "PATCH",
+      method: "POST",
       csrf: true,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
       signal,
     },
   );
