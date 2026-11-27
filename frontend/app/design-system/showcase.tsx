@@ -465,8 +465,11 @@ export function DesignSystemShowcase() {
             Todas as modais usam ModalActions para agrupar suas ações em uma
             única linha à direita, com botões compactos de largura natural e
             textos curtos. O tamanho preserva a área mínima de toque de 44
-            pixels. Mantenha os botões de envio dentro do formulário. No
-            exemplo, Enviar simula uma operação pendente e Concluir a encerra.
+            pixels. Use compactOnNarrowScreens quando três rótulos curtos
+            precisarem caber em telas de até 380 pixels. A variação reduz o
+            espaçamento interno lateral e preserva a área de toque. Mantenha os
+            botões de envio dentro do formulário. No exemplo, Enviar simula uma
+            operação pendente e Concluir a encerra.
           </p>
           <Modal
             returnFocusRef={modalTrigger}
@@ -499,7 +502,7 @@ export function DesignSystemShowcase() {
                 </ModalActions>
               </Modal>
             ) : null}
-            <ModalActions>
+            <ModalActions compactOnNarrowScreens>
               <Button
                 ref={confirmationTrigger}
                 disabled={modalBusy || confirmationOpen}

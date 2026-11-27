@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ApiResult } from "@/lib/api/client";
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import {
@@ -119,6 +119,108 @@ beforeEach(() => {
       can_write: true,
     },
   });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function blocksPage(
+  id: string,
+  options: {
+    reason?: string;
+    canWrite?: boolean;
+    view?: "history";
+    offset?: number;
+    hasMore?: boolean;
+  } = {},
+) {
+  return Response.json({
+    professional_id: id,
+    time_zone: "America/Sao_Paulo",
+    can_write: options.canWrite ?? true,
+    limit: 20,
+    offset: options.offset ?? 0,
+    has_more: options.hasMore ?? false,
+    items: options.reason
+      ? [
+          {
+            id: "6fd4d68a-7385-4e71-8cf7-38e901c3df69",
+            starts_at: "2030-04-03T13:00:00Z",
+            ends_at: "2030-04-03T15:00:00Z",
+            status: options.view === "history" ? "ended" : "upcoming",
+            reason: options.reason,
+          },
+        ]
+      : [],
+  });
+}
+
+test("consulta os bloqueios de um inativo em leitura e restaura o foco e o rascunho", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    blocksPage(bia.id, {
+      reason: "<b>Reunião fictícia</b>",
+      canWrite: false,
+    }),
+  );
+  render(<ProfessionalsWorkspace />);
+  const edit = await openEdit("Bia");
+  const name = within(edit).getByLabelText("Nome do profissional");
+  const trigger = within(edit).getByRole("button", { name: "Bloqueios" });
+  expect(trigger).toBeEnabled();
+  fireEvent.change(name, { target: { value: "Nome em edição" } });
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Bloqueios de Bia" });
+  const controls = within(dialog);
+  expect(await controls.findByText("<b>Reunião fictícia</b>")).toBeVisible();
+  expect(controls.getByText(/10:00.*12:00/)).toBeVisible();
+  expect(controls.getByText("Modo somente leitura")).toBeVisible();
+  expect(fetch.mock.calls[0][0]).toContain(
+    `/professionals/${bia.id}/schedule-blocks?`,
+  );
+  pressEscape(dialog);
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(name).toHaveValue("Nome em edição");
+  expect(updateProfessional).not.toHaveBeenCalled();
+});
+
+test("trocar filtro e profissional aborta leituras e descarta respostas obsoletas", async () => {
+  let resolveUpcoming!: (page: Response) => void;
+  let resolveHistory!: (page: Response) => void;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+    if (String(url).includes(bia.id))
+      return Promise.resolve(blocksPage(bia.id, { reason: "Bloqueio de Bia" }));
+    if (String(url).includes("view=history"))
+      return new Promise((resolve) => {
+        resolveHistory = resolve;
+      });
+    return new Promise((resolve) => {
+      resolveUpcoming = resolve;
+    });
+  });
+  render(<ProfessionalsWorkspace />);
+  const edit = await openEdit("Ana");
+  fireEvent.click(within(edit).getByRole("button", { name: "Bloqueios" }));
+  const dialog = screen.getByRole("dialog", { name: "Bloqueios de Ana" });
+  fireEvent.change(within(dialog).getByLabelText("Mostrar"), {
+    target: { value: "history" },
+  });
+  expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(fetch.mock.calls[1][0]).toContain("view=history");
+  await act(async () =>
+    resolveUpcoming(blocksPage(ana.id, { reason: "Vigente obsoleto" })),
+  );
+  expect(screen.queryByText("Vigente obsoleto")).not.toBeInTheDocument();
+  pressEscape(dialog);
+  pressEscape(edit);
+  const biaEdit = await openEdit("Bia");
+  fireEvent.click(within(biaEdit).getByRole("button", { name: "Bloqueios" }));
+  expect(await screen.findByText("Bloqueio de Bia")).toBeVisible();
+  expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  await act(async () =>
+    resolveHistory(
+      blocksPage(ana.id, { reason: "Histórico obsoleto", view: "history" }),
+    ),
+  );
+  expect(screen.queryByText("Histórico obsoleto")).not.toBeInTheDocument();
 });
 
 test("abre a jornada do alvo escolhido e devolve o foco sem perder a edição cadastral", async () => {

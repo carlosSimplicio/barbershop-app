@@ -1,0 +1,31 @@
+import { apiFetch } from "@/lib/api/client";
+import type { components, operations } from "@/types/generated/api";
+
+export type ScheduleBlock = components["schemas"]["ProfessionalScheduleBlock"];
+export type ScheduleBlocksPage =
+  components["schemas"]["ProfessionalScheduleBlocksResponse"];
+export type ScheduleBlocksQuery = Required<
+  NonNullable<
+    operations["getProfessionalScheduleBlocks"]["parameters"]["query"]
+  >
+>;
+
+function scheduleBlocksPath(professionalId: string): `/api/v1/${string}` {
+  return `/api/v1/professionals/${encodeURIComponent(professionalId)}/schedule-blocks`;
+}
+
+export function listScheduleBlocks(
+  professionalId: string,
+  { view, limit, offset }: ScheduleBlocksQuery,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({
+    view,
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return apiFetch<ScheduleBlocksPage>(
+    `${scheduleBlocksPath(professionalId)}?${query}`,
+    { signal },
+  );
+}

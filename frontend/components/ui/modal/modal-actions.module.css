@@ -15,3 +15,10 @@
   font-size: var(--font-size-sm);
   white-space: nowrap;
 }
+
+@media (max-width: 380px) {
+  .actions[data-compact-on-narrow] > button {
+    min-width: var(--control-touch-target);
+    padding-inline: var(--space-1);
+  }
+}
