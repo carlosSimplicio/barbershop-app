@@ -26,6 +26,8 @@ type Props = {
   disabled: boolean;
   submitting: boolean;
   notice?: ReactNode;
+  startInPast?: boolean;
+  onStartChange: () => void;
   onSave: (values: ScheduleBlockValues) => void;
   onCancel: () => void;
 };
@@ -97,6 +99,8 @@ export function ScheduleBlockForm({
   disabled,
   submitting,
   notice,
+  startInPast,
+  onStartChange,
   onSave,
   onCancel,
 }: Props) {
@@ -124,9 +128,11 @@ export function ScheduleBlockForm({
     /^\p{White_Space}+|\p{White_Space}+$/gu,
     "",
   );
-  const startError = !startsAt
-    ? "Informe um início válido no fuso indicado."
-    : undefined;
+  const startError = startInPast
+    ? "O horário de início já passou. Escolha um horário futuro."
+    : !startsAt
+      ? "Informe um início válido no fuso indicado."
+      : undefined;
   const endError = !endsAt
     ? "Informe um fim válido no fuso indicado."
     : startsAt && Date.parse(endsAt) <= Date.parse(startsAt)
@@ -155,7 +161,7 @@ export function ScheduleBlockForm({
     event.preventDefault();
     if (locked || unchanged) return;
     setValidated(true);
-    if (!values || endError || reasonError) return;
+    if (!values || startError || endError || reasonError) return;
     onSave(values);
   }
 
@@ -175,7 +181,10 @@ export function ScheduleBlockForm({
         options={startOptions}
         disabled={locked}
         readOnly={initial?.status === "ongoing"}
-        onChange={setStart}
+        onChange={(draft) => {
+          setStart(draft);
+          onStartChange();
+        }}
         error={validated ? startError : undefined}
       />
       <BlockTimeField

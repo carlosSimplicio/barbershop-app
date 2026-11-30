@@ -48,7 +48,12 @@ type Props = {
 type ListState =
   | { status: "loading" | "error" | "unauthorized" }
   | { status: "success"; page: ScheduleBlocksPage; refreshFailed?: boolean };
-type Notice = { title: string; variant: "error" | "success"; detail?: string };
+type Notice = {
+  title: string;
+  variant: "error" | "success";
+  detail?: string;
+  startInPast?: true;
+};
 type BlockDialog =
   | { kind: "form"; timeZone: string; original?: ScheduleBlock }
   | { kind: "cancellation"; block: ScheduleBlock; interval: string };
@@ -268,6 +273,23 @@ function ScheduleBlocksRequest({
         return;
       }
       if (
+        dialog?.kind === "form" &&
+        result.state === "error" &&
+        result.status === 400 &&
+        result.error.code === "validation_failed" &&
+        result.error.fields?.some(
+          ({ field, code }) =>
+            field === "starts_at" && code === "start_in_past",
+        )
+      ) {
+        setNotice({
+          title: mutation.failure,
+          variant: "error",
+          startInPast: true,
+        });
+        return;
+      }
+      if (
         result.state === "error" &&
         result.status === 403 &&
         result.error.code === "read_only"
@@ -421,6 +443,10 @@ function ScheduleBlocksRequest({
               disabled={!writable || busy}
               submitting={submitting}
               notice={feedback}
+              startInPast={notice?.startInPast}
+              onStartChange={() => {
+                if (notice?.startInPast) setNotice(null);
+              }}
               onSave={save}
               onCancel={closeDialog}
             />

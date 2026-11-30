@@ -147,6 +147,64 @@ test("mantém o formulário aberto se a resposta confirmar outra chave", async (
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+test("mostra a recusa de início no passado no campo e permite corrigir o horário", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "validation_failed",
+          message: "Mensagem remota",
+          request_id: "test",
+          fields: [
+            {
+              field: "starts_at",
+              code: "start_in_past",
+              message: "Texto remoto",
+            },
+          ],
+        },
+        { status: 400 },
+      ),
+    )
+    .mockImplementationOnce(async (_path, request) => {
+      const { operation_key } = JSON.parse(String(request?.body));
+      return Response.json(
+        { ...block, starts_at: "2030-04-03T13:01:00Z", operation_key },
+        { status: 201 },
+      );
+    })
+    .mockImplementation(async () => page());
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Novo bloqueio" }));
+  const form = within(screen.getByRole("dialog", { name: "Novo bloqueio" }));
+  const start = form.getByLabelText("Início");
+  const save = form.getByRole("button", { name: "Salvar" });
+  fireEvent.change(start, { target: { value: "2030-04-03T10:00" } });
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T16:00" },
+  });
+  fireEvent.change(form.getByLabelText("Motivo"), {
+    target: { value: block.reason },
+  });
+  fireEvent.click(save);
+  expect(
+    await form.findByText(
+      "O horário de início já passou. Escolha um horário futuro.",
+    ),
+  ).toBeVisible();
+  expect(start).toHaveAttribute("aria-invalid", "true");
+  expect(form.queryByText("Texto remoto")).not.toBeInTheDocument();
+  fireEvent.click(save);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fireEvent.change(start, { target: { value: "2030-04-03T10:01" } });
+  expect(start).not.toHaveAttribute("aria-invalid");
+  expect(form.getByLabelText("Motivo")).toHaveValue(block.reason);
+  fireEvent.click(save);
+  expect(await screen.findByText("Bloqueio criado")).toBeVisible();
+});
+
 test("bloqueia o formulário e notifica a tela após read_only", async () => {
   const onReadOnly = vi.fn();
   vi.spyOn(globalThis, "fetch")
