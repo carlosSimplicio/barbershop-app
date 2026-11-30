@@ -43,7 +43,7 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 
 	_, currentFile, _, _ := runtime.Caller(0)
 	directory := filepath.Join(filepath.Dir(currentFile), "..", "db", "migrations")
-	const previousVersion, blocksVersion = 11, 12
+	const previousVersion, blocksVersion, upcomingIndexVersion = 11, 12, 13
 	if err := goose.UpToContext(ctx, database, directory, previousVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -125,6 +125,19 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 	assertConstraint("professional_schedule_block_revisions_block_fk", insertRevision, tenant, otherBlock, professional)
 	assertConstraint("professional_schedule_block_revisions_changed_by_fk", insertRevision, tenant, block, outsider)
 	insert(insertRevision, tenant, block, professional)
+	if err := goose.UpToContext(ctx, database, directory, upcomingIndexVersion); err != nil {
+		t.Fatalf("apply upcoming index migration with existing history: %v", err)
+	}
+	var upcomingIndexExists bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('professional_schedule_blocks_upcoming_by_end_idx') IS NOT NULL`).Scan(&upcomingIndexExists); err != nil || !upcomingIndexExists {
+		t.Fatalf("upcoming index was not created: %v", err)
+	}
+	if err := goose.DownToContext(ctx, database, directory, blocksVersion); err != nil {
+		t.Fatalf("rollback upcoming index while preserving history: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('professional_schedule_blocks_upcoming_by_end_idx') IS NOT NULL`).Scan(&upcomingIndexExists); err != nil || upcomingIndexExists {
+		t.Fatalf("upcoming index was not removed: %v", err)
+	}
 	if err := goose.DownToContext(ctx, database, directory, previousVersion); err == nil || !strings.Contains(err.Error(), "cannot roll back professional schedule blocks") {
 		t.Fatalf("rollback with revisions: %v", err)
 	}
