@@ -35,8 +35,90 @@ function page(items: ScheduleBlock[] = [], canWrite = true) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.cookie = "__Secure-barbershop_csrf=; Max-Age=0; Path=/";
+});
+
+test("preserva o início quando o bloqueio começa com o editor aberto", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(page([block]));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  const edit = await screen.findByRole("button", { name: /Editar bloqueio/ });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2030-04-03T12:59:59Z"));
+  fireEvent.click(edit);
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Editar bloqueio" }),
+  );
+  const start = dialog.getByLabelText("Início");
+  expect(start).not.toHaveAttribute("readonly");
+  fireEvent.change(start, { target: { value: "2030-04-03T11:00" } });
+  fireEvent.change(dialog.getByLabelText("Motivo"), {
+    target: { value: "Rascunho" },
+  });
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(start).toHaveAttribute("readonly");
+  expect(start).toHaveValue("2030-04-03T10:00");
+  expect(dialog.getByLabelText("Motivo")).toHaveValue("Rascunho");
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(edit);
+  expect(screen.getByLabelText("Início")).toHaveAttribute("readonly");
+});
+
+test("reconcilia o início confirmado pelo servidor e preserva fim e motivo do rascunho", async () => {
+  const currentStart = "2030-04-03T12:00:00Z";
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "block_started",
+          message: "Remota",
+          request_id: "test",
+          current_start: currentStart,
+          current_end: "2030-04-05T21:00:00Z",
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...block,
+        status: "ongoing",
+        starts_at: currentStart,
+        ends_at: "2030-04-05T20:00:00Z",
+        reason: "Rascunho de motivo",
+      }),
+    );
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Editar bloqueio" }),
+  );
+  fireEvent.change(dialog.getByLabelText("Início"), {
+    target: { value: "2030-04-03T11:00" },
+  });
+  fireEvent.change(dialog.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T17:00" },
+  });
+  fireEvent.change(dialog.getByLabelText("Motivo"), {
+    target: { value: "Rascunho de motivo" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await dialog.findByText(/o início foi preservado/)).toBeVisible();
+  expect(dialog.getByLabelText("Início")).toHaveAttribute("readonly");
+  expect(dialog.getByLabelText("Início")).toHaveValue("2030-04-03T09:00");
+  expect(dialog.getByLabelText("Fim")).toHaveValue("2030-04-05T17:00");
+  expect(dialog.getByLabelText("Motivo")).toHaveValue("Rascunho de motivo");
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({
+    ends_at: "2030-04-05T17:00:00-03:00",
+    reason: "Rascunho de motivo",
+  });
 });
 
 test("identifica o deslocamento zero quando o mesmo minuto ocorre duas vezes", async () => {

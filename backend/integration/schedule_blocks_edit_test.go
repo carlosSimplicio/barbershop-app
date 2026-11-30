@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	api "barbershop-app/backend/openapi/generated"
+
 	"github.com/google/uuid"
 )
 
@@ -104,7 +106,14 @@ func TestScheduleBlockEditReevaluatesStatusAfterRowWait(t *testing.T) {
 	if err := lock.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	assertScheduleError(t, finishScheduleRequest(t, ctx, pending), http.StatusConflict, "block_started")
+	response := finishScheduleRequest(t, ctx, pending)
+	assertStatus(t, response, http.StatusConflict)
+	var conflict api.ProfessionalScheduleBlockEditConflict
+	decodeJSON(t, response, &conflict)
+	if conflict.Code != "block_started" || conflict.CurrentStart == nil || !conflict.CurrentStart.Equal(startsAt) ||
+		conflict.CurrentEnd == nil || !conflict.CurrentEnd.Equal(created.End) {
+		t.Fatalf("conflict did not return the current interval: %+v", conflict)
+	}
 	if revisionCount(t, created.ID) != 0 {
 		t.Fatal("refused edit added a revision")
 	}

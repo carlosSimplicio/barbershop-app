@@ -23,6 +23,14 @@ const blockStatuses = {
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
+export function isScheduleBlockTimestamp(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    timestamp.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
 export function blockStatusLabel(block: ScheduleBlock) {
   return blockStatuses[block.status];
 }
@@ -71,10 +79,8 @@ export function isScheduleBlock(value: unknown): value is ScheduleBlock {
   if (
     typeof record.id !== "string" ||
     !uuid.test(record.id) ||
-    typeof record.starts_at !== "string" ||
-    !timestamp.test(record.starts_at) ||
-    typeof record.ends_at !== "string" ||
-    !timestamp.test(record.ends_at) ||
+    !isScheduleBlockTimestamp(record.starts_at) ||
+    !isScheduleBlockTimestamp(record.ends_at) ||
     typeof record.status !== "string" ||
     !Object.hasOwn(blockStatuses, record.status)
   )
@@ -83,8 +89,6 @@ export function isScheduleBlock(value: unknown): value is ScheduleBlock {
   const start = Date.parse(record.starts_at);
   const end = Date.parse(record.ends_at);
   return (
-    Number.isFinite(start) &&
-    Number.isFinite(end) &&
     start < end &&
     (record.reason === undefined ||
       (typeof record.reason === "string" &&

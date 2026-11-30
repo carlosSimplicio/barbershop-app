@@ -867,7 +867,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ProfessionalScheduleBlockEditConflict"
         "413":
           description: Corpo acima de 8192 bytes. Código request_too_large.
           content:
@@ -1340,6 +1340,19 @@ components:
               type: string
               format: uuid
               description: Chave enviada na criação. Confirma a operação mesmo quando a repetição devolve o estado atual de um bloqueio editado desde a criação.
+    ProfessionalScheduleBlockEditConflict:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            current_start:
+              type: string
+              format: date-time
+              description: Início atual em UTC, presente quando o código é block_started.
+            current_end:
+              type: string
+              format: date-time
+              description: Fim atual em UTC, presente quando o código é block_started.
     ProfessionalServiceRequest:
       type: object
       additionalProperties: false

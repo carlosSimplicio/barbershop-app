@@ -1,4 +1,10 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Button,
   ModalActions,
@@ -48,6 +54,8 @@ type TimeFieldProps = {
   onChange: (draft: DraftTime) => void;
 };
 
+const maxTimeout = 2 ** 31 - 1;
+
 function blockTimeValue(draft: DraftTime, options: string[]) {
   return draft.preferred && options.includes(draft.preferred)
     ? draft.preferred
@@ -73,6 +81,11 @@ function BlockTimeField({
         required
         value={draft.value}
         readOnly={readOnly}
+        hint={
+          readOnly
+            ? "O início é preservado após o bloqueio começar."
+            : undefined
+        }
         onChange={(event) => {
           if (!readOnly) onChange({ value: event.target.value });
         }}
@@ -114,16 +127,48 @@ export function ScheduleBlockForm({
     () => scheduleBlockTimeFormatter(timeZone),
     [timeZone],
   );
-  const [start, setStart] = useState<DraftTime>(() =>
-    initial
-      ? scheduleBlockTimeDraft(initial.starts_at, formatter)
-      : { value: "" },
+  const recordedStart = initial?.starts_at;
+  const confirmedStart = useMemo(
+    () =>
+      recordedStart
+        ? scheduleBlockTimeDraft(recordedStart, formatter)
+        : { value: "" },
+    [recordedStart, formatter],
   );
-  const [end, setEnd] = useState<DraftTime>(() =>
-    initial
-      ? scheduleBlockTimeDraft(initial.ends_at, formatter)
-      : { value: "" },
+  const [draftStart, setStart] = useState<DraftTime>(confirmedStart);
+  const [startReached, setStartReached] = useState(
+    () => !!recordedStart && Date.parse(recordedStart) <= Date.now(),
   );
+  const startLocked = initial?.status === "ongoing" || startReached;
+  const start = startLocked ? confirmedStart : draftStart;
+
+  useEffect(() => {
+    if (!recordedStart || startLocked) return;
+    const deadline = Date.parse(recordedStart);
+    let timeout: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const remaining = deadline - Date.now();
+      timeout = setTimeout(
+        () => {
+          if (Date.now() >= deadline) setStartReached(true);
+          else schedule();
+        },
+        Math.max(0, Math.min(remaining, maxTimeout)),
+      );
+    }
+    schedule();
+    return () => clearTimeout(timeout);
+  }, [recordedStart, startLocked]);
+  const recordedEnd = initial?.ends_at;
+  const confirmedEnd = useMemo(
+    () =>
+      recordedEnd
+        ? scheduleBlockTimeDraft(recordedEnd, formatter)
+        : { value: "" },
+    [recordedEnd, formatter],
+  );
+  const [draftEnd, setDraftEnd] = useState<DraftTime>();
+  const end = draftEnd ?? confirmedEnd;
   const [reason, setReason] = useState(initial?.reason ?? "");
   const [validated, setValidated] = useState(false);
   const startOptions = scheduleBlockTimeOptions(start.value, formatter);
@@ -184,7 +229,7 @@ export function ScheduleBlockForm({
         draft={start}
         options={startOptions}
         disabled={locked}
-        readOnly={initial?.status === "ongoing"}
+        readOnly={startLocked}
         onChange={(draft) => {
           setStart(draft);
           onStartChange();
@@ -196,7 +241,17 @@ export function ScheduleBlockForm({
         draft={end}
         options={endOptions}
         disabled={locked}
-        onChange={setEnd}
+        onChange={(draft) => {
+          const options = scheduleBlockTimeOptions(draft.value, formatter);
+          const candidate = blockTimeValue(draft, options);
+          setDraftEnd(
+            recordedEnd &&
+              candidate &&
+              Date.parse(candidate) === Date.parse(recordedEnd)
+              ? undefined
+              : draft,
+          );
+        }}
         error={validated ? endError : undefined}
       />
       <TextareaField

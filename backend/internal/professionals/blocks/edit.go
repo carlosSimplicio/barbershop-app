@@ -10,10 +10,14 @@ import (
 	"github.com/google/uuid"
 )
 
-var (
-	ErrBlockReadOnly = errors.New("schedule block is read-only")
-	ErrBlockStarted  = errors.New("schedule block has started")
-)
+var ErrBlockReadOnly = errors.New("schedule block is read-only")
+
+type blockStartedError struct {
+	currentStart time.Time
+	currentEnd   time.Time
+}
+
+func (*blockStartedError) Error() string { return "schedule block has started" }
 
 type EditInput struct {
 	StartsAt *string
@@ -34,7 +38,7 @@ func applyEdit(current Block, input EditInput, location *time.Location, now time
 			return Block{}, err
 		}
 		if status == Ongoing && !updated.StartsAt.Equal(current.StartsAt) {
-			return Block{}, ErrBlockStarted
+			return Block{}, &blockStartedError{currentStart: current.StartsAt, currentEnd: current.EndsAt}
 		}
 		if status == Upcoming && updated.StartsAt.Before(now) {
 			return Block{}, startInPast()

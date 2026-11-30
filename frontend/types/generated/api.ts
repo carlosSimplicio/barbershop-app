@@ -625,6 +625,18 @@ export interface components {
              */
             operation_key: string;
         };
+        ProfessionalScheduleBlockEditConflict: components["schemas"]["ErrorResponse"] & {
+            /**
+             * Format: date-time
+             * @description Início atual em UTC, presente quando o código é block_started.
+             */
+            current_start?: string;
+            /**
+             * Format: date-time
+             * @description Fim atual em UTC, presente quando o código é block_started.
+             */
+            current_end?: string;
+        };
         ProfessionalServiceRequest: {
             /** @description Estado desejado obrigatório; ausência e null são recusados. */
             associated: boolean;
@@ -1756,7 +1768,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["ProfessionalScheduleBlockEditConflict"];
                 };
             };
             /** @description Corpo acima de 8192 bytes. Código request_too_large. */

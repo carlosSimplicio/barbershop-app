@@ -401,6 +401,20 @@ type ProfessionalScheduleBlock struct {
 // ProfessionalScheduleBlockStatus O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
 type ProfessionalScheduleBlockStatus string
 
+// ProfessionalScheduleBlockEditConflict defines model for ProfessionalScheduleBlockEditConflict.
+type ProfessionalScheduleBlockEditConflict struct {
+	Code string `json:"code"`
+
+	// CurrentEnd Fim atual em UTC, presente quando o código é block_started.
+	CurrentEnd *time.Time `json:"current_end,omitempty"`
+
+	// CurrentStart Início atual em UTC, presente quando o código é block_started.
+	CurrentStart *time.Time    `json:"current_start,omitempty"`
+	Fields       *[]FieldError `json:"fields,omitempty"`
+	Message      string        `json:"message"`
+	RequestId    string        `json:"request_id"`
+}
+
 // ProfessionalScheduleBlockLocalTime Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
 type ProfessionalScheduleBlockLocalTime = time.Time
 

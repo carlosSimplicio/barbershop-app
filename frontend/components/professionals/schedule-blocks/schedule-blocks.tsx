@@ -28,6 +28,7 @@ import {
   formatBlockInterval,
   isHistoryBlock,
   isScheduleBlock,
+  isScheduleBlockTimestamp,
   parseBlocksPage,
   type ScheduleBlockValues,
 } from "@/lib/professionals/schedule-blocks";
@@ -233,7 +234,8 @@ function ScheduleBlocksRequest({
           (block.reason ?? null) === changes.reason),
       needsRefresh: (block, page) =>
         isHistoryBlock(block) ||
-        (Date.parse(block.starts_at) !== Date.parse(original.starts_at) &&
+        (block.starts_at !==
+          page.items.find((item) => item.id === block.id)?.starts_at &&
           (page.offset > FIRST_PAGE_OFFSET || page.has_more)),
       success: "Bloqueio atualizado",
       failure: "Não foi possível editar o bloqueio",
@@ -313,12 +315,34 @@ function ScheduleBlocksRequest({
         return;
       }
       if (
+        dialog?.kind === "form" &&
+        dialog.original &&
         result.state === "error" &&
         result.status === 409 &&
         result.error.code === "block_started"
       ) {
+        const currentStart =
+          "current_start" in result.error
+            ? result.error.current_start
+            : undefined;
+        const currentEnd =
+          "current_end" in result.error ? result.error.current_end : undefined;
+        const currentInterval =
+          isScheduleBlockTimestamp(currentStart) &&
+          isScheduleBlockTimestamp(currentEnd) &&
+          Date.parse(currentStart) < Date.parse(currentEnd)
+            ? { starts_at: currentStart, ends_at: currentEnd }
+            : undefined;
+        setDialog({
+          ...dialog,
+          original: {
+            ...dialog.original,
+            status: "ongoing",
+            ...currentInterval,
+          },
+        });
         failure(
-          "O bloqueio começou. Atualize a lista antes de alterar o início.",
+          "O bloqueio começou e o início foi preservado. Confira o fim e o motivo antes de salvar.",
         );
         return;
       }

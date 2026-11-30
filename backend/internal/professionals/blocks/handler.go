@@ -231,6 +231,14 @@ func writeError(httpContext *gin.Context, err error) {
 		})
 		return
 	}
+	var started *blockStartedError
+	if errors.As(err, &started) {
+		writeBlockResponse(httpContext, http.StatusConflict, api.ProfessionalScheduleBlockEditConflict{
+			Code: "block_started", Message: "O bloqueio já começou. Preserve o horário de início.",
+			RequestId: httpserver.RequestID(httpContext), CurrentStart: &started.currentStart, CurrentEnd: &started.currentEnd,
+		})
+		return
+	}
 	status, code, message := http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação."
 	var tooLarge *http.MaxBytesError
 	switch {
@@ -244,8 +252,6 @@ func writeError(httpContext *gin.Context, err error) {
 		status, code, message = http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura."
 	case errors.Is(err, ErrTimeZoneChanged):
 		status, code, message = http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Atualize a lista e tente novamente."
-	case errors.Is(err, ErrBlockStarted):
-		status, code, message = http.StatusConflict, "block_started", "O bloqueio já começou. Preserve o horário de início."
 	case errors.Is(err, ErrBlockReadOnly):
 		status, code, message = http.StatusConflict, "block_read_only", "Este bloqueio está disponível somente para consulta."
 	case errors.Is(err, ErrNotFound):
