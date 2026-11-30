@@ -24,7 +24,6 @@ import {
 } from "@/lib/professionals/schedule-blocks-api";
 import {
   blockFormatter,
-  blockChanges,
   blockStatusLabel,
   formatBlockInterval,
   isHistoryBlock,
@@ -32,7 +31,10 @@ import {
   parseBlocksPage,
   type ScheduleBlockValues,
 } from "@/lib/professionals/schedule-blocks";
-import { ScheduleBlockForm } from "./schedule-block-form";
+import {
+  ScheduleBlockForm,
+  type ScheduleBlockSubmission,
+} from "./schedule-block-form";
 import styles from "./schedule-blocks.module.css";
 
 type Props = {
@@ -188,10 +190,11 @@ function ScheduleBlocksRequest({
     setDialog(next);
   }
 
-  function save(values: ScheduleBlockValues) {
+  function save(submission: ScheduleBlockSubmission) {
     if (dialog?.kind !== "form") return;
     const { original, timeZone } = dialog;
-    if (!original) {
+    if (submission.kind === "create") {
+      const { values } = submission;
       void mutate({
         send: (signal) =>
           createScheduleBlock(
@@ -214,8 +217,8 @@ function ScheduleBlocksRequest({
       return;
     }
 
-    const changes = blockChanges(original, values);
-    if (Object.keys(changes).length === 0) return;
+    if (!original) return;
+    const { changes } = submission;
     void mutate({
       send: (signal) =>
         editScheduleBlock(professionalId, original.id, changes, signal),

@@ -11,7 +11,10 @@ import {
   scheduleBlockTimeFormatter,
   scheduleBlockTimeOptions,
 } from "@/lib/professionals/schedule-block-time";
-import type { ScheduleBlock } from "@/lib/professionals/schedule-blocks-api";
+import type {
+  EditScheduleBlock,
+  ScheduleBlock,
+} from "@/lib/professionals/schedule-blocks-api";
 import {
   blockChanges,
   MAX_BLOCK_REASON_CODE_POINTS,
@@ -20,6 +23,9 @@ import {
 import styles from "./schedule-blocks.module.css";
 
 type DraftTime = { value: string; preferred?: string };
+export type ScheduleBlockSubmission =
+  | { kind: "create"; values: ScheduleBlockValues }
+  | { kind: "edit"; changes: EditScheduleBlock };
 type Props = {
   timeZone: string;
   initial?: ScheduleBlock;
@@ -28,7 +34,7 @@ type Props = {
   notice?: ReactNode;
   startInPast?: boolean;
   onStartChange: () => void;
-  onSave: (values: ScheduleBlockValues) => void;
+  onSave: (submission: ScheduleBlockSubmission) => void;
   onCancel: () => void;
 };
 
@@ -152,17 +158,15 @@ export function ScheduleBlockForm({
           reason: normalizedReason || null,
         }
       : null;
-  const unchanged =
-    initial &&
-    values &&
-    Object.keys(blockChanges(initial, values)).length === 0;
+  const changes = initial && values ? blockChanges(initial, values) : null;
+  const unchanged = changes !== null && Object.keys(changes).length === 0;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked || unchanged) return;
     setValidated(true);
     if (!values || startError || endError || reasonError) return;
-    onSave(values);
+    onSave(changes ? { kind: "edit", changes } : { kind: "create", values });
   }
 
   return (
