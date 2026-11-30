@@ -54,6 +54,7 @@ export function blockFormatter(timeZone: string) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZoneName: "longOffset",
   });
 }
 

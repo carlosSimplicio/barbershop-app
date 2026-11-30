@@ -205,6 +205,30 @@ test("mostra a recusa de início no passado no campo e permite corrigir o horár
   expect(await screen.findByText("Bloqueio criado")).toBeVisible();
 });
 
+test("distingue os horários quando o relógio volta na confirmação de cancelamento", async () => {
+  const interval = {
+    ...block,
+    starts_at: "2030-10-27T00:30:00Z",
+    ends_at: "2030-10-27T01:15:00Z",
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () =>
+    Response.json({
+      ...(await page([interval]).json()),
+      time_zone: "Europe/London",
+    }),
+  );
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  const action = await screen.findByRole("button", {
+    name: /Cancelar bloqueio de .*01:30 GMT\+01:00.*01:15 GMT/,
+  });
+  fireEvent.click(action);
+  expect(
+    screen.getByRole("dialog", { name: "Cancelar bloqueio" }),
+  ).toHaveAccessibleDescription(
+    "27/10/2030, 01:30 GMT+01:00 – 27/10/2030, 01:15 GMT",
+  );
+});
+
 test("bloqueia o formulário e notifica a tela após read_only", async () => {
   const onReadOnly = vi.fn();
   vi.spyOn(globalThis, "fetch")
