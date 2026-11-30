@@ -195,12 +195,30 @@ LEFT JOIN LATERAL (
     UNION ALL
     (
         SELECT history.id, history.starts_at, history.ends_at, history.reason, history.cancelled_at
-        FROM professional_schedule_blocks AS history
-        WHERE $1::boolean
-          AND history.establishment_id = p.establishment_id AND history.professional_id = p.user_id
-          AND (history.cancelled_at IS NOT NULL OR history.ends_at <= $2::timestamptz)
-          AND (COALESCE(history.cancelled_at, history.ends_at), history.id) < ($3::timestamptz, $4::uuid)
-        ORDER BY COALESCE(history.cancelled_at, history.ends_at) DESC, history.id DESC
+        FROM (
+            SELECT cancelled.id, cancelled.starts_at, cancelled.ends_at, cancelled.reason, cancelled.cancelled_at,
+                   cancelled.cancelled_at AS history_at
+            FROM professional_schedule_blocks AS cancelled
+            WHERE $1::boolean
+              AND cancelled.establishment_id = p.establishment_id AND cancelled.professional_id = p.user_id
+              AND cancelled.cancelled_at IS NOT NULL
+              AND (cancelled.cancelled_at, cancelled.id) < ($3::timestamptz, $4::uuid)
+            UNION ALL
+            SELECT ended.id, ended.starts_at, ended.ends_at, ended.reason, ended.cancelled_at,
+                   ended.ends_at AS history_at
+            FROM professional_schedule_blocks AS ended
+            WHERE $1::boolean
+              AND ended.establishment_id = p.establishment_id AND ended.professional_id = p.user_id
+              AND ended.cancelled_at IS NULL
+              -- Use one index bound so the scan starts at the earlier of the
+              -- cursor and the inclusive, microsecond-precision as_of cutoff.
+              AND (ended.ends_at, ended.id) < (
+                  LEAST($3::timestamptz, $2::timestamptz + INTERVAL '1 microsecond'),
+                  CASE WHEN $3::timestamptz <= $2::timestamptz
+                       THEN $4::uuid ELSE '00000000-0000-0000-0000-000000000000'::uuid END
+              )
+        ) AS history
+        ORDER BY history.history_at DESC, history.id DESC
         LIMIT $6 OFFSET $5
     )
 ) AS b ON true

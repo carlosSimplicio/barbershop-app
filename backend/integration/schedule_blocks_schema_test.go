@@ -43,7 +43,7 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 
 	_, currentFile, _, _ := runtime.Caller(0)
 	directory := filepath.Join(filepath.Dir(currentFile), "..", "db", "migrations")
-	const previousVersion, blocksVersion, upcomingIndexVersion = 11, 12, 13
+	const previousVersion, blocksVersion, upcomingIndexVersion, historyIndexesVersion = 11, 12, 13, 14
 	if err := goose.UpToContext(ctx, database, directory, previousVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +132,28 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('professional_schedule_blocks_upcoming_by_end_idx') IS NOT NULL`).Scan(&upcomingIndexExists); err != nil || !upcomingIndexExists {
 		t.Fatalf("upcoming index was not created: %v", err)
 	}
+	if err := goose.UpToContext(ctx, database, directory, historyIndexesVersion); err != nil {
+		t.Fatalf("apply history indexes with existing blocks and revisions: %v", err)
+	}
+	assertHistoryIndexes := func(current bool) {
+		t.Helper()
+		var cancelled, uncancelled, oldHistory, oldUpcoming bool
+		err := pool.QueryRow(ctx, `SELECT
+			to_regclass('professional_schedule_blocks_cancelled_by_time_idx') IS NOT NULL,
+			to_regclass('professional_schedule_blocks_uncancelled_by_end_idx') IS NOT NULL,
+			to_regclass('professional_schedule_blocks_history_idx') IS NOT NULL,
+			to_regclass('professional_schedule_blocks_upcoming_by_end_idx') IS NOT NULL`).
+			Scan(&cancelled, &uncancelled, &oldHistory, &oldUpcoming)
+		if err != nil || cancelled != current || uncancelled != current || oldHistory == current || oldUpcoming == current {
+			t.Fatalf("unexpected history indexes with migration applied=%v: %v %v %v %v, %v",
+				current, cancelled, uncancelled, oldHistory, oldUpcoming, err)
+		}
+	}
+	assertHistoryIndexes(true)
+	if err := goose.DownToContext(ctx, database, directory, upcomingIndexVersion); err != nil {
+		t.Fatalf("rollback history indexes with existing blocks and revisions: %v", err)
+	}
+	assertHistoryIndexes(false)
 	if err := goose.DownToContext(ctx, database, directory, blocksVersion); err != nil {
 		t.Fatalf("rollback upcoming index while preserving history: %v", err)
 	}

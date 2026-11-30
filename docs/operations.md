@@ -147,6 +147,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 - A migration `00011_professional_weekly_schedule.sql` preserva os cadastros e vínculos existentes e começa com jornadas vazias. Seu `Down` recusa rollback enquanto houver períodos gravados para preservar as jornadas configuradas.
 - A migration `00012_professional_schedule_blocks.sql` acrescenta tabelas inicialmente vazias para bloqueios e revisões. Seu `Down` bloqueia as duas tabelas durante a verificação e recusa rollback enquanto houver bloqueios ou revisões gravados, inclusive de bloqueios cancelados.
 - A migration `00013_schedule_blocks_upcoming_by_end.sql` acrescenta um índice parcial. O PostgreSQL permite leituras e serializa escritas na tabela de bloqueios enquanto constrói o índice. O rollback remove apenas o índice novo.
+- A migration `00014_schedule_blocks_history_indexes.sql` troca dois índices em uma transação e preserva bloqueios e revisões. A construção e a remoção de índices adquirem bloqueios na tabela. Em bases grandes, reserve uma janela para a troca. O rollback restaura os dois índices anteriores.
 
 ### Diagnóstico de slugs legados em conflito
 
