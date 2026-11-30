@@ -109,6 +109,10 @@ export function parseBlocksPage(
     !page.time_zone ||
     typeof page.can_write !== "boolean" ||
     typeof page.has_more !== "boolean" ||
+    (page.next_cursor !== undefined &&
+      (!page.has_more ||
+        typeof page.next_cursor !== "string" ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(page.next_cursor))) ||
     page.limit !== query.limit ||
     page.offset !== query.offset ||
     !Array.isArray(page.items) ||

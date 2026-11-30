@@ -34,7 +34,7 @@ func (handler *Handler) GetProfessionalScheduleBlocks(httpContext *gin.Context, 
 	if !ok {
 		return
 	}
-	input := ListInput{View: UpcomingView, Limit: pagination.DefaultLimit, Offset: pagination.DefaultOffset}
+	input := ListInput{View: UpcomingView, Limit: pagination.DefaultLimit, Offset: pagination.DefaultOffset, Cursor: parameters.Cursor}
 	if parameters.View != nil {
 		input.View = View(*parameters.View)
 	}
@@ -56,7 +56,7 @@ func (handler *Handler) GetProfessionalScheduleBlocks(httpContext *gin.Context, 
 	httpContext.Header("Cache-Control", "private, no-store")
 	httpContext.JSON(http.StatusOK, api.ProfessionalScheduleBlocksResponse{
 		ProfessionalId: professionalID, TimeZone: page.TimeZone, CanWrite: page.CanWrite,
-		Items: items, Limit: input.Limit, Offset: input.Offset, HasMore: page.HasMore,
+		Items: items, Limit: input.Limit, Offset: input.Offset, HasMore: page.HasMore, NextCursor: page.NextCursor,
 	})
 }
 

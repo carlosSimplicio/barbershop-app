@@ -420,12 +420,15 @@ type ProfessionalScheduleBlockLocalTime = time.Time
 
 // ProfessionalScheduleBlocksResponse defines model for ProfessionalScheduleBlocksResponse.
 type ProfessionalScheduleBlocksResponse struct {
-	CanWrite       bool                        `json:"can_write"`
-	HasMore        bool                        `json:"has_more"`
-	Items          []ProfessionalScheduleBlock `json:"items"`
-	Limit          int                         `json:"limit"`
-	Offset         int                         `json:"offset"`
-	ProfessionalId openapi_types.UUID          `json:"professional_id"`
+	CanWrite bool                        `json:"can_write"`
+	HasMore  bool                        `json:"has_more"`
+	Items    []ProfessionalScheduleBlock `json:"items"`
+	Limit    int                         `json:"limit"`
+
+	// NextCursor Cursor para a próxima página, omitido quando has_more é falso.
+	NextCursor     *string            `json:"next_cursor,omitempty"`
+	Offset         int                `json:"offset"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
 
 	// TimeZone Identificador IANA do fuso do estabelecimento.
 	TimeZone string `json:"time_zone"`
@@ -599,9 +602,14 @@ type GetProfessionalsParams struct {
 // GetProfessionalScheduleBlocksParams defines parameters for GetProfessionalScheduleBlocks.
 type GetProfessionalScheduleBlocksParams struct {
 	// View Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes.
-	View   *GetProfessionalScheduleBlocksParamsView `form:"view,omitempty" json:"view,omitempty"`
-	Limit  *int                                     `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset *int                                     `form:"offset,omitempty" json:"offset,omitempty"`
+	View  *GetProfessionalScheduleBlocksParamsView `form:"view,omitempty" json:"view,omitempty"`
+	Limit *int                                     `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Deslocamento inicial. Quando cursor é enviado, offset só identifica a página na resposta.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Cursor Use next_cursor da página anterior para continuar a mesma lista a partir do último item exibido.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetProfessionalScheduleBlocksParamsView defines parameters for GetProfessionalScheduleBlocks.
@@ -1169,6 +1177,14 @@ func (siw *ServerInterfaceWrapper) GetProfessionalScheduleBlocks(c *gin.Context)
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", c.Request.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cursor: %w", err), http.StatusBadRequest)
 		return
 	}
 

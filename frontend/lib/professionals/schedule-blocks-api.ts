@@ -10,11 +10,13 @@ export type CreatedScheduleBlock =
   components["schemas"]["CreateProfessionalScheduleBlockResponse"];
 export type EditScheduleBlock =
   components["schemas"]["EditProfessionalScheduleBlockRequest"];
-export type ScheduleBlocksQuery = Required<
-  NonNullable<
-    operations["getProfessionalScheduleBlocks"]["parameters"]["query"]
-  >
+type BlocksQueryParameters = NonNullable<
+  operations["getProfessionalScheduleBlocks"]["parameters"]["query"]
 >;
+export type ScheduleBlocksQuery = Required<
+  Omit<BlocksQueryParameters, "cursor">
+> &
+  Pick<BlocksQueryParameters, "cursor">;
 
 function scheduleBlocksPath(professionalId: string): `/api/v1/${string}` {
   return `/api/v1/professionals/${encodeURIComponent(professionalId)}/schedule-blocks`;
@@ -29,7 +31,7 @@ function scheduleBlockPath(
 
 export function listScheduleBlocks(
   professionalId: string,
-  { view, limit, offset }: ScheduleBlocksQuery,
+  { view, limit, offset, cursor }: ScheduleBlocksQuery,
   signal?: AbortSignal,
 ) {
   const query = new URLSearchParams({
@@ -37,6 +39,7 @@ export function listScheduleBlocks(
     limit: String(limit),
     offset: String(offset),
   });
+  if (cursor !== undefined) query.set("cursor", cursor);
   return apiFetch<ScheduleBlocksPage>(
     `${scheduleBlocksPath(professionalId)}?${query}`,
     { signal },

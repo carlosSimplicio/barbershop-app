@@ -757,6 +757,14 @@ paths:
             minimum: 0
             maximum: 2147483647
             default: 0
+          description: Deslocamento inicial. Quando cursor é enviado, offset só identifica a página na resposta.
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Use next_cursor da página anterior para continuar a mesma lista a partir do último item exibido.
       responses:
         "200":
           description: Página de bloqueios, fuso do estabelecimento e direito atual de escrita
@@ -1330,6 +1338,9 @@ components:
           type: integer
         has_more:
           type: boolean
+        next_cursor:
+          type: string
+          description: Cursor para a próxima página, omitido quando has_more é falso.
     CreateProfessionalScheduleBlockResponse:
       allOf:
         - $ref: "#/components/schemas/ProfessionalScheduleBlock"

@@ -90,6 +90,10 @@ function ScheduleBlocksRequest({
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [filter, setFilter] = useState<ScheduleBlocksQuery["view"]>("upcoming");
   const [offset, setOffset] = useState(FIRST_PAGE_OFFSET);
+  const [pageCursors, setPageCursors] = useState<
+    Record<number, string | undefined>
+  >({});
+  const cursor = pageCursors[offset];
   const [reload, setReload] = useState(0);
   const [writeRefused, setWriteRefused] = useState(false);
   const [dialog, setDialog] = useState<BlockDialog | null>(null);
@@ -120,6 +124,7 @@ function ScheduleBlocksRequest({
       view: filter,
       limit: DEFAULT_PAGE_SIZE,
       offset,
+      cursor,
     };
     function reportReadFailure() {
       setList((current) =>
@@ -157,13 +162,21 @@ function ScheduleBlocksRequest({
         if (activeRead.current === controller) activeRead.current = null;
       });
     return () => controller.abort();
-  }, [professionalId, filter, offset, reload]);
+  }, [professionalId, filter, offset, cursor, reload]);
 
   function loadPage(nextOffset: number, nextFilter = filter) {
     if (dialog || busy || isPending()) return;
     activeRead.current?.abort();
     setNotice(null);
     setList({ status: "loading" });
+    if (nextFilter !== filter) {
+      setPageCursors({});
+    } else if (nextOffset > offset && list.status === "success") {
+      setPageCursors((current) => ({
+        ...current,
+        [nextOffset]: list.page.next_cursor,
+      }));
+    }
     setOffset(nextOffset);
     setFilter(nextFilter);
     setReload((current) => current + 1);
@@ -615,9 +628,18 @@ function pageAfterWrite(
       Date.parse(left.starts_at) - Date.parse(right.starts_at) ||
       left.id.localeCompare(right.id),
   );
+  const visibleItems = items.slice(0, page.limit);
+  const oldLast = page.items.at(-1);
+  const last = visibleItems.at(-1);
+  // If a local insert or reorder changes the boundary, wait for the API to
+  // provide a cursor for the confirmed page before offering Next again.
+  const cursorStale =
+    page.next_cursor !== undefined &&
+    (last?.id !== oldLast?.id || last?.starts_at !== oldLast?.starts_at);
   return {
     ...page,
-    items: items.slice(0, page.limit),
-    has_more: page.has_more || items.length > page.limit,
+    items: visibleItems,
+    has_more: !cursorStale && (page.has_more || items.length > page.limit),
+    next_cursor: cursorStale ? undefined : page.next_cursor,
   };
 }

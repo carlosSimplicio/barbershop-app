@@ -30,19 +30,32 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool, queries: db.New(pool)}
 }
 
-func (store *PostgresStore) List(ctx context.Context, establishmentID string, professionalID uuid.UUID, input ListInput, asOf time.Time) (Page, error) {
+func (store *PostgresStore) List(ctx context.Context, establishmentID string, professionalID uuid.UUID, input ListInput, asOf time.Time, after *pageCursor) (Page, error) {
 	tenant, err := uuid.Parse(establishmentID)
 	if err != nil {
 		return Page{}, err
 	}
-	rows, err := store.queries.ListProfessionalScheduleBlocks(ctx, db.ListProfessionalScheduleBlocksParams{
+	parameters := db.ListProfessionalScheduleBlocksParams{
 		EstablishmentID: pgtype.UUID{Bytes: tenant, Valid: true},
 		ProfessionalID:  pgtype.UUID{Bytes: professionalID, Valid: true},
 		IncludeHistory:  input.View == HistoryView,
 		AsOf:            pgtype.Timestamptz{Time: asOf, Valid: true},
 		PageSize:        int32(input.Limit),
 		PageOffset:      int32(input.Offset),
-	})
+		CursorTime:      pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true},
+		CursorID:        dbUUID(uuid.Nil),
+	}
+	if input.View == HistoryView {
+		parameters.CursorTime.InfinityModifier = pgtype.Infinity
+	}
+	if after != nil {
+		// Offsets still describe the page to callers using a cursor. Only its
+		// sort key determines where the database starts seeking.
+		parameters.PageOffset = 0
+		parameters.CursorTime = dbTime(after.instant)
+		parameters.CursorID = dbUUID(after.blockID)
+	}
+	rows, err := store.queries.ListProfessionalScheduleBlocks(ctx, parameters)
 	if err != nil {
 		return Page{}, err
 	}

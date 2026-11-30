@@ -617,6 +617,8 @@ export interface components {
             limit: number;
             offset: number;
             has_more: boolean;
+            /** @description Cursor para a próxima página, omitido quando has_more é falso. */
+            next_cursor?: string;
         };
         CreateProfessionalScheduleBlockResponse: components["schemas"]["ProfessionalScheduleBlock"] & {
             /**
@@ -1658,7 +1660,10 @@ export interface operations {
                 /** @description Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes. */
                 view?: "upcoming" | "history";
                 limit?: number;
+                /** @description Deslocamento inicial. Quando cursor é enviado, offset só identifica a página na resposta. */
                 offset?: number;
+                /** @description Use next_cursor da página anterior para continuar a mesma lista a partir do último item exibido. */
+                cursor?: string;
             };
             header?: never;
             path: {

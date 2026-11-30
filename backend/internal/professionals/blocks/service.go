@@ -53,16 +53,18 @@ type Block struct {
 }
 
 type Page struct {
-	Items    []Block
-	TimeZone string
-	CanWrite bool
-	HasMore  bool
+	Items      []Block
+	TimeZone   string
+	CanWrite   bool
+	HasMore    bool
+	NextCursor *string
 }
 
 type ListInput struct {
 	View   View
 	Limit  int
 	Offset int
+	Cursor *string
 }
 
 type CreateInput struct {
@@ -77,7 +79,7 @@ type validateWrite func(context.Context, entitlements.Store) error
 type prepareBlock func(string) (Block, time.Time, error)
 
 type Store interface {
-	List(context.Context, string, uuid.UUID, ListInput, time.Time) (Page, error)
+	List(context.Context, string, uuid.UUID, ListInput, time.Time, *pageCursor) (Page, error)
 	CheckTarget(context.Context, string, uuid.UUID) error
 	Create(context.Context, auth.Principal, uuid.UUID, CreateInput, prepareBlock, validateWrite) (Block, error)
 	Edit(context.Context, auth.Principal, uuid.UUID, uuid.UUID, editBlock, validateWrite) (Block, error)
@@ -111,11 +113,19 @@ func (service *Service) List(ctx context.Context, principal auth.Principal, prof
 	case input.Offset < pagination.MinOffset || input.Offset > pagination.MaxOffset:
 		return Page{}, &fieldError{Field: "offset", Code: "invalid_offset", Message: "Informe um deslocamento válido."}
 	}
+	var after *pageCursor
+	if input.Cursor != nil {
+		var err error
+		after, err = parseCursor(*input.Cursor, input.View)
+		if err != nil {
+			return Page{}, err
+		}
+	}
 	// Match the timestamp precision used by PostgreSQL for the same boundary test.
 	asOf := service.now().UTC().Truncate(time.Microsecond)
 	query := input
 	query.Limit++
-	page, err := service.store.List(ctx, principal.EstablishmentID, professionalID, query, asOf)
+	page, err := service.store.List(ctx, principal.EstablishmentID, professionalID, query, asOf, after)
 	if err != nil {
 		return Page{}, err
 	}
@@ -127,6 +137,8 @@ func (service *Service) List(ctx context.Context, principal auth.Principal, prof
 	page.HasMore = len(page.Items) > input.Limit
 	if page.HasMore {
 		page.Items = page.Items[:input.Limit]
+		cursor := nextCursor(input.View, page.Items[len(page.Items)-1])
+		page.NextCursor = &cursor
 	}
 	for i := range page.Items {
 		page.Items[i].Status = page.Items[i].statusAt(asOf)

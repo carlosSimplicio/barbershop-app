@@ -188,8 +188,9 @@ LEFT JOIN LATERAL (
         WHERE NOT $1::boolean
           AND upcoming.establishment_id = p.establishment_id AND upcoming.professional_id = p.user_id
           AND upcoming.cancelled_at IS NULL AND upcoming.ends_at > $2::timestamptz
+          AND (upcoming.starts_at, upcoming.id) > ($3::timestamptz, $4::uuid)
         ORDER BY upcoming.starts_at, upcoming.id
-        LIMIT $4 OFFSET $3
+        LIMIT $6 OFFSET $5
     )
     UNION ALL
     (
@@ -198,11 +199,12 @@ LEFT JOIN LATERAL (
         WHERE $1::boolean
           AND history.establishment_id = p.establishment_id AND history.professional_id = p.user_id
           AND (history.cancelled_at IS NOT NULL OR history.ends_at <= $2::timestamptz)
+          AND (COALESCE(history.cancelled_at, history.ends_at), history.id) < ($3::timestamptz, $4::uuid)
         ORDER BY COALESCE(history.cancelled_at, history.ends_at) DESC, history.id DESC
-        LIMIT $4 OFFSET $3
+        LIMIT $6 OFFSET $5
     )
 ) AS b ON true
-WHERE p.establishment_id = $5 AND p.user_id = $6
+WHERE p.establishment_id = $7 AND p.user_id = $8
   AND u.role = 'professional'
 ORDER BY CASE WHEN $1::boolean THEN COALESCE(b.cancelled_at, b.ends_at) END DESC,
          CASE WHEN $1::boolean THEN b.id END DESC,
@@ -212,6 +214,8 @@ ORDER BY CASE WHEN $1::boolean THEN COALESCE(b.cancelled_at, b.ends_at) END DESC
 type ListProfessionalScheduleBlocksParams struct {
 	IncludeHistory  bool               `json:"include_history"`
 	AsOf            pgtype.Timestamptz `json:"as_of"`
+	CursorTime      pgtype.Timestamptz `json:"cursor_time"`
+	CursorID        pgtype.UUID        `json:"cursor_id"`
 	PageOffset      int32              `json:"page_offset"`
 	PageSize        int32              `json:"page_size"`
 	EstablishmentID pgtype.UUID        `json:"establishment_id"`
@@ -231,6 +235,8 @@ func (q *Queries) ListProfessionalScheduleBlocks(ctx context.Context, arg ListPr
 	rows, err := q.db.Query(ctx, listProfessionalScheduleBlocks,
 		arg.IncludeHistory,
 		arg.AsOf,
+		arg.CursorTime,
+		arg.CursorID,
 		arg.PageOffset,
 		arg.PageSize,
 		arg.EstablishmentID,

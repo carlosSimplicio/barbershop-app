@@ -10,6 +10,7 @@ LEFT JOIN LATERAL (
         WHERE NOT sqlc.arg(include_history)::boolean
           AND upcoming.establishment_id = p.establishment_id AND upcoming.professional_id = p.user_id
           AND upcoming.cancelled_at IS NULL AND upcoming.ends_at > sqlc.arg(as_of)::timestamptz
+          AND (upcoming.starts_at, upcoming.id) > (sqlc.arg(cursor_time)::timestamptz, sqlc.arg(cursor_id)::uuid)
         ORDER BY upcoming.starts_at, upcoming.id
         LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)
     )
@@ -20,6 +21,7 @@ LEFT JOIN LATERAL (
         WHERE sqlc.arg(include_history)::boolean
           AND history.establishment_id = p.establishment_id AND history.professional_id = p.user_id
           AND (history.cancelled_at IS NOT NULL OR history.ends_at <= sqlc.arg(as_of)::timestamptz)
+          AND (COALESCE(history.cancelled_at, history.ends_at), history.id) < (sqlc.arg(cursor_time)::timestamptz, sqlc.arg(cursor_id)::uuid)
         ORDER BY COALESCE(history.cancelled_at, history.ends_at) DESC, history.id DESC
         LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)
     )

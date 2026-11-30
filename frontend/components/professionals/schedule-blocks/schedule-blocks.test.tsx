@@ -520,7 +520,12 @@ test("volta à página anterior ao cancelar o último bloqueio da página", asyn
     offset: number,
     hasMore = false,
   ) =>
-    Response.json({ ...(await page(items).json()), offset, has_more: hasMore });
+    Response.json({
+      ...(await page(items).json()),
+      offset,
+      has_more: hasMore,
+      next_cursor: hasMore ? "cursor-da-primeira-pagina" : undefined,
+    });
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockImplementationOnce(() => responseAt([firstPageBlock], 0, true))
@@ -542,10 +547,14 @@ test("volta à página anterior ao cancelar o último bloqueio da página", asyn
   expect(screen.getByText("Página 1")).toBeVisible();
   expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
   expect(
-    fetch.mock.calls
-      .slice(3)
-      .map(([path]) =>
-        new URL(String(path), location.origin).searchParams.get("offset"),
-      ),
-  ).toEqual(["20", "0"]);
+    [1, 3, 4].map((index) => {
+      const [path] = fetch.mock.calls[index];
+      const query = new URL(String(path), location.origin).searchParams;
+      return [query.get("offset"), query.get("cursor")];
+    }),
+  ).toEqual([
+    ["20", "cursor-da-primeira-pagina"],
+    ["20", "cursor-da-primeira-pagina"],
+    ["0", null],
+  ]);
 });

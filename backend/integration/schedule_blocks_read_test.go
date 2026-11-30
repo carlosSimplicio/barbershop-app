@@ -5,6 +5,7 @@ package integration_test
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"reflect"
 	"testing"
 	"time"
@@ -30,6 +31,7 @@ type scheduleBlocksResult struct {
 	Limit          int                   `json:"limit"`
 	Offset         int                   `json:"offset"`
 	HasMore        bool                  `json:"has_more"`
+	NextCursor     string                `json:"next_cursor"`
 	Items          []scheduleBlockResult `json:"items"`
 }
 
@@ -117,6 +119,15 @@ func TestScheduleBlocksReadOrdersAndPaginatesEachView(t *testing.T) {
 	if page.HasMore || page.Limit != 1 || page.Offset != 1 {
 		t.Fatalf("unexpected last history page: %+v", page)
 	}
+	history := readScheduleBlocks(t, app, professionalID, "?view=history&limit=1")
+	if history.NextCursor == "" {
+		t.Fatal("first history page did not return a cursor")
+	}
+	page = readScheduleBlocks(t, app, professionalID, "?view=history&limit=1&offset=1&cursor="+url.QueryEscape(history.NextCursor))
+	assertItems(page, []string{cancelled}, []string{"cancelled"})
+	if page.HasMore || page.NextCursor != "" {
+		t.Fatalf("last history page has a continuation: %+v", page)
+	}
 	page = readScheduleBlocks(t, app, professionalID, "?offset=100")
 	if len(page.Items) != 0 || page.HasMore {
 		t.Fatalf("unexpected page after last item: %+v", page)
@@ -125,6 +136,8 @@ func TestScheduleBlocksReadOrdersAndPaginatesEachView(t *testing.T) {
 		{"?limit=0", "limit", "invalid_limit"},
 		{"?offset=-1", "offset", "invalid_offset"},
 		{"?view=unknown", "view", "invalid_view"},
+		{"?cursor=invalid", "cursor", "invalid_cursor"},
+		{"?cursor=" + url.QueryEscape(history.NextCursor), "cursor", "invalid_cursor"},
 	} {
 		response := app.request(t, http.MethodGet, scheduleBlocksPath(professionalID)+scenario.query, nil)
 		assertStatus(t, response, http.StatusBadRequest)
@@ -134,6 +147,27 @@ func TestScheduleBlocksReadOrdersAndPaginatesEachView(t *testing.T) {
 			(*failure.Fields)[0].Field != scenario.field || (*failure.Fields)[0].Code != scenario.code {
 			t.Fatalf("unexpected validation response for %s: %+v", scenario.query, failure)
 		}
+	}
+
+	first := readScheduleBlocks(t, app, professionalID, "?limit=1")
+	assertItems(first, []string{ongoing}, []string{"ongoing"})
+	if first.NextCursor == "" {
+		t.Fatal("first page did not return a cursor")
+	}
+	// The first item leaves the upcoming view before the reader advances.
+	if _, err := integrationPool.Exec(context.Background(),
+		"UPDATE professional_schedule_blocks SET ends_at = $2 WHERE id = $1", ongoing, now); err != nil {
+		t.Fatal(err)
+	}
+	page = readScheduleBlocks(t, app, professionalID, "?limit=1&offset=1&cursor="+url.QueryEscape(first.NextCursor))
+	assertItems(page, []string{future1}, []string{"upcoming"})
+	if page.Offset != 1 || !page.HasMore || page.NextCursor == "" {
+		t.Fatalf("unexpected second page: %+v", page)
+	}
+	page = readScheduleBlocks(t, app, professionalID, "?limit=1&offset=2&cursor="+url.QueryEscape(page.NextCursor))
+	assertItems(page, []string{future2}, []string{"upcoming"})
+	if page.NextCursor != "" || page.HasMore {
+		t.Fatalf("last page has a continuation: %+v", page)
 	}
 }
 
