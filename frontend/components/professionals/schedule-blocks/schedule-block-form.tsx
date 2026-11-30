@@ -28,7 +28,11 @@ import {
 } from "@/lib/professionals/schedule-blocks";
 import styles from "./schedule-blocks.module.css";
 
-type DraftTime = { value: string; preferred?: string };
+type DraftTime = {
+  value: string;
+  options: string[];
+  timestamp: string | undefined;
+};
 export type ScheduleBlockSubmission =
   | { kind: "create"; values: ScheduleBlockValues }
   | { kind: "edit"; changes: EditScheduleBlock };
@@ -47,7 +51,7 @@ type Props = {
 type TimeFieldProps = {
   label: string;
   draft: DraftTime;
-  options: string[];
+  formatter: Intl.DateTimeFormat;
   disabled: boolean;
   readOnly?: boolean;
   error?: string;
@@ -56,16 +60,30 @@ type TimeFieldProps = {
 
 const maxTimeout = 2 ** 31 - 1;
 
-function blockTimeValue(draft: DraftTime, options: string[]) {
-  return draft.preferred && options.includes(draft.preferred)
-    ? draft.preferred
-    : options[0];
+function resolveTime(
+  value: string,
+  formatter: Intl.DateTimeFormat,
+  preferred?: string,
+): DraftTime {
+  const options = scheduleBlockTimeOptions(value, formatter);
+  const timestamp =
+    preferred && options.includes(preferred) ? preferred : options[0];
+  return { value, options, timestamp };
+}
+
+function confirmedTime(
+  recorded: string | undefined,
+  formatter: Intl.DateTimeFormat,
+): DraftTime {
+  if (!recorded) return { value: "", options: [], timestamp: undefined };
+  const { value, preferred } = scheduleBlockTimeDraft(recorded, formatter);
+  return resolveTime(value, formatter, preferred);
 }
 
 function BlockTimeField({
   label,
   draft,
-  options,
+  formatter,
   disabled,
   readOnly = false,
   error,
@@ -87,21 +105,21 @@ function BlockTimeField({
             : undefined
         }
         onChange={(event) => {
-          if (!readOnly) onChange({ value: event.target.value });
+          if (!readOnly) onChange(resolveTime(event.target.value, formatter));
         }}
         disabled={disabled}
         error={error}
       />
-      {options.length > 1 ? (
+      {draft.options.length > 1 ? (
         <SelectField
           label={`Deslocamento do ${label.toLocaleLowerCase("pt-BR")}`}
-          value={blockTimeValue(draft, options)}
+          value={draft.timestamp}
           onChange={(event) =>
-            onChange({ ...draft, preferred: event.target.value })
+            onChange({ ...draft, timestamp: event.target.value })
           }
           disabled={disabled || readOnly}
         >
-          {options.map((option) => (
+          {draft.options.map((option) => (
             <option key={option} value={option}>
               UTC{option.endsWith("Z") ? "+00:00" : option.slice(19)}
             </option>
@@ -129,10 +147,7 @@ export function ScheduleBlockForm({
   );
   const recordedStart = initial?.starts_at;
   const confirmedStart = useMemo(
-    () =>
-      recordedStart
-        ? scheduleBlockTimeDraft(recordedStart, formatter)
-        : { value: "" },
+    () => confirmedTime(recordedStart, formatter),
     [recordedStart, formatter],
   );
   const [draftStart, setStart] = useState<DraftTime>(confirmedStart);
@@ -161,20 +176,15 @@ export function ScheduleBlockForm({
   }, [recordedStart, startLocked]);
   const recordedEnd = initial?.ends_at;
   const confirmedEnd = useMemo(
-    () =>
-      recordedEnd
-        ? scheduleBlockTimeDraft(recordedEnd, formatter)
-        : { value: "" },
+    () => confirmedTime(recordedEnd, formatter),
     [recordedEnd, formatter],
   );
   const [draftEnd, setDraftEnd] = useState<DraftTime>();
   const end = draftEnd ?? confirmedEnd;
   const [reason, setReason] = useState(initial?.reason ?? "");
   const [validated, setValidated] = useState(false);
-  const startOptions = scheduleBlockTimeOptions(start.value, formatter);
-  const endOptions = scheduleBlockTimeOptions(end.value, formatter);
-  const startsAt = blockTimeValue(start, startOptions);
-  const endsAt = blockTimeValue(end, endOptions);
+  const startsAt = start.timestamp;
+  const endsAt = end.timestamp;
   const normalizedReason = reason.replace(
     /^\p{White_Space}+|\p{White_Space}+$/gu,
     "",
@@ -227,7 +237,7 @@ export function ScheduleBlockForm({
       <BlockTimeField
         label="Início"
         draft={start}
-        options={startOptions}
+        formatter={formatter}
         disabled={locked}
         readOnly={startLocked}
         onChange={(draft) => {
@@ -239,15 +249,13 @@ export function ScheduleBlockForm({
       <BlockTimeField
         label="Fim"
         draft={end}
-        options={endOptions}
+        formatter={formatter}
         disabled={locked}
         onChange={(draft) => {
-          const options = scheduleBlockTimeOptions(draft.value, formatter);
-          const candidate = blockTimeValue(draft, options);
           setDraftEnd(
             recordedEnd &&
-              candidate &&
-              Date.parse(candidate) === Date.parse(recordedEnd)
+              draft.timestamp &&
+              Date.parse(draft.timestamp) === Date.parse(recordedEnd)
               ? undefined
               : draft,
           );

@@ -43,7 +43,7 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 
 	_, currentFile, _, _ := runtime.Caller(0)
 	directory := filepath.Join(filepath.Dir(currentFile), "..", "db", "migrations")
-	const previousVersion, blocksVersion, upcomingIndexVersion, historyIndexesVersion = 11, 12, 13, 14
+	const previousVersion, blocksVersion, upcomingIndexVersion, historyIndexesVersion, ongoingIndexVersion = 11, 12, 13, 14, 15
 	if err := goose.UpToContext(ctx, database, directory, previousVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +150,21 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 		}
 	}
 	assertHistoryIndexes(true)
+	if err := goose.UpToContext(ctx, database, directory, ongoingIndexVersion); err != nil {
+		t.Fatalf("apply ongoing index with existing blocks and revisions: %v", err)
+	}
+	assertOngoingIndex := func(expected bool) {
+		t.Helper()
+		var exists bool
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('professional_schedule_blocks_ongoing_idx') IS NOT NULL`).Scan(&exists); err != nil || exists != expected {
+			t.Fatalf("ongoing index exists=%v, want %v, err=%v", exists, expected, err)
+		}
+	}
+	assertOngoingIndex(true)
+	if err := goose.DownToContext(ctx, database, directory, historyIndexesVersion); err != nil {
+		t.Fatalf("rollback ongoing index with existing blocks and revisions: %v", err)
+	}
+	assertOngoingIndex(false)
 	if err := goose.DownToContext(ctx, database, directory, upcomingIndexVersion); err != nil {
 		t.Fatalf("rollback history indexes with existing blocks and revisions: %v", err)
 	}

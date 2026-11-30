@@ -55,6 +55,8 @@ func (store *PostgresStore) List(ctx context.Context, establishmentID string, pr
 		parameters.CursorTime = dbTime(after.instant)
 		parameters.CursorID = dbUUID(after.blockID)
 	}
+	// No branch can contribute more than the requested page plus skipped rows.
+	parameters.CandidateLimit = int64(parameters.PageSize) + int64(parameters.PageOffset)
 	rows, err := store.queries.ListProfessionalScheduleBlocks(ctx, parameters)
 	if err != nil {
 		return Page{}, err

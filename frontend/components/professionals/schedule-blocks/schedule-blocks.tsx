@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Button,
   Feedback,
@@ -10,14 +10,13 @@ import {
   RecordSummary,
   SelectField,
 } from "@/components/ui";
-import { DEFAULT_PAGE_SIZE, FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
+import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
 import type { ApiResult } from "@/lib/api/client";
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import {
   cancelScheduleBlock,
   createScheduleBlock,
   editScheduleBlock,
-  listScheduleBlocks,
   type ScheduleBlock,
   type ScheduleBlocksPage,
   type ScheduleBlocksQuery,
@@ -29,13 +28,13 @@ import {
   isHistoryBlock,
   isScheduleBlock,
   isScheduleBlockTimestamp,
-  parseBlocksPage,
   type ScheduleBlockValues,
 } from "@/lib/professionals/schedule-blocks";
 import {
   ScheduleBlockForm,
   type ScheduleBlockSubmission,
 } from "./schedule-block-form";
+import { useScheduleBlocksList } from "./use-schedule-blocks-list";
 import styles from "./schedule-blocks.module.css";
 
 type Props = {
@@ -48,19 +47,18 @@ type Props = {
   onReadOnly?: () => void;
   onUnauthorized?: () => void;
 };
-type ListState =
-  | { status: "loading" | "error" | "unauthorized" }
-  | { status: "success"; page: ScheduleBlocksPage; refreshFailed?: boolean };
 type Notice = {
   title: string;
   variant: "error" | "success";
   detail?: string;
   startInPast?: true;
+  blockReadOnly?: true;
 };
 type BlockDialog =
   | { kind: "form"; timeZone: string; original?: ScheduleBlock }
   | { kind: "cancellation"; block: ScheduleBlock; interval: string };
 type Mutation<TBlock extends ScheduleBlock> = {
+  blockId?: string;
   send: (signal: AbortSignal) => Promise<ApiResult<TBlock>>;
   status: 200 | 201;
   accepts: (block: TBlock) => boolean;
@@ -87,99 +85,37 @@ function ScheduleBlocksRequest({
   onReadOnly,
   onUnauthorized,
 }: Props) {
-  const [list, setList] = useState<ListState>({ status: "loading" });
-  const [filter, setFilter] = useState<ScheduleBlocksQuery["view"]>("upcoming");
-  const [offset, setOffset] = useState(FIRST_PAGE_OFFSET);
-  const [pageCursors, setPageCursors] = useState<
-    Record<number, string | undefined>
-  >({});
-  const cursor = pageCursors[offset];
-  const [reload, setReload] = useState(0);
   const [writeRefused, setWriteRefused] = useState(false);
   const [dialog, setDialog] = useState<BlockDialog | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const activeRead = useRef<AbortController | null>(null);
-  const sessionInvalid = useRef(false);
   const listPanel = useRef<HTMLElement>(null);
   const dialogAction = useRef<HTMLButtonElement | null>(null);
   const lastAttempt = useRef<{ signature: string; key: string } | null>(null);
   const { begin, isPending, submitting } = useMutationRequest(onBusyChange);
 
-  function invalidate() {
-    sessionInvalid.current = true;
-    activeRead.current?.abort();
+  const {
+    list,
+    filter,
+    offset,
+    loadPage: requestPage,
+    reconcile,
+    removeUnavailable,
+    invalidate,
+    isUnauthorized,
+  } = useScheduleBlocksList(professionalId, () => {
     lastAttempt.current = null;
     setDialog(null);
     setNotice(null);
-    setList({ status: "unauthorized" });
     onUnauthorized?.();
-  }
-  const invalidateFromRead = useEffectEvent(invalidate);
+  });
 
-  useEffect(() => {
-    if (sessionInvalid.current) return;
-    const controller = new AbortController();
-    activeRead.current = controller;
-    const query: ScheduleBlocksQuery = {
-      view: filter,
-      limit: DEFAULT_PAGE_SIZE,
-      offset,
-      cursor,
-    };
-    function reportReadFailure() {
-      setList((current) =>
-        current.status === "success"
-          ? { ...current, refreshFailed: true }
-          : { status: "error" },
-      );
-    }
-    void listScheduleBlocks(professionalId, query, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        if (result.status === 401) {
-          invalidateFromRead();
-          return;
-        }
-        const page =
-          result.state === "success" && result.status === 200
-            ? parseBlocksPage(result.data, professionalId, query)
-            : null;
-        if (!page) {
-          reportReadFailure();
-          return;
-        }
-        if (offset > FIRST_PAGE_OFFSET && page.items.length === 0) {
-          setList({ status: "loading" });
-          setOffset(Math.max(FIRST_PAGE_OFFSET, offset - page.limit));
-          return;
-        }
-        setList({ status: "success", page });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) reportReadFailure();
-      })
-      .finally(() => {
-        if (activeRead.current === controller) activeRead.current = null;
-      });
-    return () => controller.abort();
-  }, [professionalId, filter, offset, cursor, reload]);
-
-  function loadPage(nextOffset: number, nextFilter = filter) {
+  function loadPage(
+    nextOffset: number,
+    nextFilter?: ScheduleBlocksQuery["view"],
+  ) {
     if (dialog || busy || isPending()) return;
-    activeRead.current?.abort();
     setNotice(null);
-    setList({ status: "loading" });
-    if (nextFilter !== filter) {
-      setPageCursors({});
-    } else if (nextOffset > offset && list.status === "success") {
-      setPageCursors((current) => ({
-        ...current,
-        [nextOffset]: list.page.next_cursor,
-      }));
-    }
-    setOffset(nextOffset);
-    setFilter(nextFilter);
-    setReload((current) => current + 1);
+    requestPage(nextOffset, nextFilter);
   }
 
   const readOnly =
@@ -187,6 +123,7 @@ function ScheduleBlocksRequest({
     !canWrite ||
     (list.status === "success" && !list.page.can_write);
   const writable = list.status === "success" && !readOnly;
+  const dialogReadOnly = notice?.blockReadOnly === true;
 
   function closeDialog() {
     if (isPending()) return;
@@ -242,6 +179,7 @@ function ScheduleBlocksRequest({
     if (!original) return;
     const { changes } = submission;
     void mutate({
+      blockId: original.id,
       send: (signal) =>
         editScheduleBlock(professionalId, original.id, changes, signal),
       status: 200,
@@ -267,6 +205,7 @@ function ScheduleBlocksRequest({
     if (dialog?.kind !== "cancellation") return;
     const blockId = dialog.block.id;
     void mutate({
+      blockId,
       send: (signal) => cancelScheduleBlock(professionalId, blockId, signal),
       status: 200,
       accepts: (block) => block.id === blockId && block.status === "cancelled",
@@ -279,7 +218,7 @@ function ScheduleBlocksRequest({
   async function mutate<TBlock extends ScheduleBlock>(
     mutation: Mutation<TBlock>,
   ) {
-    if (!writable || busy || sessionInvalid.current) return;
+    if (!writable || busy || dialogReadOnly || isUnauthorized()) return;
     const request = begin();
     if (!request) return;
     setNotice(null);
@@ -293,7 +232,7 @@ function ScheduleBlocksRequest({
       });
     try {
       const result = await mutation.send(request.signal);
-      if (request.signal.aborted || sessionInvalid.current) return;
+      if (request.signal.aborted || isUnauthorized()) return;
       if (result.status === 401) {
         invalidate();
         return;
@@ -368,11 +307,18 @@ function ScheduleBlocksRequest({
         return;
       }
       if (
+        mutation.blockId &&
         result.state === "error" &&
         result.status === 409 &&
         result.error.code === "block_read_only"
       ) {
-        failure("Este bloqueio está disponível somente para consulta.");
+        setNotice({
+          title: mutation.failure,
+          detail: "Este bloqueio está disponível somente para consulta.",
+          variant: "error",
+          blockReadOnly: true,
+        });
+        removeUnavailable(mutation.blockId);
         return;
       }
       const block =
@@ -391,21 +337,9 @@ function ScheduleBlocksRequest({
         variant: "success",
         title: mutation.success,
       });
-      setList((current) =>
-        current.status === "success"
-          ? {
-              ...current,
-              page: pageAfterWrite(current.page, block),
-              refreshFailed: false,
-            }
-          : current,
-      );
-      if (activeRead.current || mutation.needsRefresh(block, list.page)) {
-        activeRead.current?.abort();
-        setReload((current) => current + 1);
-      }
+      reconcile(block, mutation.needsRefresh);
     } catch {
-      if (!request.signal.aborted && !sessionInvalid.current) failure();
+      if (!request.signal.aborted && !isUnauthorized()) failure();
     } finally {
       request.finish();
     }
@@ -488,7 +422,7 @@ function ScheduleBlocksRequest({
             <ScheduleBlockForm
               timeZone={dialog.timeZone}
               initial={dialog.original}
-              disabled={!writable || busy}
+              disabled={!writable || busy || dialogReadOnly}
               submitting={submitting}
               notice={feedback}
               startInPast={notice?.startInPast}
@@ -511,7 +445,7 @@ function ScheduleBlocksRequest({
                   Cancelar
                 </Button>
                 <Button
-                  disabled={!writable || interactionsBlocked}
+                  disabled={!writable || interactionsBlocked || dialogReadOnly}
                   onClick={confirmCancellation}
                 >
                   {submitting ? "Cancelando…" : "Confirmar"}
@@ -609,37 +543,4 @@ function ScheduleBlocksRequest({
       ) : null}
     </div>
   );
-}
-
-function pageAfterWrite(
-  page: ScheduleBlocksPage,
-  block: ScheduleBlock,
-): ScheduleBlocksPage {
-  const present = page.items.some((item) => item.id === block.id);
-  if (isHistoryBlock(block))
-    return present
-      ? { ...page, items: page.items.filter((item) => item.id !== block.id) }
-      : page;
-  // A later page does not know the intervals that precede its first item.
-  if (!present && page.offset !== FIRST_PAGE_OFFSET) return page;
-  const items = [...page.items.filter((item) => item.id !== block.id), block];
-  items.sort(
-    (left, right) =>
-      Date.parse(left.starts_at) - Date.parse(right.starts_at) ||
-      left.id.localeCompare(right.id),
-  );
-  const visibleItems = items.slice(0, page.limit);
-  const oldLast = page.items.at(-1);
-  const last = visibleItems.at(-1);
-  // If a local insert or reorder changes the boundary, wait for the API to
-  // provide a cursor for the confirmed page before offering Next again.
-  const cursorStale =
-    page.next_cursor !== undefined &&
-    (last?.id !== oldLast?.id || last?.starts_at !== oldLast?.starts_at);
-  return {
-    ...page,
-    items: visibleItems,
-    has_more: !cursorStale && (page.has_more || items.length > page.limit),
-    next_cursor: cursorStale ? undefined : page.next_cursor,
-  };
 }

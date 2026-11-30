@@ -114,7 +114,7 @@ Permitir que o proprietário gerencie bloqueios dos profissionais do próprio es
 - **Base documental** — Decisão confirmada de cancelamento com histórico e regras de `Modal`, `ModalActions` e mutações em `docs/architecture.md`.
 - **Requisitos de entrega**
   - A confirmação identifica o intervalo, oferece “Confirmar” e “Cancelar” e usa os mesmos direitos e coordenação de mutações da edição. Cancelar a confirmação fecha a modal sem enviar requisição.
-  - Após sucesso, o item sai da lista de vigentes e futuros e aparece no histórico. Falha mantém o item e libera nova tentativa ou fechamento.
+  - Após sucesso, o item sai da lista de vigentes e futuros e aparece no histórico. Falha temporária mantém o item e libera nova tentativa ou fechamento. A recusa `block_read_only` desabilita o envio e reconcilia a lista, com fechamento disponível.
   - Produto, arquitetura, OpenAPI e checklist descrevem a entrega real. O item de bloqueios pontuais do escopo 12 é concluído. O cálculo de disponibilidade e sua integração com os agendamentos seguem como etapas posteriores do MVP.
 - **Verificação** — Testes Vitest para confirmação, falha, sucesso, retorno de foco e indisponibilidade da ação em histórico ou somente leitura.
 - **Dependências** — 5, 6 e 8.

@@ -7,12 +7,15 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	db "barbershop-app/backend/db/generated"
 	api "barbershop-app/backend/openapi/generated"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type scheduleBlockResult struct {
@@ -168,6 +171,87 @@ func TestScheduleBlocksReadOrdersAndPaginatesEachView(t *testing.T) {
 	assertItems(page, []string{future2}, []string{"upcoming"})
 	if page.NextCursor != "" || page.HasMore {
 		t.Fatalf("last page has a continuation: %+v", page)
+	}
+
+	// An offset page may need more than one candidate from the same index.
+	earlierOngoing := insert(now.Add(-3*time.Hour), end, nil, nil)
+	laterOngoing := insert(now.Add(-2*time.Hour), end, nil, nil)
+	page = readScheduleBlocks(t, app, professionalID, "?limit=1")
+	assertItems(page, []string{earlierOngoing}, []string{"ongoing"})
+	page = readScheduleBlocks(t, app, professionalID, "?limit=1&offset=1")
+	assertItems(page, []string{laterOngoing}, []string{"ongoing"})
+	if !page.HasMore || page.NextCursor == "" {
+		t.Fatalf("missing continuation from ongoing to future: %+v", page)
+	}
+	page = readScheduleBlocks(t, app, professionalID, "?limit=1&offset=2&cursor="+url.QueryEscape(page.NextCursor))
+	assertItems(page, []string{future1}, []string{"upcoming"})
+
+	// Equal sort instants from different history branches use the same ID tie-break.
+	endedAtCancellation := insert(now.Add(-time.Hour), cancelledAt, nil, nil)
+	highID, lowID := endedAtCancellation, cancelled
+	highStatus, lowStatus := "ended", "cancelled"
+	if highID < lowID {
+		highID, lowID = lowID, highID
+		highStatus, lowStatus = lowStatus, highStatus
+	}
+	page = readScheduleBlocks(t, app, professionalID, "?view=history&limit=1&offset=2")
+	assertItems(page, []string{highID}, []string{highStatus})
+	if !page.HasMore || page.NextCursor == "" {
+		t.Fatalf("missing continuation for tied history entries: %+v", page)
+	}
+	page = readScheduleBlocks(t, app, professionalID, "?view=history&limit=1&offset=3&cursor="+url.QueryEscape(page.NextCursor))
+	assertItems(page, []string{lowID}, []string{lowStatus})
+}
+
+func TestScheduleBlocksOngoingPageFitsSortMemoryWithManyOverlaps(t *testing.T) {
+	app := newTestApplication(t)
+	professionalID := createManagementProfessional(t, app)
+	ctx := context.Background()
+	transaction, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer transaction.Rollback(ctx)
+
+	var tenant, professional pgtype.UUID
+	if err := transaction.QueryRow(ctx, `SELECT establishment_id, user_id FROM professionals WHERE user_id = $1`, professionalID).Scan(&tenant, &professional); err != nil {
+		t.Fatal(err)
+	}
+	const overlapCount, pageSize = 5_000, 21
+	asOf := time.Now().UTC().Truncate(time.Minute)
+	reason := strings.Repeat("x", 250)
+	if _, err := transaction.Exec(ctx, `INSERT INTO professional_schedule_blocks
+		(establishment_id, professional_id, starts_at, ends_at, created_by, operation_key, reason)
+		SELECT u.establishment_id, $2, $3::timestamptz - minute * interval '1 minute',
+			$3::timestamptz + interval '1 hour', u.id, gen_random_uuid(), $4
+		FROM users u CROSS JOIN generate_series(1, $5::int) AS minute
+		WHERE u.establishment_id = $1 AND u.role = 'owner'`, tenant, professional, asOf, reason, overlapCount); err != nil {
+		t.Fatal(err)
+	}
+	// A page of sort keys fits in this budget even when the matching block payloads do not.
+	if _, err := transaction.Exec(ctx, `SET LOCAL work_mem = '128kB'; SET LOCAL temp_file_limit = 0`); err != nil {
+		t.Fatal(err)
+	}
+	page, err := db.New(transaction).ListProfessionalScheduleBlocks(ctx, db.ListProfessionalScheduleBlocksParams{
+		EstablishmentID: tenant,
+		ProfessionalID:  professional,
+		AsOf:            pgtype.Timestamptz{Time: asOf, Valid: true},
+		CursorTime:      pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true},
+		CursorID:        pgtype.UUID{Bytes: uuid.Nil, Valid: true},
+		CandidateLimit:  pageSize,
+		PageSize:        pageSize,
+	})
+	if err != nil {
+		t.Fatalf("read ongoing page within the sort memory budget: %v", err)
+	}
+	if len(page) != pageSize {
+		t.Fatalf("page size = %d, want %d", len(page), pageSize)
+	}
+	for index, block := range page {
+		wantStart := asOf.Add(-time.Duration(overlapCount-index) * time.Minute)
+		if !block.StartsAt.Time.Equal(wantStart) || !block.Reason.Valid || block.Reason.String != reason {
+			t.Fatalf("unexpected start or reason in block at index %d", index)
+		}
 	}
 }
 

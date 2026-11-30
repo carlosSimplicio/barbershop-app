@@ -499,6 +499,86 @@ test("falha preserva o bloqueio e nova confirmação o move para o histórico", 
   ).not.toBeInTheDocument();
 });
 
+test("reconcilia a lista quando o bloqueio termina antes da confirmação", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(
+      Response.json(
+        { code: "block_read_only", message: "Remota", request_id: "test" },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(page([{ ...block, status: "ended" }]));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Cancelar bloqueio de/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Cancelar bloqueio" }),
+  );
+  const confirm = dialog.getByRole("button", { name: "Confirmar" });
+  fireEvent.click(confirm);
+  expect(await dialog.findByText(/somente para consulta/)).toBeVisible();
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByText("Nenhum bloqueio vigente ou futuro.")).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("region", { name: "Lista de bloqueios" }),
+    ).toHaveFocus(),
+  );
+  fireEvent.change(screen.getByLabelText("Mostrar"), {
+    target: { value: "history" },
+  });
+  expect(await screen.findByText("Encerrado")).toBeVisible();
+  expect(
+    fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(1);
+});
+
+test("bloqueia nova edição mesmo se a atualização após a recusa falhar", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(
+      Response.json(
+        { code: "block_read_only", message: "Remota", request_id: "test" },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio de/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Editar bloqueio" }),
+  );
+  fireEvent.change(dialog.getByLabelText("Motivo"), {
+    target: { value: "Rascunho de motivo" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(await dialog.findByText(/somente para consulta/)).toBeVisible();
+  expect(dialog.getByLabelText("Motivo")).toHaveValue("Rascunho de motivo");
+  expect(dialog.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  fireEvent.submit(dialog.getByRole("form"));
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  expect(
+    await screen.findByText("Não foi possível atualizar a lista"),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: /Editar bloqueio de|Cancelar bloqueio de/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Novo bloqueio" })).toBeEnabled();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
 test("não oferece cancelamento em modo somente leitura", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(page([block], false));
   render(<ScheduleBlocks professionalId={professionalId} />);

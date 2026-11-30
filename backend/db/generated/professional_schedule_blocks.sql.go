@@ -182,51 +182,76 @@ FROM professionals AS p
 JOIN users AS u ON (u.id, u.establishment_id) = (p.user_id, p.establishment_id)
 JOIN establishments AS e ON e.id = p.establishment_id
 LEFT JOIN LATERAL (
-    (
-        SELECT upcoming.id, upcoming.starts_at, upcoming.ends_at, upcoming.reason, upcoming.cancelled_at
-        FROM professional_schedule_blocks AS upcoming
-        WHERE NOT $1::boolean
-          AND upcoming.establishment_id = p.establishment_id AND upcoming.professional_id = p.user_id
-          AND upcoming.cancelled_at IS NULL AND upcoming.ends_at > $2::timestamptz
-          AND (upcoming.starts_at, upcoming.id) > ($3::timestamptz, $4::uuid)
-        ORDER BY upcoming.starts_at, upcoming.id
-        LIMIT $6 OFFSET $5
-    )
-    UNION ALL
-    (
-        SELECT history.id, history.starts_at, history.ends_at, history.reason, history.cancelled_at
-        FROM (
-            SELECT cancelled.id, cancelled.starts_at, cancelled.ends_at, cancelled.reason, cancelled.cancelled_at,
-                   cancelled.cancelled_at AS history_at
+    SELECT candidates.id, candidates.starts_at, candidates.history_at
+    FROM (
+        (
+            SELECT future.id, future.starts_at, NULL::timestamptz AS history_at
+            FROM professional_schedule_blocks AS future
+            WHERE NOT $1::boolean
+              AND future.establishment_id = p.establishment_id AND future.professional_id = p.user_id
+              AND future.cancelled_at IS NULL AND future.starts_at > $2::timestamptz
+              AND (future.starts_at, future.id) > ($3::timestamptz, $4::uuid)
+            ORDER BY future.starts_at, future.id
+            LIMIT $5::bigint
+        )
+        UNION ALL
+        (
+            SELECT ongoing.id, ongoing.starts_at, NULL::timestamptz AS history_at
+            FROM (
+                SELECT active.id, active.starts_at
+                FROM professional_schedule_blocks AS active
+                WHERE NOT $1::boolean
+                  AND active.establishment_id = p.establishment_id AND active.professional_id = p.user_id
+                  AND active.cancelled_at IS NULL
+                  AND tstzrange(active.starts_at, active.ends_at, '[)') @> $2::timestamptz
+                  AND (active.starts_at, active.id) > ($3::timestamptz, $4::uuid)
+                -- Keep ordering outside this scan so it does not favor the
+                -- start index and pull expired intervals into the scan.
+                OFFSET 0
+            ) AS ongoing
+            ORDER BY ongoing.starts_at, ongoing.id
+            LIMIT $5::bigint
+        )
+        UNION ALL
+        (
+            SELECT cancelled.id, cancelled.starts_at, cancelled.cancelled_at AS history_at
             FROM professional_schedule_blocks AS cancelled
             WHERE $1::boolean
               AND cancelled.establishment_id = p.establishment_id AND cancelled.professional_id = p.user_id
               AND cancelled.cancelled_at IS NOT NULL
               AND (cancelled.cancelled_at, cancelled.id) < ($3::timestamptz, $4::uuid)
-            UNION ALL
-            SELECT ended.id, ended.starts_at, ended.ends_at, ended.reason, ended.cancelled_at,
-                   ended.ends_at AS history_at
+            ORDER BY cancelled.cancelled_at DESC, cancelled.id DESC
+            LIMIT $5::bigint
+        )
+        UNION ALL
+        (
+            SELECT ended.id, ended.starts_at, ended.ends_at AS history_at
             FROM professional_schedule_blocks AS ended
             WHERE $1::boolean
               AND ended.establishment_id = p.establishment_id AND ended.professional_id = p.user_id
               AND ended.cancelled_at IS NULL
-              -- Use one index bound so the scan starts at the earlier of the
-              -- cursor and the inclusive, microsecond-precision as_of cutoff.
+              -- Seek from the earlier of the cursor and the inclusive as_of cutoff.
               AND (ended.ends_at, ended.id) < (
                   LEAST($3::timestamptz, $2::timestamptz + INTERVAL '1 microsecond'),
                   CASE WHEN $3::timestamptz <= $2::timestamptz
                        THEN $4::uuid ELSE '00000000-0000-0000-0000-000000000000'::uuid END
               )
-        ) AS history
-        ORDER BY history.history_at DESC, history.id DESC
-        LIMIT $6 OFFSET $5
-    )
-) AS b ON true
-WHERE p.establishment_id = $7 AND p.user_id = $8
+            ORDER BY ended.ends_at DESC, ended.id DESC
+            LIMIT $5::bigint
+        )
+    ) AS candidates
+    ORDER BY candidates.history_at DESC,
+             CASE WHEN $1::boolean THEN candidates.id END DESC,
+             candidates.starts_at, candidates.id
+    LIMIT $7 OFFSET $6
+) AS page ON true
+LEFT JOIN professional_schedule_blocks AS b
+    ON b.id = page.id AND b.establishment_id = p.establishment_id AND b.professional_id = p.user_id
+WHERE p.establishment_id = $8 AND p.user_id = $9
   AND u.role = 'professional'
-ORDER BY CASE WHEN $1::boolean THEN COALESCE(b.cancelled_at, b.ends_at) END DESC,
-         CASE WHEN $1::boolean THEN b.id END DESC,
-         b.starts_at, b.id
+ORDER BY page.history_at DESC,
+         CASE WHEN $1::boolean THEN page.id END DESC,
+         page.starts_at, page.id
 `
 
 type ListProfessionalScheduleBlocksParams struct {
@@ -234,6 +259,7 @@ type ListProfessionalScheduleBlocksParams struct {
 	AsOf            pgtype.Timestamptz `json:"as_of"`
 	CursorTime      pgtype.Timestamptz `json:"cursor_time"`
 	CursorID        pgtype.UUID        `json:"cursor_id"`
+	CandidateLimit  int64              `json:"candidate_limit"`
 	PageOffset      int32              `json:"page_offset"`
 	PageSize        int32              `json:"page_size"`
 	EstablishmentID pgtype.UUID        `json:"establishment_id"`
@@ -249,12 +275,14 @@ type ListProfessionalScheduleBlocksRow struct {
 	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
 }
 
+// Keep block payloads out of the candidate sorts and offset pagination.
 func (q *Queries) ListProfessionalScheduleBlocks(ctx context.Context, arg ListProfessionalScheduleBlocksParams) ([]ListProfessionalScheduleBlocksRow, error) {
 	rows, err := q.db.Query(ctx, listProfessionalScheduleBlocks,
 		arg.IncludeHistory,
 		arg.AsOf,
 		arg.CursorTime,
 		arg.CursorID,
+		arg.CandidateLimit,
 		arg.PageOffset,
 		arg.PageSize,
 		arg.EstablishmentID,
