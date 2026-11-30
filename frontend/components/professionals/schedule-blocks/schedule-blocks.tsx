@@ -139,8 +139,16 @@ function ScheduleBlocksRequest({
           result.state === "success" && result.status === 200
             ? parseBlocksPage(result.data, professionalId, query)
             : null;
-        if (page) setList({ status: "success", page });
-        else reportReadFailure();
+        if (!page) {
+          reportReadFailure();
+          return;
+        }
+        if (offset > FIRST_PAGE_OFFSET && page.items.length === 0) {
+          setList({ status: "loading" });
+          setOffset(Math.max(FIRST_PAGE_OFFSET, offset - page.limit));
+          return;
+        }
+        setList({ status: "success", page });
       })
       .catch(() => {
         if (!controller.signal.aborted) reportReadFailure();
@@ -517,9 +525,11 @@ function ScheduleBlocksRequest({
         messages={{
           loading: "Carregando bloqueios…",
           empty:
-            filter === "history"
-              ? "Nenhum bloqueio no histórico."
-              : "Nenhum bloqueio vigente ou futuro.",
+            list.status === "success" && list.page.offset > FIRST_PAGE_OFFSET
+              ? "Nenhum bloqueio nesta página."
+              : filter === "history"
+                ? "Nenhum bloqueio no histórico."
+                : "Nenhum bloqueio vigente ou futuro.",
           errorTitle: "Não foi possível consultar os bloqueios",
           errorDescription: "Tente consultar a lista novamente.",
         }}

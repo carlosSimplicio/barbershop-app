@@ -508,3 +508,44 @@ test("não oferece cancelamento em modo somente leitura", async () => {
     screen.queryByRole("button", { name: /Cancelar bloqueio de/ }),
   ).not.toBeInTheDocument();
 });
+
+test("volta à página anterior ao cancelar o último bloqueio da página", async () => {
+  const firstPageBlock = {
+    ...block,
+    id: "6fd4d68a-7385-4e71-8cf7-38e901c3df69",
+    reason: "Bloqueio da primeira página",
+  };
+  const responseAt = async (
+    items: ScheduleBlock[],
+    offset: number,
+    hasMore = false,
+  ) =>
+    Response.json({ ...(await page(items).json()), offset, has_more: hasMore });
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementationOnce(() => responseAt([firstPageBlock], 0, true))
+    .mockImplementationOnce(() => responseAt([block], 20))
+    .mockResolvedValueOnce(Response.json({ ...block, status: "cancelled" }))
+    .mockImplementationOnce(() => responseAt([], 20))
+    .mockImplementationOnce(() => responseAt([firstPageBlock], 0));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Próxima" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Cancelar bloqueio/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Cancelar bloqueio" }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByText("Bloqueio da primeira página")).toBeVisible();
+  expect(screen.getByText("Bloqueio cancelado")).toBeVisible();
+  expect(screen.getByText("Página 1")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+  expect(
+    fetch.mock.calls
+      .slice(3)
+      .map(([path]) =>
+        new URL(String(path), location.origin).searchParams.get("offset"),
+      ),
+  ).toEqual(["20", "0"]);
+});
