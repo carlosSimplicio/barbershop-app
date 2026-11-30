@@ -15,11 +15,12 @@ import (
 )
 
 type scheduleBlockResult struct {
-	ID     string    `json:"id"`
-	Start  time.Time `json:"starts_at"`
-	End    time.Time `json:"ends_at"`
-	Status string    `json:"status"`
-	Reason *string   `json:"reason"`
+	ID           string    `json:"id"`
+	Start        time.Time `json:"starts_at"`
+	End          time.Time `json:"ends_at"`
+	Status       string    `json:"status"`
+	Reason       *string   `json:"reason"`
+	OperationKey string    `json:"operation_key"`
 }
 
 type scheduleBlocksResult struct {

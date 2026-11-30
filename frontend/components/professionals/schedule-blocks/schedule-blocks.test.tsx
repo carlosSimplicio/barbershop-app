@@ -52,8 +52,9 @@ test("identifica o deslocamento zero quando o mesmo minuto ocorre duas vezes", a
   expect(dialog.getByRole("option", { name: "UTC+00:00" })).toBeVisible();
 });
 
-test("cria um bloqueio de vários dias e mantém a chave da operação ao tentar novamente", async () => {
+test("repete a criação de vários dias com a mesma chave e aplica o estado atual do bloqueio", async () => {
   document.cookie = "__Secure-barbershop_csrf=fixture-csrf; Secure; Path=/";
+  const current = { ...block, reason: "Motivo atualizado em outra sessão" };
   let finish!: (response: Response) => void;
   let finishRefresh!: (response: Response) => void;
   const fetch = vi
@@ -65,7 +66,10 @@ test("cria um bloqueio de vários dias e mantém a chave da operação ao tentar
           finish = resolve;
         }),
     )
-    .mockResolvedValueOnce(Response.json(block, { status: 201 }))
+    .mockImplementationOnce(async (_path, request) => {
+      const { operation_key } = JSON.parse(String(request?.body));
+      return Response.json({ ...current, operation_key }, { status: 201 });
+    })
     .mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -97,10 +101,10 @@ test("cria um bloqueio de vários dias e mantém a chave da operação ao tentar
   expect(fetch).toHaveBeenCalledTimes(2);
   fireEvent.click(form.getByRole("button", { name: "Salvar" }));
   expect(await screen.findByText("Bloqueio criado")).toBeVisible();
-  expect(await screen.findByText("Folga fictícia")).toBeVisible();
+  expect(await screen.findByText(current.reason)).toBeVisible();
   await act(async () => finishRefresh(new Response(null, { status: 503 })));
   expect(screen.getByText("Não foi possível atualizar a lista")).toBeVisible();
-  expect(screen.getByText("Folga fictícia")).toBeVisible();
+  expect(screen.getByText(current.reason)).toBeVisible();
   const writes = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
   expect(writes).toHaveLength(2);
   const first = writes[0][1];
@@ -114,6 +118,33 @@ test("cria um bloqueio de vários dias e mantém a chave da operação ao tentar
   });
   expect(writes[1][1]?.body).toBe(first?.body);
   await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+test("mantém o formulário aberto se a resposta confirmar outra chave", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(
+      Response.json(
+        { ...block, reason: undefined, operation_key: professionalId },
+        { status: 201 },
+      ),
+    );
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Novo bloqueio" }));
+  const form = within(screen.getByRole("dialog", { name: "Novo bloqueio" }));
+  fireEvent.change(form.getByLabelText("Início"), {
+    target: { value: "2030-04-03T10:00" },
+  });
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T16:00" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  expect(
+    await form.findByText("Não foi possível criar o bloqueio"),
+  ).toBeVisible();
+  expect(form.getByLabelText("Início")).toHaveValue("2030-04-03T10:00");
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 test("bloqueia o formulário e notifica a tela após read_only", async () => {

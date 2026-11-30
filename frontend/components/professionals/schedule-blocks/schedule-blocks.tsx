@@ -52,10 +52,10 @@ type Notice = { title: string; variant: "error" | "success"; detail?: string };
 type BlockDialog =
   | { kind: "form"; timeZone: string; original?: ScheduleBlock }
   | { kind: "cancellation"; block: ScheduleBlock; interval: string };
-type Mutation = {
-  send: (signal: AbortSignal) => Promise<ApiResult<ScheduleBlock>>;
+type Mutation<TBlock extends ScheduleBlock> = {
+  send: (signal: AbortSignal) => Promise<ApiResult<TBlock>>;
   status: 200 | 201;
-  accepts: (block: ScheduleBlock) => boolean;
+  accepts: (block: TBlock) => boolean;
   needsRefresh: (block: ScheduleBlock, page: ScheduleBlocksPage) => boolean;
   success: string;
   failure: string;
@@ -186,24 +186,37 @@ function ScheduleBlocksRequest({
   function save(values: ScheduleBlockValues) {
     if (dialog?.kind !== "form") return;
     const { original, timeZone } = dialog;
-    const changes = original ? blockChanges(original, values) : values;
-    if (original && Object.keys(changes).length === 0) return;
+    if (!original) {
+      void mutate({
+        send: (signal) =>
+          createScheduleBlock(
+            professionalId,
+            {
+              ...values,
+              time_zone: timeZone,
+              operation_key: operationKey(timeZone, values),
+            },
+            signal,
+          ),
+        status: 201,
+        accepts: (block) =>
+          lastAttempt.current !== null &&
+          block.operation_key === lastAttempt.current.key,
+        needsRefresh: () => true,
+        success: "Bloqueio criado",
+        failure: "Não foi possível criar o bloqueio",
+      });
+      return;
+    }
+
+    const changes = blockChanges(original, values);
+    if (Object.keys(changes).length === 0) return;
     void mutate({
       send: (signal) =>
-        original
-          ? editScheduleBlock(professionalId, original.id, changes, signal)
-          : createScheduleBlock(
-              professionalId,
-              {
-                ...values,
-                time_zone: timeZone,
-                operation_key: operationKey(timeZone, values),
-              },
-              signal,
-            ),
-      status: original ? 200 : 201,
+        editScheduleBlock(professionalId, original.id, changes, signal),
+      status: 200,
       accepts: (block) =>
-        (!original || block.id === original.id) &&
+        block.id === original.id &&
         (changes.starts_at === undefined ||
           Date.parse(block.starts_at) === Date.parse(changes.starts_at)) &&
         (changes.ends_at === undefined ||
@@ -211,14 +224,11 @@ function ScheduleBlocksRequest({
         (changes.reason === undefined ||
           (block.reason ?? null) === changes.reason),
       needsRefresh: (block, page) =>
-        !original ||
         isHistoryBlock(block) ||
         (Date.parse(block.starts_at) !== Date.parse(original.starts_at) &&
           (page.offset > FIRST_PAGE_OFFSET || page.has_more)),
-      success: original ? "Bloqueio atualizado" : "Bloqueio criado",
-      failure: original
-        ? "Não foi possível editar o bloqueio"
-        : "Não foi possível criar o bloqueio",
+      success: "Bloqueio atualizado",
+      failure: "Não foi possível editar o bloqueio",
     });
   }
 
@@ -235,7 +245,9 @@ function ScheduleBlocksRequest({
     });
   }
 
-  async function mutate(mutation: Mutation) {
+  async function mutate<TBlock extends ScheduleBlock>(
+    mutation: Mutation<TBlock>,
+  ) {
     if (!writable || busy || sessionInvalid.current) return;
     const request = begin();
     if (!request) return;

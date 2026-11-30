@@ -13,6 +13,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CreateProfessionalScheduleBlockResponseStatus.
+const (
+	CreateProfessionalScheduleBlockResponseStatusCancelled CreateProfessionalScheduleBlockResponseStatus = "cancelled"
+	CreateProfessionalScheduleBlockResponseStatusEnded     CreateProfessionalScheduleBlockResponseStatus = "ended"
+	CreateProfessionalScheduleBlockResponseStatusOngoing   CreateProfessionalScheduleBlockResponseStatus = "ongoing"
+	CreateProfessionalScheduleBlockResponseStatusUpcoming  CreateProfessionalScheduleBlockResponseStatus = "upcoming"
+)
+
+// Valid indicates whether the value is a known member of the CreateProfessionalScheduleBlockResponseStatus enum.
+func (e CreateProfessionalScheduleBlockResponseStatus) Valid() bool {
+	switch e {
+	case CreateProfessionalScheduleBlockResponseStatusCancelled:
+		return true
+	case CreateProfessionalScheduleBlockResponseStatusEnded:
+		return true
+	case CreateProfessionalScheduleBlockResponseStatusOngoing:
+		return true
+	case CreateProfessionalScheduleBlockResponseStatusUpcoming:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EstablishmentLogoMetadataContentType.
 const (
 	Imagejpeg EstablishmentLogoMetadataContentType = "image/jpeg"
@@ -168,6 +192,25 @@ type CreateProfessionalScheduleBlockRequest struct {
 	// TimeZone Fuso IANA retornado pela consulta e usado ao preencher o formulário.
 	TimeZone string `json:"time_zone"`
 }
+
+// CreateProfessionalScheduleBlockResponse defines model for CreateProfessionalScheduleBlockResponse.
+type CreateProfessionalScheduleBlockResponse struct {
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// OperationKey Chave enviada na criação. Confirma a operação mesmo quando a repetição devolve o estado atual de um bloqueio editado desde a criação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// Reason Motivo interno, omitido quando ausente.
+	Reason   *string   `json:"reason,omitempty"`
+	StartsAt time.Time `json:"starts_at"`
+
+	// Status O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+	Status CreateProfessionalScheduleBlockResponseStatus `json:"status"`
+}
+
+// CreateProfessionalScheduleBlockResponseStatus O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+type CreateProfessionalScheduleBlockResponseStatus string
 
 // CreateServiceRequest defines model for CreateServiceRequest.
 type CreateServiceRequest struct {

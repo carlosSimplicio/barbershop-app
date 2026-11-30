@@ -6,6 +6,8 @@ export type ScheduleBlocksPage =
   components["schemas"]["ProfessionalScheduleBlocksResponse"];
 export type CreateScheduleBlock =
   components["schemas"]["CreateProfessionalScheduleBlockRequest"];
+export type CreatedScheduleBlock =
+  components["schemas"]["CreateProfessionalScheduleBlockResponse"];
 export type EditScheduleBlock =
   components["schemas"]["EditProfessionalScheduleBlockRequest"];
 export type ScheduleBlocksQuery = Required<
@@ -46,7 +48,7 @@ export function createScheduleBlock(
   input: CreateScheduleBlock,
   signal: AbortSignal,
 ) {
-  return apiFetch<ScheduleBlock>(scheduleBlocksPath(professionalId), {
+  return apiFetch<CreatedScheduleBlock>(scheduleBlocksPath(professionalId), {
     method: "POST",
     csrf: true,
     headers: { "Content-Type": "application/json" },

@@ -618,6 +618,13 @@ export interface components {
             offset: number;
             has_more: boolean;
         };
+        CreateProfessionalScheduleBlockResponse: components["schemas"]["ProfessionalScheduleBlock"] & {
+            /**
+             * Format: uuid
+             * @description Chave enviada na criação. Confirma a operação mesmo quando a repetição devolve o estado atual de um bloqueio editado desde a criação.
+             */
+            operation_key: string;
+        };
         ProfessionalServiceRequest: {
             /** @description Estado desejado obrigatório; ausência e null são recusados. */
             associated: boolean;
@@ -1686,7 +1693,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProfessionalScheduleBlock"];
+                    "application/json": components["schemas"]["CreateProfessionalScheduleBlockResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

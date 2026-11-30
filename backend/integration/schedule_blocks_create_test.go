@@ -80,27 +80,36 @@ func scheduleBlockMarker(t *testing.T, id string) sql.NullTime {
 	return marker
 }
 
-func TestScheduleBlockCreateStoresMultiDayIntervalAndReusesOperation(t *testing.T) {
+func TestScheduleBlockCreateReusesOperationAfterAnEdit(t *testing.T) {
 	app := newTestApplication(t)
 	id := createManagementProfessional(t, app)
 	path := scheduleBlocksPath(id)
 	input := scheduleBlockInput(t, saoPauloScheduleZone)
 	input["reason"] = "  Compromisso fictício  "
 	created := decodeScheduleBlock(t, app.request(t, http.MethodPost, path, input), http.StatusCreated)
-	if created.Status != "upcoming" || created.Reason == nil || *created.Reason != "Compromisso fictício" || created.End.Sub(created.Start) != 48*time.Hour {
+	if created.OperationKey != input["operation_key"] || created.Status != "upcoming" ||
+		created.Reason == nil || *created.Reason != "Compromisso fictício" || created.End.Sub(created.Start) != 48*time.Hour {
 		t.Fatalf("creation response = %+v", created)
 	}
 	marker := scheduleBlockMarker(t, id)
 	if !marker.Valid {
 		t.Fatal("creation did not fix the establishment time zone")
 	}
+	editedReason := "Motivo atualizado"
+	edited := decodeScheduleBlock(t, app.request(t, http.MethodPatch, scheduleBlockPath(id, created.ID), map[string]string{"reason": editedReason}), http.StatusOK)
 	retried := decodeScheduleBlock(t, app.request(t, http.MethodPost, path, input), http.StatusCreated)
-	if retried.ID != created.ID || !retried.Start.Equal(created.Start) || !retried.End.Equal(created.End) {
+	if retried.OperationKey != created.OperationKey || retried.ID != created.ID || !retried.Start.Equal(created.Start) ||
+		!retried.End.Equal(created.End) || retried.Reason == nil || *retried.Reason != editedReason {
 		t.Fatalf("retry returned a different block: %+v", retried)
+	}
+	page := readScheduleBlocks(t, app, id, "")
+	if len(page.Items) != 1 || page.Items[0].ID != created.ID || edited.OperationKey != "" || page.Items[0].OperationKey != "" {
+		t.Fatalf("expected one block and no operation key outside the POST response: %+v", page)
 	}
 	input["operation_key"], input["reason"] = uuid.NewString(), "  "
 	second := decodeScheduleBlock(t, app.request(t, http.MethodPost, path, input), http.StatusCreated)
-	if second.ID == created.ID || second.Reason != nil || len(readScheduleBlocks(t, app, id, "").Items) != 2 || scheduleBlockMarker(t, id) != marker {
+	if second.OperationKey != input["operation_key"] || second.ID == created.ID || second.Reason != nil ||
+		len(readScheduleBlocks(t, app, id, "").Items) != 2 || scheduleBlockMarker(t, id) != marker {
 		t.Fatalf("deliberate overlap not preserved or marker changed: %+v", second)
 	}
 	assertStatus(t, app.request(t, http.MethodPatch, "/api/v1/establishment/settings", map[string]string{"time_zone": "America/Manaus"}), http.StatusConflict)

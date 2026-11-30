@@ -795,7 +795,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProfessionalScheduleBlock"
+                $ref: "#/components/schemas/CreateProfessionalScheduleBlockResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1330,6 +1330,16 @@ components:
           type: integer
         has_more:
           type: boolean
+    CreateProfessionalScheduleBlockResponse:
+      allOf:
+        - $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        - type: object
+          required: [operation_key]
+          properties:
+            operation_key:
+              type: string
+              format: uuid
+              description: Chave enviada na criação. Confirma a operação mesmo quando a repetição devolve o estado atual de um bloqueio editado desde a criação.
     ProfessionalServiceRequest:
       type: object
       additionalProperties: false

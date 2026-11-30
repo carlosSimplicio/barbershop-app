@@ -87,7 +87,10 @@ func (handler *Handler) PostProfessionalScheduleBlock(httpContext *gin.Context, 
 		writeError(httpContext, err)
 		return
 	}
-	writeBlock(httpContext, http.StatusCreated, block)
+	writeBlockResponse(httpContext, http.StatusCreated, api.CreateProfessionalScheduleBlockResponse{
+		Id: block.ID, StartsAt: block.StartsAt, EndsAt: block.EndsAt, Reason: block.Reason,
+		Status: api.CreateProfessionalScheduleBlockResponseStatus(block.Status), OperationKey: input.OperationKey,
+	})
 }
 
 func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
@@ -110,7 +113,7 @@ func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context,
 		writeError(httpContext, err)
 		return
 	}
-	writeBlock(httpContext, http.StatusOK, block)
+	writeBlockResponse(httpContext, http.StatusOK, blockResponse(block))
 }
 
 func (handler *Handler) PostProfessionalScheduleBlockCancellation(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
@@ -128,7 +131,7 @@ func (handler *Handler) PostProfessionalScheduleBlockCancellation(httpContext *g
 		writeError(httpContext, err)
 		return
 	}
-	writeBlock(httpContext, http.StatusOK, block)
+	writeBlockResponse(httpContext, http.StatusOK, blockResponse(block))
 }
 
 func readBlockFields(httpContext *gin.Context) (map[string]json.RawMessage, error) {
@@ -214,9 +217,9 @@ func readReason(raw json.RawMessage, reason *string) error {
 	return nil
 }
 
-func writeBlock(httpContext *gin.Context, status int, block Block) {
+func writeBlockResponse(httpContext *gin.Context, status int, response any) {
 	httpContext.Header("Cache-Control", "private, no-store")
-	httpContext.JSON(status, blockResponse(block))
+	httpContext.JSON(status, response)
 }
 
 func writeError(httpContext *gin.Context, err error) {
