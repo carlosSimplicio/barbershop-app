@@ -48,51 +48,6 @@ func (q *Queries) GetPublicAvailabilityPair(ctx context.Context, arg GetPublicAv
 	return i, err
 }
 
-const listPublicAvailabilityBlocks = `-- name: ListPublicAvailabilityBlocks :many
-SELECT starts_at, ends_at
-FROM professional_schedule_blocks
-WHERE establishment_id = $1 AND professional_id = $2
-  AND cancelled_at IS NULL
-  AND tstzrange(starts_at, ends_at, '[)') && tstzrange($3::timestamptz, $4::timestamptz, '[)')
-`
-
-type ListPublicAvailabilityBlocksParams struct {
-	EstablishmentID pgtype.UUID        `json:"establishment_id"`
-	ProfessionalID  pgtype.UUID        `json:"professional_id"`
-	WindowStart     pgtype.Timestamptz `json:"window_start"`
-	WindowEnd       pgtype.Timestamptz `json:"window_end"`
-}
-
-type ListPublicAvailabilityBlocksRow struct {
-	StartsAt pgtype.Timestamptz `json:"starts_at"`
-	EndsAt   pgtype.Timestamptz `json:"ends_at"`
-}
-
-func (q *Queries) ListPublicAvailabilityBlocks(ctx context.Context, arg ListPublicAvailabilityBlocksParams) ([]ListPublicAvailabilityBlocksRow, error) {
-	rows, err := q.db.Query(ctx, listPublicAvailabilityBlocks,
-		arg.EstablishmentID,
-		arg.ProfessionalID,
-		arg.WindowStart,
-		arg.WindowEnd,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPublicAvailabilityBlocksRow{}
-	for rows.Next() {
-		var i ListPublicAvailabilityBlocksRow
-		if err := rows.Scan(&i.StartsAt, &i.EndsAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listPublicAvailabilityWorkPeriods = `-- name: ListPublicAvailabilityWorkPeriods :many
 SELECT weekday, start_minute, end_minute
 FROM professional_work_periods
@@ -125,6 +80,47 @@ func (q *Queries) ListPublicAvailabilityWorkPeriods(ctx context.Context, arg Lis
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnblockedPublicAvailabilityCandidates = `-- name: ListUnblockedPublicAvailabilityCandidates :many
+SELECT candidate.candidate_number::integer AS candidate_number
+FROM unnest($1::tstzrange[])
+    WITH ORDINALITY AS candidate(during, candidate_number)
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM professional_schedule_blocks AS block
+    WHERE block.establishment_id = $2
+      AND block.professional_id = $3
+      AND block.cancelled_at IS NULL
+      AND tstzrange(block.starts_at, block.ends_at, '[)') && candidate.during
+)
+ORDER BY candidate.candidate_number
+`
+
+type ListUnblockedPublicAvailabilityCandidatesParams struct {
+	CandidateRanges []pgtype.Range[pgtype.Timestamptz] `json:"candidate_ranges"`
+	EstablishmentID pgtype.UUID                        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID                        `json:"professional_id"`
+}
+
+func (q *Queries) ListUnblockedPublicAvailabilityCandidates(ctx context.Context, arg ListUnblockedPublicAvailabilityCandidatesParams) ([]int32, error) {
+	rows, err := q.db.Query(ctx, listUnblockedPublicAvailabilityCandidates, arg.CandidateRanges, arg.EstablishmentID, arg.ProfessionalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int32{}
+	for rows.Next() {
+		var candidate_number int32
+		if err := rows.Scan(&candidate_number); err != nil {
+			return nil, err
+		}
+		items = append(items, candidate_number)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -1,7 +1,6 @@
 package availability
 
 import (
-	"slices"
 	"time"
 
 	"barbershop-app/backend/internal/professionals/schedule"
@@ -44,23 +43,14 @@ func candidateSlots(date time.Time, location *time.Location, durationMinutes int
 	return slots
 }
 
-func calculateSlots(candidates []Slot, periods []schedule.Period, blocks []Slot, location *time.Location) []Slot {
+func calculateSlots(candidates []Slot, periods []schedule.Period, location *time.Location) []Slot {
 	slots := make([]Slot, 0, len(candidates))
 	if len(periods) == 0 || len(candidates) == 0 {
 		return slots
 	}
 	coverage := workCoverage(periods)
 
-	// Both start and end progress in instant order for one service duration.
-	blocks = slices.Clone(blocks)
-	slices.SortFunc(blocks, func(left, right Slot) int { return left.StartsAt.Compare(right.StartsAt) })
 	for _, candidate := range candidates {
-		for len(blocks) > 0 && !blocks[0].EndsAt.After(candidate.StartsAt) {
-			blocks = blocks[1:]
-		}
-		if len(blocks) > 0 && blocks[0].StartsAt.Before(candidate.EndsAt) {
-			continue
-		}
 		if coverage.covers(candidate, location) {
 			slots = append(slots, candidate)
 		}

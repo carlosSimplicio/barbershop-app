@@ -26,8 +26,8 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool}
 }
 
-func (store *PostgresStore) readDay(ctx context.Context, query Query, at time.Time, requireAccess scheduleAccessCheck) (dayData, error) {
-	var result dayData
+func (store *PostgresStore) readDay(ctx context.Context, query Query, at time.Time, requireAccess scheduleAccessCheck) (Day, error) {
+	var result Day
 	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
 		result, err = readDaySnapshot(ctx, tx, query, at, requireAccess)
@@ -36,19 +36,19 @@ func (store *PostgresStore) readDay(ctx context.Context, query Query, at time.Ti
 	return result, err
 }
 
-func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, at time.Time, requireAccess scheduleAccessCheck) (dayData, error) {
+func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, at time.Time, requireAccess scheduleAccessCheck) (Day, error) {
 	establishmentStore := establishment.NewPostgresPublicEstablishmentStore(tx)
 	resolver := establishment.NewPublicEstablishmentResolver(establishmentStore)
 	publicEstablishment, err := resolver.Resolve(ctx, query.Slug)
 	if errors.Is(err, establishment.ErrPublicEstablishmentNotFound) {
-		return dayData{}, ErrNotFound
+		return Day{}, ErrNotFound
 	}
 	if err != nil {
-		return dayData{}, err
+		return Day{}, err
 	}
 	establishmentID, err := uuid.Parse(publicEstablishment.ID)
 	if err != nil {
-		return dayData{}, fmt.Errorf("parse public establishment ID: %w", err)
+		return Day{}, fmt.Errorf("parse public establishment ID: %w", err)
 	}
 	ids := db.GetPublicAvailabilityPairParams{
 		EstablishmentID: pgtype.UUID{Bytes: establishmentID, Valid: true},
@@ -58,24 +58,24 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, at time.Time, 
 	queries := db.New(tx)
 	pair, err := queries.GetPublicAvailabilityPair(ctx, ids)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dayData{}, ErrNotFound
+		return Day{}, ErrNotFound
 	}
 	if err != nil {
-		return dayData{}, fmt.Errorf("get public availability pair: %w", err)
+		return Day{}, fmt.Errorf("get public availability pair: %w", err)
 	}
 	trials := entitlements.NewPostgresStore(tx)
 	if err := requireAccess(ctx, publicEstablishment.ID, trials); err != nil {
-		return dayData{}, err
+		return Day{}, err
 	}
 	location, err := time.LoadLocation(pair.TimeZone)
 	if err != nil {
-		return dayData{}, fmt.Errorf("load availability time zone: %w", err)
+		return Day{}, fmt.Errorf("load availability time zone: %w", err)
 	}
 	window := newBookingWindow(at, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
 	candidates := slices.DeleteFunc(candidateSlots(query.Date, location, pair.DurationMinutes), func(slot Slot) bool {
 		return !window.allows(slot.StartsAt) || !fitsRFC3339(slot.StartsAt) || !fitsRFC3339(slot.EndsAt)
 	})
-	result := dayData{location: location, candidates: candidates}
+	result := Day{TimeZone: location.String()}
 	if len(candidates) == 0 {
 		return result, nil
 	}
@@ -84,26 +84,38 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, at time.Time, 
 		Weekdays: candidateWeekdays(candidates, location),
 	})
 	if err != nil {
-		return dayData{}, fmt.Errorf("list public availability work periods: %w", err)
+		return Day{}, fmt.Errorf("list public availability work periods: %w", err)
 	}
 	if len(periods) == 0 {
 		return result, nil
 	}
-	result.periods = make([]schedule.Period, 0, len(periods))
+	workPeriods := make([]schedule.Period, 0, len(periods))
 	for _, period := range periods {
-		result.periods = append(result.periods, schedule.Period(period))
+		workPeriods = append(workPeriods, schedule.Period(period))
 	}
-	blocks, err := queries.ListPublicAvailabilityBlocks(ctx, db.ListPublicAvailabilityBlocksParams{
+	workingSlots := calculateSlots(candidates, workPeriods, location)
+	if len(workingSlots) == 0 {
+		return result, nil
+	}
+
+	ranges := make([]pgtype.Range[pgtype.Timestamptz], len(workingSlots))
+	for index, slot := range workingSlots {
+		ranges[index] = pgtype.Range[pgtype.Timestamptz]{
+			Lower:     pgtype.Timestamptz{Time: slot.StartsAt, Valid: true},
+			Upper:     pgtype.Timestamptz{Time: slot.EndsAt, Valid: true},
+			LowerType: pgtype.Inclusive, UpperType: pgtype.Exclusive, Valid: true,
+		}
+	}
+	unblocked, err := queries.ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
 		EstablishmentID: ids.EstablishmentID, ProfessionalID: ids.ProfessionalID,
-		WindowStart: pgtype.Timestamptz{Time: candidates[0].StartsAt, Valid: true},
-		WindowEnd:   pgtype.Timestamptz{Time: candidates[len(candidates)-1].EndsAt, Valid: true},
+		CandidateRanges: ranges,
 	})
 	if err != nil {
-		return dayData{}, fmt.Errorf("list public availability blocks: %w", err)
+		return Day{}, fmt.Errorf("filter public availability candidates by blocks: %w", err)
 	}
-	result.blocks = make([]Slot, 0, len(blocks))
-	for _, block := range blocks {
-		result.blocks = append(result.blocks, Slot{StartsAt: block.StartsAt.Time, EndsAt: block.EndsAt.Time})
+	result.Slots = make([]Slot, 0, len(unblocked))
+	for _, candidateNumber := range unblocked {
+		result.Slots = append(result.Slots, workingSlots[candidateNumber-1])
 	}
 	return result, nil
 }

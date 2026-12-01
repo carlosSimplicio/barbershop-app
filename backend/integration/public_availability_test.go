@@ -196,6 +196,29 @@ func TestPublicAvailabilityUsesDurationBlocksAndLocalBookingWindow(t *testing.T)
 	)
 }
 
+func TestPublicAvailabilityKeepsSlotsThatOnlyTouchOverlappingBlocks(t *testing.T) {
+	now := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)
+	app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return now })
+	registration := defaultOwnerRegistration()
+	pair := createAvailabilityPair(t, app, registration, 15, true)
+	includeAvailabilityTrialTime(t, pair, now)
+	saveSchedule(t, app, pair.professionalID, []api.ProfessionalWorkPeriod{{Weekday: 1, StartTime: "09:00", EndTime: "10:15"}})
+	for _, block := range []struct{ start, end time.Duration }{
+		{15 * time.Minute, 30 * time.Minute},
+		{20 * time.Minute, 24 * time.Minute},
+		{41 * time.Minute, time.Hour},
+	} {
+		seedAvailabilityBlock(t, context.Background(), integrationPool, pair, now.Add(block.start), now.Add(block.end), false)
+	}
+
+	const date = "2027-01-04"
+	anonymous := independentClient(t, app)
+	assertAvailabilityDay(t, anonymous.request(t, http.MethodGet, pair.path(date), nil), date, registration.TimeZone,
+		availabilitySlotResult{"2027-01-04T12:00:00Z", "2027-01-04T12:15:00Z"},
+		availabilitySlotResult{"2027-01-04T13:00:00Z", "2027-01-04T13:15:00Z"},
+	)
+}
+
 func TestPublicAvailabilityOmitsOnlyUnrepresentableIntervals(t *testing.T) {
 	now := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
 	app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return now })
@@ -340,7 +363,7 @@ func TestPublicAvailabilityKeepsTimeZoneAndFirstBlockInOneSnapshot(t *testing.T)
 		t.Fatal(err)
 	}
 	responses := startScheduleRequest(anonymous.client, request)
-	waitForBlockedDatabaseQuery(t, ctx, "ListPublicAvailabilityBlocks")
+	waitForBlockedDatabaseQuery(t, ctx, "ListUnblockedPublicAvailabilityCandidates")
 
 	// The read has resolved the old time zone. Update it before committing the
 	// first block, whose interval overlaps the local slot in either zone.

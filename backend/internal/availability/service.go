@@ -7,7 +7,6 @@ import (
 
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/ratelimit"
-	"barbershop-app/backend/internal/professionals/schedule"
 
 	"github.com/google/uuid"
 )
@@ -31,17 +30,10 @@ type Day struct {
 	Slots    []Slot
 }
 
-type dayData struct {
-	location   *time.Location
-	candidates []Slot
-	periods    []schedule.Period
-	blocks     []Slot
-}
-
 type scheduleAccessCheck func(context.Context, string, entitlements.Store) error
 
 type dayStore interface {
-	readDay(context.Context, Query, time.Time, scheduleAccessCheck) (dayData, error)
+	readDay(context.Context, Query, time.Time, scheduleAccessCheck) (Day, error)
 }
 
 type Service struct {
@@ -61,14 +53,7 @@ func (service *Service) Find(ctx context.Context, query Query, ip string) (Day, 
 		return Day{}, err
 	}
 	at := service.now()
-	data, err := service.store.readDay(ctx, query, at, func(ctx context.Context, establishmentID string, store entitlements.Store) error {
+	return service.store.readDay(ctx, query, at, func(ctx context.Context, establishmentID string, store entitlements.Store) error {
 		return service.access.RequireScheduleWithStore(ctx, establishmentID, store, at)
 	})
-	if err != nil {
-		return Day{}, err
-	}
-	return Day{
-		TimeZone: data.location.String(),
-		Slots:    calculateSlots(data.candidates, data.periods, data.blocks, data.location),
-	}, nil
 }

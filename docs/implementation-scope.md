@@ -388,7 +388,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Aplicar a janela de início na gravação de agendamentos.
 - [ ] Revalidar disponibilidade no backend durante criação e reagendamento.
 - [ ] Impedir dupla ocupação do profissional sob concorrência.
-- [x] Cobrir cálculo de slots, limites, sobreposições e fronteiras de data com testes unitários.
+- [x] Cobrir cálculo de slots, limites e fronteiras de data com testes unitários.
+- [x] Cobrir sobreposições com bloqueios e fronteiras dos intervalos com testes HTTP e PostgreSQL.
 
 ## 13. Página pública e agendamento do cliente
 
