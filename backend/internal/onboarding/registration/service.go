@@ -31,7 +31,7 @@ func (service *RegistrationService) Register(ctx context.Context, input onboardi
 	now := service.now().UTC()
 	normalizedEmail := auth.NormalizeEmail(input.Email)
 	identifiers := map[string]string{"ip": input.IP, "email": normalizedEmail}
-	reservation, err := service.rateLimiter.Reserve(ctx, "register", identifiers, now)
+	reservation, err := service.rateLimiter.Reserve(ctx, "register", ratelimit.AuthenticationPolicy(), identifiers, now)
 	if err != nil {
 		return onboarding.RegistrationResult{}, err
 	}

@@ -38,7 +38,7 @@ type recoveryRateStoreStub struct {
 	scope         string
 }
 
-func (stub *recoveryRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, keys map[string][]byte, _ time.Time) ([]int64, time.Duration, error) {
+func (stub *recoveryRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, _ ratelimit.Policy, keys map[string][]byte, _ time.Time) ([]int64, time.Duration, error) {
 	stub.scope, stub.keys = scope, keys
 	if _, present := keys[stub.denyDimension]; stub.denyDimension != "" && present {
 		return nil, time.Minute, nil

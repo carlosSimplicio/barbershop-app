@@ -23,7 +23,11 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool, queries: db.New(pool)}
 }
 
-func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, keys map[string][]byte, attemptedAt time.Time) ([]int64, time.Duration, error) {
+func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, policy Policy, keys map[string][]byte, attemptedAt time.Time) ([]int64, time.Duration, error) {
+	window, err := policy.maxWindow()
+	if err != nil {
+		return nil, 0, err
+	}
 	transaction, err := store.pool.Begin(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("begin rate limit event transaction: %w", err)
@@ -45,7 +49,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	var longest time.Duration
 	for _, dimension := range dimensions {
 		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(attemptedAt.Add(-24 * time.Hour)),
+			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(attemptedAt.Add(-window)),
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("list rate limit events: %w", err)
@@ -54,7 +58,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		for _, row := range rows {
 			events = append(events, row.Time)
 		}
-		if duration := retryAfter(events, attemptedAt); duration > longest {
+		if duration := retryAfter(events, attemptedAt, policy); duration > longest {
 			longest = duration
 		}
 	}

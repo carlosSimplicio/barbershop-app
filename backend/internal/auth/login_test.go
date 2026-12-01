@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"barbershop-app/backend/internal/auth/security"
+	"barbershop-app/backend/internal/platform/ratelimit"
+
 	"github.com/google/uuid"
 )
 
@@ -30,7 +32,7 @@ func (stub *loginStoreStub) FindUserByNormalizedEmail(context.Context, string) (
 	return stub.user, stub.findErr
 }
 
-func (stub *loginStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, _ map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *loginStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, _ ratelimit.Policy, _ map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
 	var longest time.Duration
 	for _, attempts := range stub.attempts {
 		if duration := loginRetryAfter(attempts, at); duration > longest {

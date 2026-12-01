@@ -148,7 +148,7 @@ func newConfirmationRateStoreStub() *confirmationRateStoreStub {
 	return &confirmationRateStoreStub{events: make(map[string][]time.Time)}
 }
 
-func (stub *confirmationRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, keys map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *confirmationRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, _ ratelimit.Policy, keys map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
 	stub.recordedScope = scope
 	stub.recordedKeys = keys
 	for dimension := range keys {
