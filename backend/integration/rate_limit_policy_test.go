@@ -36,4 +36,8 @@ func TestPostgresRateLimitScopesUseIndependentPolicies(t *testing.T) {
 	check("long-window", longPolicy, now, 0)
 	check("long-window", longPolicy, now, 58*time.Minute)
 	check("short-window", shortPolicy, now.Add(45*time.Second), 0)
+
+	check("ordered-events", shortPolicy, now, 0)
+	check("ordered-events", shortPolicy, now.Add(-15*time.Second), 0)
+	check("ordered-events", shortPolicy, now, 45*time.Second)
 }

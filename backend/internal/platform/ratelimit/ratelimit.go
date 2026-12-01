@@ -3,7 +3,6 @@ package ratelimit
 import (
 	"context"
 	"errors"
-	"sort"
 	"time"
 )
 
@@ -89,15 +88,13 @@ func (policy Policy) maxWindow() (time.Duration, error) {
 	return longest, nil
 }
 
-func retryAfter(events []time.Time, now time.Time, policy Policy) time.Duration {
-	sorted := append([]time.Time(nil), events...)
-	sort.Slice(sorted, func(left, right int) bool { return sorted[left].After(sorted[right]) })
+func retryAfter(newestFirst []time.Time, now time.Time, policy Policy) time.Duration {
 	var longest time.Duration
 	for _, rule := range policy {
-		if len(sorted) >= rule.Limit {
+		if len(newestFirst) >= rule.Limit {
 			// The threshold event determines when a place opens. An event at
 			// or before the cutoff yields no wait for this window.
-			longest = max(longest, sorted[rule.Limit-1].Add(rule.Window).Sub(now))
+			longest = max(longest, newestFirst[rule.Limit-1].Add(rule.Window).Sub(now))
 		}
 	}
 	return longest

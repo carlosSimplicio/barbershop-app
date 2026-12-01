@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -157,7 +158,9 @@ func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _
 	}
 	stub.nextID++
 	for dimension := range keys {
-		stub.events[dimension] = append(stub.events[dimension], at)
+		events := append(stub.events[dimension], at)
+		slices.SortFunc(events, func(a, b time.Time) int { return b.Compare(a) })
+		stub.events[dimension] = events
 	}
 	return []int64{stub.nextID}, 0, nil
 }

@@ -54,11 +54,12 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		if err != nil {
 			return nil, 0, fmt.Errorf("list rate limit events: %w", err)
 		}
-		events := make([]time.Time, 0, len(rows))
-		for _, row := range rows {
-			events = append(events, row.Time)
+		// The lookup returns events from newest to oldest.
+		newestFirst := make([]time.Time, len(rows))
+		for index, row := range rows {
+			newestFirst[index] = row.Time
 		}
-		if duration := retryAfter(events, attemptedAt, policy); duration > longest {
+		if duration := retryAfter(newestFirst, attemptedAt, policy); duration > longest {
 			longest = duration
 		}
 	}
