@@ -220,7 +220,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
-		availability.NewHandler(publicAvailability),
+		availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

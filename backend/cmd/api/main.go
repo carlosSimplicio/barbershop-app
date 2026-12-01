@@ -153,7 +153,7 @@ func run() error {
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
-		availability.NewHandler(publicAvailability),
+		availability.NewHandler(publicAvailability, pool.Config().MaxConns),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

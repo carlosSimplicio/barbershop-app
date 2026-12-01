@@ -24,11 +24,14 @@ type dayFinder interface {
 }
 
 type Handler struct {
-	finder dayFinder
+	finder   dayFinder
+	inFlight chan struct{}
 }
 
-func NewHandler(finder dayFinder) *Handler {
-	return &Handler{finder: finder}
+func NewHandler(finder dayFinder, sharedPoolCapacity int32) *Handler {
+	// Keep capacity available for other flows while public queries wait on database locks.
+	maxConcurrent := max(1, int(sharedPoolCapacity)/2)
+	return &Handler{finder: finder, inFlight: make(chan struct{}, maxConcurrent)}
 }
 
 func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.GetPublicEstablishmentAvailabilityParams) {
@@ -44,7 +47,14 @@ func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.Ge
 		return
 	}
 	query := Query{Slug: slug, ServiceID: params.ServiceId, ProfessionalID: params.ProfessionalId, Date: params.Date.Time}
-	day, err := handler.finder.Find(httpContext.Request.Context(), query, httpContext.ClientIP())
+	ctx := httpContext.Request.Context()
+	select {
+	case handler.inFlight <- struct{}{}:
+		defer func() { <-handler.inFlight }()
+	case <-ctx.Done():
+		return
+	}
+	day, err := handler.finder.Find(ctx, query, httpContext.ClientIP())
 	if err != nil {
 		writeLookupError(httpContext, err)
 		return

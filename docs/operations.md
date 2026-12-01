@@ -113,6 +113,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 
 - Execute `cd backend && go test -tags=integration ./integration -run '^TestPublicAvailability'` para verificar a rota anônima com PostgreSQL descartável. Os cenários cobrem o contrato HTTP, fuso e limites locais, bloqueios, elegibilidade, expiração, leitura concorrente e cota por IP.
 - A página pública continua informativa. A rota `GET /api/v1/public/establishments/{slug}/availability` pode ser consultada diretamente com os UUIDs de serviço e profissional associados e uma data civil em `YYYY-MM-DD`.
+- Cada instância da API processa simultaneamente até metade das conexões configuradas no pool PostgreSQL para esta rota, com mínimo de uma consulta. As consultas excedentes aguardam antes de reservar cota ou acessar o banco.
 
 ### Validação local do onboarding pela API
 
