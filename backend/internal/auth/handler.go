@@ -6,9 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 
 	"barbershop-app/backend/internal/auth/security"
 	"barbershop-app/backend/internal/platform/httpserver"
@@ -78,11 +76,7 @@ func (handler *Handler) PostAuthPasswordRecovery(httpContext *gin.Context) {
 		case errors.Is(err, ErrInvalidEmail):
 			writeFieldError(httpContext, "email", "invalid_email", "Informe um e-mail válido.")
 		case errors.As(err, &rateLimitError):
-			retryAfter := int(math.Ceil(rateLimitError.RetryAfter.Seconds()))
-			if retryAfter < 1 {
-				retryAfter = 1
-			}
-			httpContext.Header("Retry-After", strconv.Itoa(retryAfter))
+			httpserver.SetRetryAfter(httpContext, rateLimitError.RetryAfter)
 			writeError(httpContext, http.StatusTooManyRequests, "password_recovery_rate_limited", "Muitas tentativas. Tente novamente mais tarde.")
 		default:
 			slog.Error("password_recovery_request_failed", "request_id", httpserver.RequestID(httpContext))
@@ -119,11 +113,7 @@ func (handler *Handler) PostAuthLogin(httpContext *gin.Context) {
 		var rateLimitError RateLimitError
 		switch {
 		case errors.As(err, &rateLimitError):
-			retryAfter := int(math.Ceil(rateLimitError.RetryAfter.Seconds()))
-			if retryAfter < 1 {
-				retryAfter = 1
-			}
-			httpContext.Header("Retry-After", strconv.Itoa(retryAfter))
+			httpserver.SetRetryAfter(httpContext, rateLimitError.RetryAfter)
 			writeError(httpContext, http.StatusTooManyRequests, "authentication_rate_limited", "Muitas tentativas. Tente novamente mais tarde.")
 		case errors.Is(err, ErrInvalidCredentials):
 			writeError(httpContext, http.StatusUnauthorized, "invalid_credentials", "E-mail ou senha inválidos.")

@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/auth/security"
@@ -150,11 +148,7 @@ func (handler *Handler) writeRegistrationFailure(httpContext *gin.Context, err e
 }
 
 func writeRateLimitError(httpContext *gin.Context, code string, rateLimitError ratelimit.Error) {
-	retryAfter := int(math.Ceil(rateLimitError.RetryAfter.Seconds()))
-	if retryAfter < 1 {
-		retryAfter = 1
-	}
-	httpContext.Header("Retry-After", strconv.Itoa(retryAfter))
+	httpserver.SetRetryAfter(httpContext, rateLimitError.RetryAfter)
 	writeOnboardingError(httpContext, http.StatusTooManyRequests, code, "Muitas tentativas. Tente novamente mais tarde.")
 }
 

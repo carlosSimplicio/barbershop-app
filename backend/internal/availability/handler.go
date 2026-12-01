@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -103,8 +101,7 @@ func writeLookupError(httpContext *gin.Context, err error) {
 	var rateError ratelimit.Error
 	switch {
 	case errors.As(err, &rateError):
-		delay := max(1, int(math.Ceil(rateError.RetryAfter.Seconds())))
-		httpContext.Header("Retry-After", strconv.Itoa(delay))
+		httpserver.SetRetryAfter(httpContext, rateError.RetryAfter)
 		writeError(httpContext, http.StatusTooManyRequests, "rate_limited", "Limite de consultas atingido. Tente novamente em instantes.")
 	case errors.Is(err, errQueueFull), errors.Is(err, context.DeadlineExceeded):
 		writeError(httpContext, http.StatusServiceUnavailable, "availability_busy", "A consulta de horários está temporariamente indisponível. Tente novamente em instantes.")

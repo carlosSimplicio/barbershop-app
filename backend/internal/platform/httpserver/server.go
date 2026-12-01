@@ -3,6 +3,7 @@ package httpserver
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	api "barbershop-app/backend/openapi/generated"
@@ -39,4 +40,12 @@ func WriteQueryValidationError(httpContext *gin.Context, status int) {
 	httpContext.JSON(status, api.ErrorResponse{
 		Code: "validation_failed", Message: "Verifique os parâmetros informados.", RequestId: RequestID(httpContext), Fields: &fields,
 	})
+}
+
+func SetRetryAfter(httpContext *gin.Context, delay time.Duration) {
+	seconds := int64(delay / time.Second)
+	if delay%time.Second > 0 {
+		seconds++
+	}
+	httpContext.Header("Retry-After", strconv.FormatInt(max(1, seconds), 10))
 }
