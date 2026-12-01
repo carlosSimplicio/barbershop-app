@@ -355,6 +355,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/professionals/{professional_id}/schedule-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Consulta os bloqueios de agenda do profissional
+         * @description O proprietário consulta profissionais ativos e inativos do próprio estabelecimento. O profissional consulta somente os próprios bloqueios após a troca obrigatória de senha. Motivos são internos. A leitura permanece disponível após expiração do acesso.
+         */
+        get: operations["getProfessionalScheduleBlocks"];
+        put?: never;
+        /**
+         * Cria um bloqueio pontual para o profissional
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+         */
+        post: operations["postProfessionalScheduleBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/professionals/{professional_id}/schedule-blocks/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edita um bloqueio e preserva a revisão anterior
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Antes do início, os dois horários podem mudar. Em andamento, preserve o início e informe um fim futuro se quiser alterá-lo. Bloqueios encerrados ou cancelados são somente leitura. Campos omitidos preservam o valor. Repetir os valores atuais não cria revisão.
+         */
+        patch: operations["patchProfessionalScheduleBlock"];
+        trace?: never;
+    };
+    "/professionals/{professional_id}/schedule-blocks/{block_id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancela um bloqueio vigente ou futuro
+         * @description Sem corpo. Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Preserva horário, motivo e revisões. Repetir devolve o bloqueio já cancelado sem novo registro.
+         */
+        post: operations["postProfessionalScheduleBlockCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/deactivation": {
         parameters: {
             query?: never;
@@ -495,6 +567,77 @@ export interface components {
             time_zone: string;
             can_write: boolean;
             periods: components["schemas"]["ProfessionalWorkPeriod"][];
+        };
+        /**
+         * Format: date-time
+         * @description Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
+         */
+        ProfessionalScheduleBlockLocalTime: string;
+        CreateProfessionalScheduleBlockRequest: {
+            /** @description Fuso IANA retornado pela consulta e usado ao preencher o formulário. */
+            time_zone: string;
+            /**
+             * Format: uuid
+             * @description Chave por estabelecimento, profissional e autor. Reutilize a chave ao repetir a mesma tentativa e gere uma nova chave para outra criação.
+             */
+            operation_key: string;
+            starts_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            ends_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            /** @description Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência. */
+            reason?: string | null;
+        };
+        EditProfessionalScheduleBlockRequest: {
+            starts_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            ends_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
+            /** @description Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual. */
+            reason?: string | null;
+        };
+        ProfessionalScheduleBlock: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /**
+             * @description O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+             * @enum {string}
+             */
+            status: "upcoming" | "ongoing" | "ended" | "cancelled";
+            /** @description Motivo interno, omitido quando ausente. */
+            reason?: string;
+        };
+        ProfessionalScheduleBlocksResponse: {
+            /** Format: uuid */
+            professional_id: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            can_write: boolean;
+            items: components["schemas"]["ProfessionalScheduleBlock"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            /** @description Cursor para a próxima página, omitido quando has_more é falso. */
+            next_cursor?: string;
+        };
+        CreateProfessionalScheduleBlockResponse: components["schemas"]["ProfessionalScheduleBlock"] & {
+            /**
+             * Format: uuid
+             * @description Chave enviada na criação. Confirma a operação mesmo quando a repetição devolve o estado atual de um bloqueio editado desde a criação.
+             */
+            operation_key: string;
+        };
+        ProfessionalScheduleBlockEditConflict: components["schemas"]["ErrorResponse"] & {
+            /**
+             * Format: date-time
+             * @description Início atual em UTC, presente quando o código é block_started.
+             */
+            current_start?: string;
+            /**
+             * Format: date-time
+             * @description Fim atual em UTC, presente quando o código é block_started.
+             */
+            current_end?: string;
         };
         ProfessionalServiceRequest: {
             /** @description Estado desejado obrigatório; ausência e null são recusados. */
@@ -1501,6 +1644,177 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description Corpo acima de 655360 bytes. Código request_too_large. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getProfessionalScheduleBlocks: {
+        parameters: {
+            query?: {
+                /** @description Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes. */
+                view?: "upcoming" | "history";
+                limit?: number;
+                /** @description Deslocamento inicial. Quando cursor é enviado, offset só identifica a página na resposta. */
+                offset?: number;
+                /** @description Use next_cursor da página anterior para continuar a mesma lista a partir do último item exibido. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de bloqueios, fuso do estabelecimento e direito atual de escrita */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlocksResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postProfessionalScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProfessionalScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Bloqueio confirmado após a transação, inclusive ao repetir a mesma operação */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateProfessionalScheduleBlockResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description O fuso mudou desde a consulta. Código time_zone_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima de 8192 bytes. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    patchProfessionalScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditProfessionalScheduleBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Bloqueio atual confirmado após a transação */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Bloqueio já iniciou e o início foi alterado (block_started), ou está disponível somente para consulta (block_read_only). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlockEditConflict"];
+                };
+            };
+            /** @description Corpo acima de 8192 bytes. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postProfessionalScheduleBlockCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bloqueio cancelado, disponível no histórico */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalScheduleBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Bloqueio encerrado. Código block_read_only. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

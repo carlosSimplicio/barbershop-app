@@ -7,6 +7,7 @@ import (
 	"barbershop-app/backend/internal/health"
 	"barbershop-app/backend/internal/onboarding"
 	"barbershop-app/backend/internal/professionals"
+	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
 	api "barbershop-app/backend/openapi/generated"
@@ -15,6 +16,7 @@ import (
 )
 
 type Handler struct {
+	scheduleBlocks       *blocks.Handler
 	professionalServices *offerings.Handler
 	professionalSchedule *schedule.Handler
 	catalog              *catalog.Handler
@@ -25,7 +27,7 @@ type Handler struct {
 	professionals        *professionals.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -35,6 +37,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		catalog:              catalogHandler,
 		professionalServices: professionalServicesHandler,
 		professionalSchedule: professionalScheduleHandler,
+		scheduleBlocks:       scheduleBlocksHandler,
 	}
 }
 
@@ -160,4 +163,20 @@ func (handler *Handler) GetProfessionalWeeklySchedule(httpContext *gin.Context, 
 
 func (handler *Handler) PutProfessionalWeeklySchedule(httpContext *gin.Context, professionalID uuid.UUID) {
 	handler.professionalSchedule.PutProfessionalWeeklySchedule(httpContext, professionalID)
+}
+
+func (handler *Handler) GetProfessionalScheduleBlocks(httpContext *gin.Context, professionalID uuid.UUID, parameters api.GetProfessionalScheduleBlocksParams) {
+	handler.scheduleBlocks.GetProfessionalScheduleBlocks(httpContext, professionalID, parameters)
+}
+
+func (handler *Handler) PostProfessionalScheduleBlock(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.scheduleBlocks.PostProfessionalScheduleBlock(httpContext, professionalID)
+}
+
+func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
+	handler.scheduleBlocks.PatchProfessionalScheduleBlock(httpContext, professionalID, blockID)
+}
+
+func (handler *Handler) PostProfessionalScheduleBlockCancellation(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
+	handler.scheduleBlocks.PostProfessionalScheduleBlockCancellation(httpContext, professionalID, blockID)
 }

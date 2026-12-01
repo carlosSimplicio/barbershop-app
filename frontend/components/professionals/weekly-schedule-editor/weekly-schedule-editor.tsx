@@ -35,6 +35,7 @@ type Props = {
   professionalId: string;
   sessionKey?: string;
   canWrite?: boolean;
+  blocked?: boolean;
   onBusyChange?: (pending: boolean) => void;
   onReadOnly?: () => void;
   onUnauthorized?: () => void;
@@ -76,6 +77,7 @@ export function WeeklyScheduleEditor(props: Props) {
 function WeeklyScheduleRequest({
   professionalId,
   canWrite = true,
+  blocked = false,
   onBusyChange,
   onReadOnly,
   onUnauthorized,
@@ -144,7 +146,7 @@ function WeeklyScheduleRequest({
     );
   const editDay = useCallback(
     (weekday: number, change: (previous: DraftPeriod[]) => DraftPeriod[]) => {
-      if (!writable || isPending()) return false;
+      if (!writable || blocked || isPending()) return false;
       setNotice(null);
       setFocusTarget(null);
       setDraft((days) =>
@@ -154,7 +156,7 @@ function WeeklyScheduleRequest({
       );
       return true;
     },
-    [isPending, writable],
+    [blocked, isPending, writable],
   );
   const selectPage = useCallback((weekday: number, page: number) => {
     setFocusTarget(null);
@@ -204,6 +206,7 @@ function WeeklyScheduleRequest({
     if (
       view.status !== "ready" ||
       !writable ||
+      blocked ||
       isPending() ||
       (!hasChanges && !retrySave)
     )
@@ -349,7 +352,9 @@ function WeeklyScheduleRequest({
   const saveButton = (
     <Button
       type="submit"
-      disabled={!writable || submitting || (!hasChanges && !retrySave)}
+      disabled={
+        !writable || blocked || submitting || (!hasChanges && !retrySave)
+      }
     >
       {submitting ? "Salvando…" : "Salvar"}
     </Button>
@@ -385,7 +390,7 @@ function WeeklyScheduleRequest({
             page={pages[dayIndex]}
             focusTarget={focusTarget?.weekday === weekday ? focusTarget : null}
             writable={writable}
-            submitting={submitting}
+            submitting={blocked || submitting}
             onPageChange={selectPage}
             onAdd={addPeriod}
             onEdit={editPeriod}

@@ -145,6 +145,10 @@ Os roteiros abaixo detalham os procedimentos por área.
 - A migration `00007_establishment_operational_lock.sql` preserva estabelecimentos existentes e inicia o marcador como nulo. Seu `Down` recusa rollback enquanto houver marcador, para não reabilitar alteração de fuso após a criação de dados operacionais.
 - A migration `00008_establishment_logos.sql` preserva estabelecimentos existentes e inicia `logo_id` como nulo. Seu `Down` recusa rollback quando existe metadado de logo, pois o volume local não possui backup no escopo inicial e apagar as referências do banco poderia deixar arquivos órfãos.
 - A migration `00011_professional_weekly_schedule.sql` preserva os cadastros e vínculos existentes e começa com jornadas vazias. Seu `Down` recusa rollback enquanto houver períodos gravados para preservar as jornadas configuradas.
+- A migration `00012_professional_schedule_blocks.sql` acrescenta tabelas inicialmente vazias para bloqueios e revisões. Seu `Down` bloqueia as duas tabelas durante a verificação e recusa rollback enquanto houver bloqueios ou revisões gravados, inclusive de bloqueios cancelados.
+- A migration `00013_schedule_blocks_upcoming_by_end.sql` acrescenta um índice parcial. O PostgreSQL permite leituras e serializa escritas na tabela de bloqueios enquanto constrói o índice. O rollback remove apenas o índice novo.
+- A migration `00014_schedule_blocks_history_indexes.sql` troca dois índices em uma transação e preserva bloqueios e revisões. A construção e a remoção de índices adquirem bloqueios na tabela. Em bases grandes, reserve uma janela para a troca. O rollback restaura os dois índices anteriores.
+- A migration `00015_schedule_blocks_ongoing_index.sql` cria um índice parcial GiST para intervalos vigentes. A extensão `btree_gist` acompanha a imagem PostgreSQL usada pelo projeto. Se ainda precisar ser instalada, o usuário da migration precisa de permissão `CREATE` no banco. A construção do índice permite leituras e bloqueia escritas na tabela até o commit. O rollback remove apenas o índice.
 
 ### Diagnóstico de slugs legados em conflito
 

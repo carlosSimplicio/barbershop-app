@@ -8,7 +8,7 @@ import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "Minha jornada | Barbershop",
-  description: "Consulte e configure seus horários semanais.",
+  description: "Consulte seus bloqueios e configure seus horários semanais.",
 };
 
 export default function MyWeeklySchedulePage() {

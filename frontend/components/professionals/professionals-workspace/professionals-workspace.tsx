@@ -25,9 +25,10 @@ import {
   type ProfessionalsView,
 } from "../professionals-list-panel/professionals-list-panel";
 import { WeeklyScheduleEditor } from "../weekly-schedule-editor/weekly-schedule-editor";
+import { ScheduleBlocks } from "../schedule-blocks/schedule-blocks";
 import styles from "./professionals-workspace.module.css";
 
-type SecondaryPanel = "status" | "services" | "schedule" | null;
+type SecondaryPanel = "status" | "services" | "schedule" | "blocks" | null;
 
 export function ProfessionalsWorkspace() {
   const { state } = useAuthSession();
@@ -50,6 +51,7 @@ function ProfessionalsRequest() {
   const [secondaryPanel, setSecondaryPanel] = useState<SecondaryPanel>(null);
   const servicesAction = useRef<HTMLButtonElement>(null);
   const scheduleAction = useRef<HTMLButtonElement>(null);
+  const blocksAction = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const origin = useRef<HTMLButtonElement | null>(null);
   const list = useRef<HTMLElement>(null);
@@ -117,7 +119,7 @@ function ProfessionalsRequest() {
     setSelected(null);
     setSecondaryPanel(null);
   }
-  function closeSchedule() {
+  function closeSecondaryPanel() {
     if (!busy) setSecondaryPanel(null);
   }
   if (view.status === "unauthorized") return null;
@@ -200,7 +202,7 @@ function ProfessionalsRequest() {
                     onUnauthorized={onUnauthorized}
                     onChanged={onChanged}
                   />
-                  <ModalActions>
+                  <ModalActions compactOnNarrowScreens>
                     <Button
                       ref={servicesAction}
                       disabled={busy || !!secondaryPanel}
@@ -216,12 +218,20 @@ function ProfessionalsRequest() {
                     >
                       Jornada
                     </Button>
+                    <Button
+                      aria-haspopup="dialog"
+                      ref={blocksAction}
+                      disabled={busy || !!secondaryPanel}
+                      onClick={() => setSecondaryPanel("blocks")}
+                    >
+                      Bloqueios
+                    </Button>
                   </ModalActions>
                   {secondaryPanel === "schedule" ? (
                     <Modal
                       open
                       title={`Jornada de ${record.name}`}
-                      onClose={closeSchedule}
+                      onClose={closeSecondaryPanel}
                       closeDisabled={busy}
                       returnFocusRef={scheduleAction}
                     >
@@ -229,7 +239,7 @@ function ProfessionalsRequest() {
                         professionalId={record.id}
                         canWrite={writeAllowed}
                         onBusyChange={trackOperation}
-                        onClose={closeSchedule}
+                        onClose={closeSecondaryPanel}
                         onReadOnly={onReadOnly}
                         onUnauthorized={onUnauthorized}
                       />
@@ -245,6 +255,24 @@ function ProfessionalsRequest() {
                       onUnauthorized={onUnauthorized}
                       returnFocusRef={servicesAction}
                     />
+                  ) : null}
+                  {secondaryPanel === "blocks" ? (
+                    <Modal
+                      open
+                      title={`Bloqueios de ${record.name}`}
+                      onClose={closeSecondaryPanel}
+                      closeDisabled={busy}
+                      returnFocusRef={blocksAction}
+                    >
+                      <ScheduleBlocks
+                        professionalId={record.id}
+                        canWrite={writeAllowed}
+                        onClose={closeSecondaryPanel}
+                        onBusyChange={trackOperation}
+                        onReadOnly={onReadOnly}
+                        onUnauthorized={onUnauthorized}
+                      />
+                    </Modal>
                   ) : null}
                 </>
               )}

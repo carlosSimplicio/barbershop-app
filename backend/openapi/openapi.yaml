@@ -720,6 +720,216 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/schedule-blocks:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getProfessionalScheduleBlocks
+      summary: Consulta os bloqueios de agenda do profissional
+      description: O proprietário consulta profissionais ativos e inativos do próprio estabelecimento. O profissional consulta somente os próprios bloqueios após a troca obrigatória de senha. Motivos são internos. A leitura permanece disponível após expiração do acesso.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [upcoming, history]
+            default: upcoming
+          description: Upcoming lista vigentes e futuros por início crescente e ID crescente. History lista encerrados e cancelados pelo instante de fim ou cancelamento e ID decrescentes.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+          description: Deslocamento inicial. Quando cursor é enviado, offset só identifica a página na resposta.
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Use next_cursor da página anterior para continuar a mesma lista a partir do último item exibido.
+      responses:
+        "200":
+          description: Página de bloqueios, fuso do estabelecimento e direito atual de escrita
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlocksResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postProfessionalScheduleBlock
+      summary: Cria um bloqueio pontual para o profissional
+      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProfessionalScheduleBlockRequest"
+      responses:
+        "201":
+          description: Bloqueio confirmado após a transação, inclusive ao repetir a mesma operação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateProfessionalScheduleBlockResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: O fuso mudou desde a consulta. Código time_zone_changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima de 8192 bytes. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/schedule-blocks/{block_id}:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: block_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: patchProfessionalScheduleBlock
+      summary: Edita um bloqueio e preserva a revisão anterior
+      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Antes do início, os dois horários podem mudar. Em andamento, preserve o início e informe um fim futuro se quiser alterá-lo. Bloqueios encerrados ou cancelados são somente leitura. Campos omitidos preservam o valor. Repetir os valores atuais não cria revisão.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditProfessionalScheduleBlockRequest"
+      responses:
+        "200":
+          description: Bloqueio atual confirmado após a transação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Bloqueio já iniciou e o início foi alterado (block_started), ou está disponível somente para consulta (block_read_only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlockEditConflict"
+        "413":
+          description: Corpo acima de 8192 bytes. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/schedule-blocks/{block_id}/cancellation:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: block_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: postProfessionalScheduleBlockCancellation
+      summary: Cancela um bloqueio vigente ou futuro
+      description: Sem corpo. Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Preserva horário, motivo e revisões. Repetir devolve o bloqueio já cancelado sem novo registro.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: Bloqueio cancelado, disponível no histórico
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Bloqueio encerrado. Código block_read_only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/deactivation:
     parameters:
       - name: professional_id
@@ -1048,6 +1258,112 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProfessionalWorkPeriod"
+    ProfessionalScheduleBlockLocalTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(Z|[+-]\d{2}:\d{2})$'
+      description: Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
+    CreateProfessionalScheduleBlockRequest:
+      type: object
+      additionalProperties: false
+      required: [time_zone, operation_key, starts_at, ends_at]
+      properties:
+        time_zone:
+          type: string
+          description: Fuso IANA retornado pela consulta e usado ao preencher o formulário.
+        operation_key:
+          type: string
+          format: uuid
+          description: Chave por estabelecimento, profissional e autor. Reutilize a chave ao repetir a mesma tentativa e gere uma nova chave para outra criação.
+        starts_at:
+          $ref: "#/components/schemas/ProfessionalScheduleBlockLocalTime"
+        ends_at:
+          $ref: "#/components/schemas/ProfessionalScheduleBlockLocalTime"
+        reason:
+          type: string
+          nullable: true
+          description: Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência.
+    EditProfessionalScheduleBlockRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        starts_at:
+          $ref: "#/components/schemas/ProfessionalScheduleBlockLocalTime"
+        ends_at:
+          $ref: "#/components/schemas/ProfessionalScheduleBlockLocalTime"
+        reason:
+          type: string
+          nullable: true
+          description: Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual.
+    ProfessionalScheduleBlock:
+      type: object
+      required: [id, starts_at, ends_at, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [upcoming, ongoing, ended, cancelled]
+          description: O intervalo vigente inclui o início e exclui o fim. Cancelamento tem precedência.
+        reason:
+          type: string
+          maxLength: 250
+          description: Motivo interno, omitido quando ausente.
+    ProfessionalScheduleBlocksResponse:
+      type: object
+      required: [professional_id, time_zone, can_write, items, limit, offset, has_more]
+      properties:
+        professional_id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        can_write:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Cursor para a próxima página, omitido quando has_more é falso.
+    CreateProfessionalScheduleBlockResponse:
+      allOf:
+        - $ref: "#/components/schemas/ProfessionalScheduleBlock"
+        - type: object
+          required: [operation_key]
+          properties:
+            operation_key:
+              type: string
+              format: uuid
+              description: Chave enviada na criação. Confirma a operação mesmo quando a repetição devolve o estado atual de um bloqueio editado desde a criação.
+    ProfessionalScheduleBlockEditConflict:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            current_start:
+              type: string
+              format: date-time
+              description: Início atual em UTC, presente quando o código é block_started.
+            current_end:
+              type: string
+              format: date-time
+              description: Fim atual em UTC, presente quando o código é block_started.
     ProfessionalServiceRequest:
       type: object
       additionalProperties: false

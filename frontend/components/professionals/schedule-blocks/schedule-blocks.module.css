@@ -1,0 +1,19 @@
+.panel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.filter {
+  max-inline-size: 20rem;
+}
+
+.timeField {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
