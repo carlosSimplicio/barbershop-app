@@ -56,11 +56,11 @@ func NewService(store dayStore, rateLimit *ratelimit.Limiter, access *entitlemen
 }
 
 func (service *Service) Find(ctx context.Context, query Query, ip string) (Day, error) {
-	at := service.now()
 	policy := ratelimit.Policy{{Limit: requestsPerMinute, Window: time.Minute}}
-	if _, err := service.rateLimit.Reserve(ctx, rateLimitScope, policy, map[string]string{"ip": ip}, at); err != nil {
+	if _, err := service.rateLimit.Reserve(ctx, rateLimitScope, policy, map[string]string{"ip": ip}, service.now()); err != nil {
 		return Day{}, err
 	}
+	at := service.now()
 	data, err := service.store.readDay(ctx, query, at, func(ctx context.Context, establishmentID string, store entitlements.Store) error {
 		return service.access.RequireScheduleWithStore(ctx, establishmentID, store, at)
 	})

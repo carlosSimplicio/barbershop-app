@@ -447,3 +447,55 @@ func TestPublicAvailabilityAtomicallyLimitsOneIPAcrossSlugs(t *testing.T) {
 	clock.Store(now.Add(time.Minute).UnixNano())
 	assertAvailabilityDay(t, anonymous.request(t, http.MethodGet, paths[0], nil), date, registration.TimeZone)
 }
+
+func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterAdmission(t *testing.T) {
+	for _, trialExpires := range []bool{true, false} {
+		name := "slot starts while waiting"
+		if trialExpires {
+			name = "trial expires while waiting"
+		}
+		t.Run(name, func(t *testing.T) {
+			startedAt := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)
+			admittedAt := startedAt.Add(time.Second)
+			var clock atomic.Int64
+			clock.Store(startedAt.UnixNano())
+			app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return time.Unix(0, clock.Load()) })
+			registration := defaultOwnerRegistration()
+			pair := createAvailabilityPair(t, app, registration, 30, true)
+			includeAvailabilityTrialTime(t, pair, startedAt)
+			saveSchedule(t, app, pair.professionalID, []api.ProfessionalWorkPeriod{{Weekday: 1, StartTime: "09:00", EndTime: "09:30"}})
+			if trialExpires {
+				expireAvailabilityTrialAt(t, pair, admittedAt)
+			}
+
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			tx, err := integrationPool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			// Hold the request before the rate-limit event can be recorded.
+			if _, err := tx.Exec(ctx, "LOCK TABLE auth_login_attempts IN SHARE MODE"); err != nil {
+				t.Fatal(err)
+			}
+			const date = "2027-01-04"
+			request, err := http.NewRequestWithContext(ctx, http.MethodGet, app.server.URL+pair.path(date), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			responses := startScheduleRequest(independentClient(t, app).client, request)
+			waitForBlockedDatabaseQuery(t, ctx, "auth_login_attempts")
+			clock.Store(admittedAt.UnixNano())
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			response := finishScheduleRequest(t, ctx, responses)
+			if trialExpires {
+				assertScheduleError(t, response, http.StatusForbidden, "schedule_unavailable")
+				return
+			}
+			assertAvailabilityDay(t, response, date, registration.TimeZone)
+		})
+	}
+}
