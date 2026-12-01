@@ -381,10 +381,11 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Exigir associação ativa entre profissional e serviço para consultar e reservar disponibilidade.
 - [ ] Considerar indisponível qualquer intervalo com sobreposição total ou parcial do profissional.
 - [ ] Permitir ao mesmo cliente manter agendamentos sobrepostos, inclusive com profissionais diferentes.
-- [ ] Aplicar fuso, antecedência mínima e horizonte máximo configurados para o cliente.
+- [x] Calcular a janela de início por antecedência mínima e horizonte de datas no fuso do estabelecimento.
+- [ ] Aplicar a janela de início na consulta pública e na gravação de agendamentos.
 - [ ] Revalidar disponibilidade no backend durante criação e reagendamento.
 - [ ] Impedir dupla ocupação do profissional sob concorrência.
-- [ ] Criar testes unitários abrangentes para cálculo de slots, limites, sobreposições e fronteiras de data.
+- [x] Cobrir cálculo de slots, limites, sobreposições e fronteiras de data com testes unitários.
 
 ## 13. Página pública e agendamento do cliente
 

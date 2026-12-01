@@ -157,9 +157,9 @@ O proprietário pode configurar por estabelecimento:
 - Horizonte máximo, em dias, para o cliente agendar.
 - Prazo mínimo, em minutos, antes do atendimento para o cliente cancelar ou reagendar.
 
-As três configurações são opcionais; valor ausente/`NULL` significa sem restrição. Não use zero quando ele for ambíguo: zero é aceito para os limites em minutos e não representa ausência de limite. Elas se aplicam apenas ao cliente. Proprietários e profissionais podem ajustar a agenda a qualquer momento, respeitando jornada, bloqueios e conflitos.
+As três configurações são opcionais e aplicam-se apenas ao cliente. O início deve ser igual ou posterior ao instante atual mais a antecedência em minutos decorridos. Antecedência ausente ou zero mantém a exigência de um início igual ou posterior ao instante atual. Um horizonte de N dias permite inícios até o fim da data local de hoje mais N dias, no fuso do estabelecimento. Um dia permite até o fim de amanhã. Horizonte ausente deixa as datas futuras sem limite de produto. O prazo mínimo para cancelar ou reagendar vale nos fluxos correspondentes. Proprietários e profissionais podem ajustar a agenda a qualquer momento, respeitando jornada, bloqueios e conflitos.
 
-O proprietário pode atualizar esses limites e os dados opcionais do perfil por `PATCH /api/v1/establishment/settings`; os campos omitidos permanecem inalterados, `null` limpa dados opcionais e uma lista de links vazia remove os links. O backend já persiste as configurações, mas sua aplicação às validações de agendamento, cancelamento e reagendamento permanece pendente.
+O proprietário pode atualizar esses limites e os dados opcionais do perfil por `PATCH /api/v1/establishment/settings`; os campos omitidos permanecem inalterados, `null` limpa dados opcionais e uma lista de links vazia remove os links. O backend já persiste as configurações e calcula a janela de início internamente. A aplicação dessa janela na consulta pública e na gravação de agendamentos, assim como a aplicação do prazo de cancelamento e reagendamento, permanece pendente.
 
 ## Estado e alteração de agendamentos
 
