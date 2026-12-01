@@ -30,10 +30,10 @@ type Day struct {
 	Slots    []Slot
 }
 
-type scheduleAccessCheck func(context.Context, string, entitlements.Store) error
+type scheduleAccessCheck func(context.Context, string, entitlements.Store) (time.Time, error)
 
 type dayStore interface {
-	readDay(context.Context, Query, time.Time, scheduleAccessCheck) (Day, error)
+	readDay(context.Context, Query, scheduleAccessCheck) (Day, error)
 }
 
 type Service struct {
@@ -52,8 +52,7 @@ func (service *Service) Find(ctx context.Context, query Query, ip string) (Day, 
 	if _, err := service.rateLimit.Reserve(ctx, rateLimitScope, policy, map[string]string{"ip": ip}, service.now()); err != nil {
 		return Day{}, err
 	}
-	at := service.now()
-	return service.store.readDay(ctx, query, at, func(ctx context.Context, establishmentID string, store entitlements.Store) error {
-		return service.access.RequireScheduleWithStore(ctx, establishmentID, store, at)
+	return service.store.readDay(ctx, query, func(ctx context.Context, establishmentID string, store entitlements.Store) (time.Time, error) {
+		return service.access.RequireScheduleWithStore(ctx, establishmentID, store, service.now)
 	})
 }

@@ -26,17 +26,17 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool}
 }
 
-func (store *PostgresStore) readDay(ctx context.Context, query Query, at time.Time, requireAccess scheduleAccessCheck) (Day, error) {
+func (store *PostgresStore) readDay(ctx context.Context, query Query, requireAccess scheduleAccessCheck) (Day, error) {
 	var result Day
 	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
-		result, err = readDaySnapshot(ctx, tx, query, at, requireAccess)
+		result, err = readDaySnapshot(ctx, tx, query, requireAccess)
 		return err
 	})
 	return result, err
 }
 
-func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, at time.Time, requireAccess scheduleAccessCheck) (Day, error) {
+func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess scheduleAccessCheck) (Day, error) {
 	establishmentStore := establishment.NewPostgresPublicEstablishmentStore(tx)
 	resolver := establishment.NewPublicEstablishmentResolver(establishmentStore)
 	publicEstablishment, err := resolver.Resolve(ctx, query.Slug)
@@ -64,7 +64,8 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, at time.Time, 
 		return Day{}, fmt.Errorf("get public availability pair: %w", err)
 	}
 	trials := entitlements.NewPostgresStore(tx)
-	if err := requireAccess(ctx, publicEstablishment.ID, trials); err != nil {
+	at, err := requireAccess(ctx, publicEstablishment.ID, trials)
+	if err != nil {
 		return Day{}, err
 	}
 	location, err := time.LoadLocation(pair.TimeZone)

@@ -471,15 +471,21 @@ func TestPublicAvailabilityAtomicallyLimitsOneIPAcrossSlugs(t *testing.T) {
 	assertAvailabilityDay(t, anonymous.request(t, http.MethodGet, paths[0], nil), date, registration.TimeZone)
 }
 
-func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterAdmission(t *testing.T) {
-	for _, trialExpires := range []bool{true, false} {
-		name := "slot starts while waiting"
-		if trialExpires {
-			name = "trial expires while waiting"
-		}
-		t.Run(name, func(t *testing.T) {
+func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing.T) {
+	for _, scenario := range []struct {
+		name         string
+		lock         string
+		query        string
+		trialExpires bool
+	}{
+		{"slot starts while waiting for admission", "LOCK TABLE auth_login_attempts IN SHARE MODE", "auth_login_attempts", false},
+		{"trial expires while waiting for admission", "LOCK TABLE auth_login_attempts IN SHARE MODE", "auth_login_attempts", true},
+		{"slot starts while reading the trial", "LOCK TABLE establishment_trials IN ACCESS EXCLUSIVE MODE", "GetTrialWindowByEstablishment", false},
+		{"trial expires while reading the trial", "LOCK TABLE establishment_trials IN ACCESS EXCLUSIVE MODE", "GetTrialWindowByEstablishment", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
 			startedAt := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)
-			admittedAt := startedAt.Add(time.Second)
+			resumedAt := startedAt.Add(time.Second)
 			var clock atomic.Int64
 			clock.Store(startedAt.UnixNano())
 			app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return time.Unix(0, clock.Load()) })
@@ -487,8 +493,8 @@ func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterAdmission(t *testi
 			pair := createAvailabilityPair(t, app, registration, 30, true)
 			includeAvailabilityTrialTime(t, pair, startedAt)
 			saveSchedule(t, app, pair.professionalID, []api.ProfessionalWorkPeriod{{Weekday: 1, StartTime: "09:00", EndTime: "09:30"}})
-			if trialExpires {
-				expireAvailabilityTrialAt(t, pair, admittedAt)
+			if scenario.trialExpires {
+				expireAvailabilityTrialAt(t, pair, resumedAt)
 			}
 
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -498,8 +504,7 @@ func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterAdmission(t *testi
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(ctx) }()
-			// Hold the request before the rate-limit event can be recorded.
-			if _, err := tx.Exec(ctx, "LOCK TABLE auth_login_attempts IN SHARE MODE"); err != nil {
+			if _, err := tx.Exec(ctx, scenario.lock); err != nil {
 				t.Fatal(err)
 			}
 			const date = "2027-01-04"
@@ -508,13 +513,13 @@ func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterAdmission(t *testi
 				t.Fatal(err)
 			}
 			responses := startScheduleRequest(independentClient(t, app).client, request)
-			waitForBlockedDatabaseQuery(t, ctx, "auth_login_attempts")
-			clock.Store(admittedAt.UnixNano())
+			waitForBlockedDatabaseQuery(t, ctx, scenario.query)
+			clock.Store(resumedAt.UnixNano())
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
 			response := finishScheduleRequest(t, ctx, responses)
-			if trialExpires {
+			if scenario.trialExpires {
 				assertScheduleError(t, response, http.StatusForbidden, "schedule_unavailable")
 				return
 			}

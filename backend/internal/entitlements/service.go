@@ -35,25 +35,27 @@ func (service *Service) RequireWrite(ctx context.Context, establishmentID string
 }
 
 func (service *Service) RequireWriteWithStore(ctx context.Context, establishmentID string, store Store) error {
-	return requireActiveTrial(ctx, establishmentID, store, service.now, ErrReadOnly)
+	_, err := requireActiveTrial(ctx, establishmentID, store, service.now, ErrReadOnly)
+	return err
 }
 
-func (service *Service) RequireScheduleWithStore(ctx context.Context, establishmentID string, store Store, at time.Time) error {
-	return requireActiveTrial(ctx, establishmentID, store, func() time.Time { return at }, ErrScheduleUnavailable)
+// RequireScheduleWithStore returns the instant used to evaluate access after the trial read.
+func (service *Service) RequireScheduleWithStore(ctx context.Context, establishmentID string, store Store, clock func() time.Time) (time.Time, error) {
+	return requireActiveTrial(ctx, establishmentID, store, clock, ErrScheduleUnavailable)
 }
 
-func requireActiveTrial(ctx context.Context, establishmentID string, store Store, clock func() time.Time, unavailable error) error {
+func requireActiveTrial(ctx context.Context, establishmentID string, store Store, clock func() time.Time, unavailable error) (time.Time, error) {
 	trial, err := store.GetTrialWindow(ctx, establishmentID)
 	if err != nil {
-		return fmt.Errorf("get trial entitlement: %w", err)
+		return time.Time{}, fmt.Errorf("get trial entitlement: %w", err)
 	}
 	if trial == nil {
-		return unavailable
+		return time.Time{}, unavailable
 	}
 
 	now := clock()
 	if now.Before(trial.StartsAt) || !now.Before(trial.EndsAt) {
-		return unavailable
+		return time.Time{}, unavailable
 	}
-	return nil
+	return now, nil
 }
