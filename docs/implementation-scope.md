@@ -375,8 +375,9 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir ao proprietário e ao profissional configurar a jornada semanal recorrente do profissional.
 - [x] Aceitar múltiplos períodos não sobrepostos no mesmo dia.
 - [x] Permitir ao proprietário e ao próprio profissional consultar, criar, editar e cancelar bloqueios pontuais, preservando o histórico e o fuso do estabelecimento.
-- [ ] Gerar inícios de slots a cada 15 minutos, sem buffer entre atendimentos.
-- [ ] Calcular disponibilidade usando jornada, bloqueios, duração do serviço e agendamentos `scheduled`.
+- [x] Calcular inícios de slots a cada 15 minutos, sem buffer, com a duração integral do serviço e cobertura contínua da jornada.
+- [x] Descontar bloqueios sobrepostos no cálculo de disponibilidade.
+- [ ] Descontar agendamentos `scheduled` sobrepostos no cálculo de disponibilidade.
 - [ ] Exigir associação ativa entre profissional e serviço para consultar e reservar disponibilidade.
 - [ ] Considerar indisponível qualquer intervalo com sobreposição total ou parcial do profissional.
 - [ ] Permitir ao mesmo cliente manter agendamentos sobrepostos, inclusive com profissionais diferentes.
