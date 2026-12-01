@@ -27,6 +27,7 @@ import (
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/auth/password_recovery"
 	"barbershop-app/backend/internal/auth/security"
+	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/establishment"
@@ -130,6 +131,11 @@ type testApplication struct {
 
 func newTestApplication(t *testing.T) *testApplication {
 	t.Helper()
+	return newTestApplicationWithAvailabilityClock(t, time.Now)
+}
+
+func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock func() time.Time) *testApplication {
+	t.Helper()
 	resetDatabase(t)
 	gin.SetMode(gin.TestMode)
 
@@ -167,7 +173,7 @@ func newTestApplication(t *testing.T) *testApplication {
 	confirmationMailer := emailconfirmation.NewConfirmationMailer(messages, trustedOrigin)
 	sessions := auth.NewSessionService(authStore, passwords, accessTokens, csrfTokens)
 	entitlementsStore := entitlements.NewPostgresStore(integrationPool)
-	writeEntitlements := entitlements.NewService(entitlementsStore)
+	entitlementService := entitlements.NewService(entitlementsStore)
 	logoStorage, err := storage.NewLocalStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("create test logo storage: %v", err)
@@ -181,26 +187,29 @@ func newTestApplication(t *testing.T) *testApplication {
 	establishmentStore := establishment.NewPostgresStore(integrationPool)
 	establishments := establishment.NewService(establishmentStore)
 	establishmentSettingsStore := establishment.NewPostgresSettingsStore(integrationPool)
-	establishmentSettings := establishment.NewSettingsService(establishmentSettingsStore, writeEntitlements)
+	establishmentSettings := establishment.NewSettingsService(establishmentSettingsStore, entitlementService)
 	establishmentLogoUploadStore := establishment.NewPostgresLogoUploadStore(integrationPool)
-	establishmentLogoUploads := establishment.NewLogoUploadService(establishmentLogoUploadStore, logoStorage, writeEntitlements)
+	establishmentLogoUploads := establishment.NewLogoUploadService(establishmentLogoUploadStore, logoStorage, entitlementService)
 	publicEstablishmentStore := establishment.NewPostgresPublicEstablishmentStore(integrationPool)
 	publicEstablishmentResolver := establishment.NewPublicEstablishmentResolver(publicEstablishmentStore)
 	publicEstablishments := establishment.NewPublicEstablishmentService(publicEstablishmentResolver, publicEstablishmentStore)
 	publicLogoStore := establishment.NewPostgresPublicLogoStore(integrationPool)
 	publicEstablishmentLogos := establishment.NewPublicLogoService(publicEstablishmentResolver, publicLogoStore, logoStorage)
 	catalogStore := catalog.NewPostgresStore(integrationPool)
-	catalogService := catalog.NewService(catalogStore, writeEntitlements)
+	catalogService := catalog.NewService(catalogStore, entitlementService)
 	professionalServicesStore := offerings.NewPostgresStore(integrationPool)
-	professionalServices := offerings.NewService(professionalServicesStore, writeEntitlements)
+	professionalServices := offerings.NewService(professionalServicesStore, entitlementService)
 	professionalScheduleStore := schedule.NewPostgresStore(integrationPool)
-	professionalSchedule := schedule.NewService(professionalScheduleStore, writeEntitlements)
+	professionalSchedule := schedule.NewService(professionalScheduleStore, entitlementService)
 	scheduleBlocksStore := blocks.NewPostgresStore(integrationPool)
-	scheduleBlocks := blocks.NewService(scheduleBlocksStore, writeEntitlements)
+	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(integrationPool)
-	professionalService := professionals.NewService(professionalStore, passwords, writeEntitlements)
+	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, messages, trustedOrigin)
 	passwordRecoveryVerification := passwordrecovery.NewPasswordRecoveryVerificationService(authStore, passwords)
+	publicAvailabilityStore := availability.NewPostgresStore(integrationPool)
+	publicAvailabilityLimiter := ratelimit.New(rateLimitStore, rateKeys)
+	publicAvailability := availability.NewService(publicAvailabilityStore, publicAvailabilityLimiter, entitlementService, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -211,6 +220,7 @@ func newTestApplication(t *testing.T) *testApplication {
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
+		availability.NewHandler(publicAvailability),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -20,10 +20,7 @@ func New(address string, logger *slog.Logger, handler api.ServerInterface, trust
 	api.RegisterHandlersWithOptions(router, handler, api.GinServerOptions{
 		BaseURL: "/api/v1",
 		ErrorHandler: func(httpContext *gin.Context, _ error, status int) {
-			fields := []api.FieldError{{Field: "query", Code: "invalid_query", Message: "Verifique os parâmetros informados."}}
-			httpContext.JSON(status, api.ErrorResponse{
-				Code: "validation_failed", Message: "Verifique os parâmetros informados.", RequestId: RequestID(httpContext), Fields: &fields,
-			})
+			WriteQueryValidationError(httpContext, status)
 		},
 	})
 
@@ -35,4 +32,11 @@ func New(address string, logger *slog.Logger, handler api.ServerInterface, trust
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+}
+
+func WriteQueryValidationError(httpContext *gin.Context, status int) {
+	fields := []api.FieldError{{Field: "query", Code: "invalid_query", Message: "Verifique os parâmetros informados."}}
+	httpContext.JSON(status, api.ErrorResponse{
+		Code: "validation_failed", Message: "Verifique os parâmetros informados.", RequestId: RequestID(httpContext), Fields: &fields,
+	})
 }

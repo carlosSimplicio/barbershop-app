@@ -23,8 +23,8 @@ type PostgresPublicEstablishmentStore struct {
 	queries publicEstablishmentQueries
 }
 
-func NewPostgresPublicEstablishmentStore(pool *pgxpool.Pool) *PostgresPublicEstablishmentStore {
-	return &PostgresPublicEstablishmentStore{queries: db.New(pool)}
+func NewPostgresPublicEstablishmentStore(executor db.DBTX) *PostgresPublicEstablishmentStore {
+	return &PostgresPublicEstablishmentStore{queries: db.New(executor)}
 }
 
 func (store *PostgresPublicEstablishmentStore) FindPublicEstablishmentBySlug(ctx context.Context, slug string) (PublicEstablishment, error) {

@@ -496,6 +496,24 @@ type ProfessionalWorkPeriod struct {
 	Weekday int `json:"weekday"`
 }
 
+// PublicAvailabilityResponse defines model for PublicAvailabilityResponse.
+type PublicAvailabilityResponse struct {
+	Date  openapi_types.Date       `json:"date"`
+	Slots []PublicAvailabilitySlot `json:"slots"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// PublicAvailabilitySlot defines model for PublicAvailabilitySlot.
+type PublicAvailabilitySlot struct {
+	// EndsAt Fim exclusivo em UTC, no formato RFC 3339.
+	EndsAt time.Time `json:"ends_at"`
+
+	// StartsAt Início inclusivo em UTC, no formato RFC 3339.
+	StartsAt time.Time `json:"starts_at"`
+}
+
 // PublicEstablishmentProfileResponse defines model for PublicEstablishmentProfileResponse.
 type PublicEstablishmentProfileResponse struct {
 	Address      *string                    `json:"address,omitempty"`
@@ -619,6 +637,13 @@ type GetProfessionalScheduleBlocksParamsView string
 type GetProfessionalServicesParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetPublicEstablishmentAvailabilityParams defines parameters for GetPublicEstablishmentAvailability.
+type GetPublicEstablishmentAvailabilityParams struct {
+	ServiceId      openapi_types.UUID `form:"service_id" json:"service_id"`
+	ProfessionalId openapi_types.UUID `form:"professional_id" json:"professional_id"`
+	Date           openapi_types.Date `form:"date" json:"date"`
 }
 
 // GetPublicEstablishmentLogoParams defines parameters for GetPublicEstablishmentLogo.
@@ -779,6 +804,9 @@ type ServerInterface interface {
 	// GetPublicEstablishment Consulta o perfil informativo de um estabelecimento publicável
 	// (GET /public/establishments/{slug})
 	GetPublicEstablishment(c *gin.Context, slug string)
+	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
+	// (GET /public/establishments/{slug}/availability)
+	GetPublicEstablishmentAvailability(c *gin.Context, slug string, params GetPublicEstablishmentAvailabilityParams)
 	// GetPublicEstablishmentLogo Consulta o logo atual de um estabelecimento publicável
 	// (GET /public/establishments/{slug}/logo)
 	GetPublicEstablishmentLogo(c *gin.Context, slug string, params GetPublicEstablishmentLogoParams)
@@ -1444,6 +1472,58 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishment(c *gin.Context) {
 	siw.Handler.GetPublicEstablishment(c, slug)
 }
 
+// GetPublicEstablishmentAvailability operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPublicEstablishmentAvailabilityParams
+
+	// ------------- Required query parameter "service_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "service_id", c.Request.URL.Query(), &params.ServiceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPublicEstablishmentAvailability(c, slug, params)
+}
+
 // GetPublicEstablishmentLogo operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEstablishmentLogo(c *gin.Context) {
 
@@ -1658,6 +1738,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/establishment/logo", wrapper.PutEstablishmentLogo)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
+	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)
 	router.GET(options.BaseURL+"/professionals/:professional_id", wrapper.GetProfessional)

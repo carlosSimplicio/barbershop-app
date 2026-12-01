@@ -10,10 +10,12 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/auth/password_recovery"
 	"barbershop-app/backend/internal/auth/security"
+	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/config"
 	"barbershop-app/backend/internal/entitlements"
@@ -114,30 +116,33 @@ func run() error {
 	sessions := auth.NewSessionService(authStore, passwords, accessTokens, csrfTokens)
 	confirmationVerification := emailconfirmation.NewEmailConfirmationVerificationService(onboardingStore, sessions)
 	entitlementsStore := entitlements.NewPostgresStore(pool)
-	writeEntitlements := entitlements.NewService(entitlementsStore)
+	entitlementService := entitlements.NewService(entitlementsStore)
 	establishmentStore := establishment.NewPostgresStore(pool)
 	establishments := establishment.NewService(establishmentStore)
 	establishmentSettingsStore := establishment.NewPostgresSettingsStore(pool)
-	establishmentSettings := establishment.NewSettingsService(establishmentSettingsStore, writeEntitlements)
+	establishmentSettings := establishment.NewSettingsService(establishmentSettingsStore, entitlementService)
 	establishmentLogoUploadStore := establishment.NewPostgresLogoUploadStore(pool)
-	establishmentLogoUploads := establishment.NewLogoUploadService(establishmentLogoUploadStore, logoStorage, writeEntitlements)
+	establishmentLogoUploads := establishment.NewLogoUploadService(establishmentLogoUploadStore, logoStorage, entitlementService)
 	publicEstablishmentStore := establishment.NewPostgresPublicEstablishmentStore(pool)
 	publicEstablishmentResolver := establishment.NewPublicEstablishmentResolver(publicEstablishmentStore)
 	publicEstablishments := establishment.NewPublicEstablishmentService(publicEstablishmentResolver, publicEstablishmentStore)
 	publicLogoStore := establishment.NewPostgresPublicLogoStore(pool)
 	publicEstablishmentLogos := establishment.NewPublicLogoService(publicEstablishmentResolver, publicLogoStore, logoStorage)
 	catalogStore := catalog.NewPostgresStore(pool)
-	catalogService := catalog.NewService(catalogStore, writeEntitlements)
+	catalogService := catalog.NewService(catalogStore, entitlementService)
 	professionalServicesStore := offerings.NewPostgresStore(pool)
-	professionalServices := offerings.NewService(professionalServicesStore, writeEntitlements)
+	professionalServices := offerings.NewService(professionalServicesStore, entitlementService)
 	professionalScheduleStore := schedule.NewPostgresStore(pool)
-	professionalSchedule := schedule.NewService(professionalScheduleStore, writeEntitlements)
+	professionalSchedule := schedule.NewService(professionalScheduleStore, entitlementService)
 	scheduleBlocksStore := blocks.NewPostgresStore(pool)
-	scheduleBlocks := blocks.NewService(scheduleBlocksStore, writeEntitlements)
+	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(pool)
-	professionalService := professionals.NewService(professionalStore, passwords, writeEntitlements)
+	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, emailSender, configuration.PublicAppURL)
 	passwordRecoveryVerification := passwordrecovery.NewPasswordRecoveryVerificationService(authStore, passwords)
+	publicAvailabilityStore := availability.NewPostgresStore(pool)
+	publicAvailabilityLimiter := ratelimit.New(rateLimitStore, rateKeys)
+	publicAvailability := availability.NewService(publicAvailabilityStore, publicAvailabilityLimiter, entitlementService, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -148,6 +153,7 @@ func run() error {
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
+		availability.NewHandler(publicAvailability),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

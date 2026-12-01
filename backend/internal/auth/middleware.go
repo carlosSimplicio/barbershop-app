@@ -41,6 +41,10 @@ var publicPaths = []pathRule{
 		method:  http.MethodGet,
 		pattern: regexp.MustCompile(`^/api/v1/public/establishments/[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])/logo$`),
 	},
+	{
+		method:  http.MethodGet,
+		pattern: regexp.MustCompile(`^/api/v1/public/establishments/[^/]+/availability$`),
+	},
 }
 
 var csrfProtectedPaths = []pathRule{
