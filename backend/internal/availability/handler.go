@@ -19,6 +19,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const queryTimeout = 5 * time.Second
+
+var errQueueFull = errors.New("public availability queue is full")
+
 type dayFinder interface {
 	Find(context.Context, Query, string) (Day, error)
 }
@@ -26,12 +30,18 @@ type dayFinder interface {
 type Handler struct {
 	finder   dayFinder
 	inFlight chan struct{}
+	pending  chan struct{}
 }
 
 func NewHandler(finder dayFinder, sharedPoolCapacity int32) *Handler {
 	// Keep capacity available for other flows while public queries wait on database locks.
 	maxConcurrent := max(1, int(sharedPoolCapacity)/2)
-	return &Handler{finder: finder, inFlight: make(chan struct{}, maxConcurrent)}
+	return &Handler{
+		finder:   finder,
+		inFlight: make(chan struct{}, maxConcurrent),
+		// Bound the total to one waiting request per concurrent lookup.
+		pending: make(chan struct{}, 2*maxConcurrent),
+	}
 }
 
 func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.GetPublicEstablishmentAvailabilityParams) {
@@ -47,14 +57,16 @@ func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.Ge
 		return
 	}
 	query := Query{Slug: slug, ServiceID: params.ServiceId, ProfessionalID: params.ProfessionalId, Date: params.Date.Time}
-	ctx := httpContext.Request.Context()
-	select {
-	case handler.inFlight <- struct{}{}:
-		defer func() { <-handler.inFlight }()
-	case <-ctx.Done():
+	requestContext := httpContext.Request.Context()
+	ctx, cancel := context.WithTimeout(requestContext, queryTimeout)
+	defer cancel()
+	day, err := handler.find(ctx, query, httpContext.ClientIP())
+	if errors.Is(requestContext.Err(), context.Canceled) {
 		return
 	}
-	day, err := handler.finder.Find(ctx, query, httpContext.ClientIP())
+	if contextErr := ctx.Err(); contextErr != nil {
+		err = contextErr
+	}
 	if err != nil {
 		writeLookupError(httpContext, err)
 		return
@@ -67,6 +79,26 @@ func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.Ge
 	httpContext.JSON(http.StatusOK, api.PublicAvailabilityResponse{Date: params.Date, TimeZone: day.TimeZone, Slots: slots})
 }
 
+func (handler *Handler) find(ctx context.Context, query Query, ip string) (Day, error) {
+	select {
+	case handler.pending <- struct{}{}:
+		defer func() { <-handler.pending }()
+	default:
+		return Day{}, errQueueFull
+	}
+
+	select {
+	case handler.inFlight <- struct{}{}:
+		defer func() { <-handler.inFlight }()
+	case <-ctx.Done():
+		return Day{}, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return Day{}, err
+	}
+	return handler.finder.Find(ctx, query, ip)
+}
+
 func writeLookupError(httpContext *gin.Context, err error) {
 	var rateError ratelimit.Error
 	switch {
@@ -74,6 +106,8 @@ func writeLookupError(httpContext *gin.Context, err error) {
 		delay := max(1, int(math.Ceil(rateError.RetryAfter.Seconds())))
 		httpContext.Header("Retry-After", strconv.Itoa(delay))
 		writeError(httpContext, http.StatusTooManyRequests, "rate_limited", "Limite de consultas atingido. Tente novamente em instantes.")
+	case errors.Is(err, errQueueFull), errors.Is(err, context.DeadlineExceeded):
+		writeError(httpContext, http.StatusServiceUnavailable, "availability_busy", "A consulta de horários está temporariamente indisponível. Tente novamente em instantes.")
 	case errors.Is(err, ErrNotFound):
 		writeError(httpContext, http.StatusNotFound, "not_found", "Disponibilidade não encontrada.")
 	case errors.Is(err, entitlements.ErrScheduleUnavailable):

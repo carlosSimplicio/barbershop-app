@@ -549,6 +549,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Aplicar rate limiting ao login, cadastro e solicitação de confirmação por IP e e-mail normalizado.
 - [x] Aplicar rate limiting à solicitação de recuperação.
 - [x] Aplicar rate limiting por IP e janela móvel à consulta pública de disponibilidade.
+- [x] Limitar a fila e a duração da consulta pública de disponibilidade e retornar `503` sob saturação ou expiração do prazo.
 - [ ] Aplicar rate limiting aos futuros fluxos públicos suscetíveis a abuso quando implementados.
 - [x] Derivar e validar o tenant do `Principal` na consulta autenticada do estabelecimento.
 - [x] Derivar o tenant do `Principal` e validar papel de proprietário no cadastro autenticado de profissionais.

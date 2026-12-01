@@ -403,41 +403,47 @@ func TestPublicAvailabilityAtomicallyLimitsOneIPAcrossSlugs(t *testing.T) {
 	paths := []string{first.path(date), second.path(date), ineligible.path(date)}
 	client := &http.Client{Transport: app.client.Transport, Timeout: 15 * time.Second}
 	const requests = 72
-	start := make(chan struct{})
-	results := make(chan scheduleRequestResult, requests)
-	for index := range requests {
-		go func(path string) {
-			<-start
-			response, err := client.Get(app.server.URL + path)
-			results <- scheduleRequestResult{response, err}
-		}(paths[index%len(paths)])
-	}
-	close(start)
-
 	counts := make(map[int]int)
-	for range requests {
-		result := <-results
-		if result.err != nil {
-			t.Fatal(result.err)
+	// Isolate the per-IP quota from the instance's queue limit.
+	concurrency := max(2, int(integrationPool.Config().MaxConns)/2)
+	for offset := 0; offset < requests; offset += concurrency {
+		waveSize := min(concurrency, requests-offset)
+		start := make(chan struct{})
+		results := make(chan scheduleRequestResult, waveSize)
+		for index := range waveSize {
+			go func(path string) {
+				<-start
+				response, err := client.Get(app.server.URL + path)
+				results <- scheduleRequestResult{response, err}
+			}(paths[(offset+index)%len(paths)])
 		}
-		response := result.response
-		counts[response.StatusCode]++
-		switch response.StatusCode {
-		case http.StatusOK:
-			_ = response.Body.Close()
-		case http.StatusNotFound:
-			assertScheduleError(t, response, http.StatusNotFound, "not_found")
-		case http.StatusForbidden:
-			assertScheduleError(t, response, http.StatusForbidden, "schedule_unavailable")
-		case http.StatusTooManyRequests:
-			if retry := response.Header.Get("Retry-After"); retry != "60" {
-				t.Errorf("Retry-After = %q, want 60", retry)
+		close(start)
+
+		for range waveSize {
+			result := <-results
+			if result.err != nil {
+				t.Fatal(result.err)
 			}
-			assertScheduleError(t, response, http.StatusTooManyRequests, "rate_limited")
-		default:
-			assertStatus(t, response, http.StatusOK)
+			response := result.response
+			counts[response.StatusCode]++
+			switch response.StatusCode {
+			case http.StatusOK:
+				_ = response.Body.Close()
+			case http.StatusNotFound:
+				assertScheduleError(t, response, http.StatusNotFound, "not_found")
+			case http.StatusForbidden:
+				assertScheduleError(t, response, http.StatusForbidden, "schedule_unavailable")
+			case http.StatusTooManyRequests:
+				if retry := response.Header.Get("Retry-After"); retry != "60" {
+					t.Errorf("Retry-After = %q, want 60", retry)
+				}
+				assertScheduleError(t, response, http.StatusTooManyRequests, "rate_limited")
+			default:
+				assertStatus(t, response, http.StatusOK)
+			}
 		}
 	}
+
 	for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusForbidden} {
 		if counts[status] == 0 {
 			t.Fatalf("no admitted query returned %d; counts %v", status, counts)
@@ -469,6 +475,36 @@ func TestPublicAvailabilityAtomicallyLimitsOneIPAcrossSlugs(t *testing.T) {
 	}
 	clock.Store(now.Add(time.Minute).UnixNano())
 	assertAvailabilityDay(t, anonymous.request(t, http.MethodGet, paths[0], nil), date, registration.TimeZone)
+}
+
+func TestPublicAvailabilityCancelsDatabaseWaitAtDeadline(t *testing.T) {
+	app := newTestApplication(t)
+	anonymous := independentClient(t, app)
+	pair := availabilityPair{slug: "missing-establishment", professionalID: uuid.NewString(), serviceID: uuid.NewString()}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tx, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "LOCK TABLE auth_login_attempts IN SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, app.server.URL+pair.path("2027-01-04"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	responses := startScheduleRequest(anonymous.client, request)
+	waitForBlockedDatabaseQuery(t, ctx, "auth_login_attempts")
+	assertScheduleError(t, finishScheduleRequest(t, ctx, responses), http.StatusServiceUnavailable, "availability_busy")
+
+	var count int
+	err = tx.QueryRow(ctx, "SELECT count(*) FROM auth_login_attempts WHERE scope = 'public-availability'").Scan(&count)
+	if err != nil || count != 0 {
+		t.Fatalf("quota events after timeout = %d, error %v", count, err)
+	}
 }
 
 func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing.T) {

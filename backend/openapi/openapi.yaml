@@ -489,6 +489,18 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          description: Fila da instância cheia ou prazo total de cinco segundos esgotado. Código availability_busy.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /professionals:
     get:
       operationId: getProfessionals

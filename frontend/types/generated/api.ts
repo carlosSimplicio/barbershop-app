@@ -1489,6 +1489,16 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalServerError"];
+            /** @description Fila da instância cheia ou prazo total de cinco segundos esgotado. Código availability_busy. */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getProfessionals: {
