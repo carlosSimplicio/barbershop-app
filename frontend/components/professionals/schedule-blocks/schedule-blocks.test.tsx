@@ -304,10 +304,11 @@ test("distingue os horários quando o relógio volta na confirmação de cancela
     name: /Cancelar bloqueio de .*01:30 GMT\+01:00.*01:15 GMT/,
   });
   fireEvent.click(action);
+  // Intl can render the zero offset as either GMT or GMT+00:00.
   expect(
     screen.getByRole("dialog", { name: "Cancelar bloqueio" }),
   ).toHaveAccessibleDescription(
-    "27/10/2030, 01:30 GMT+01:00 – 27/10/2030, 01:15 GMT",
+    /^27\/10\/2030, 01:30 GMT\+01:00 – 27\/10\/2030, 01:15 GMT(?:\+00:00)?$/,
   );
 });
 
