@@ -41,10 +41,6 @@ var publicPaths = []pathRule{
 		method:  http.MethodGet,
 		pattern: regexp.MustCompile(`^/api/v1/public/establishments/[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])/logo$`),
 	},
-	{
-		method:  http.MethodGet,
-		pattern: regexp.MustCompile(`^/api/v1/public/establishments/[^/]+/availability$`),
-	},
 }
 
 var csrfProtectedPaths = []pathRule{
@@ -90,6 +86,12 @@ func NewMiddleware(users AuthUserStore, accessTokens AccessTokenVerifier, csrfTo
 
 func (middleware *Middleware) Handle() gin.HandlerFunc {
 	return func(httpContext *gin.Context) {
+		// Apply both policies to the matched GET before OpenAPI parameter validation.
+		if httpContext.Request.Method == http.MethodGet && httpContext.FullPath() == "/api/v1/public/establishments/:slug/availability" {
+			httpContext.Header("Cache-Control", "no-store")
+			httpContext.Next()
+			return
+		}
 		if isUnsafeMethod(httpContext.Request.Method) {
 			if _, allowed := middleware.trustedOrigins[httpContext.GetHeader("Origin")]; !allowed {
 				writeError(httpContext, http.StatusForbidden, "csrf_failed", "Não foi possível validar a origem da solicitação.")

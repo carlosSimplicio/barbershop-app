@@ -52,8 +52,16 @@ func TestPublicAvailabilityValidatesQueryBeforeResolvingSlug(t *testing.T) {
 		assertAvailabilityNoStore(t, response)
 		assertScheduleError(t, response, http.StatusNotFound, "not_found")
 	}
-	assertScheduleError(t, anonymous.request(t, http.MethodPost, path+query, nil), http.StatusUnauthorized, "authentication_required")
-	assertScheduleError(t, anonymous.request(t, http.MethodGet, path+"/extra"+query, nil), http.StatusUnauthorized, "authentication_required")
+	for _, request := range []struct{ method, path string }{
+		{http.MethodPost, path},
+		{http.MethodGet, path + "/extra"},
+	} {
+		response := anonymous.request(t, request.method, request.path+query, nil)
+		if cache := response.Header.Get("Cache-Control"); cache != "" {
+			t.Errorf("Cache-Control on %s %s = %q, want absent header", request.method, request.path, cache)
+		}
+		assertScheduleError(t, response, http.StatusUnauthorized, "authentication_required")
+	}
 }
 
 func assertAvailabilityNoStore(t *testing.T, response *http.Response) {

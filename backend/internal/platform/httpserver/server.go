@@ -16,7 +16,7 @@ func New(address string, logger *slog.Logger, handler api.ServerInterface, trust
 	if err := router.SetTrustedProxies(trustedProxies); err != nil {
 		panic("configure trusted proxies: " + err.Error())
 	}
-	router.Use(RequestContext(), AccessLog(logger), Recovery(logger), publicAvailabilityCacheControl)
+	router.Use(RequestContext(), AccessLog(logger), Recovery(logger))
 	router.Use(middleware...)
 	api.RegisterHandlersWithOptions(router, handler, api.GinServerOptions{
 		BaseURL: "/api/v1",
@@ -32,12 +32,6 @@ func New(address string, logger *slog.Logger, handler api.ServerInterface, trust
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
-	}
-}
-
-func publicAvailabilityCacheControl(httpContext *gin.Context) {
-	if httpContext.FullPath() == "/api/v1/public/establishments/:slug/availability" {
-		httpContext.Header("Cache-Control", "no-store")
 	}
 }
 
