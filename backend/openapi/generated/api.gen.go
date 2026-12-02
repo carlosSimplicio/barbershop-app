@@ -639,13 +639,6 @@ type GetProfessionalServicesParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
-// GetPublicEstablishmentAvailabilityParams defines parameters for GetPublicEstablishmentAvailability.
-type GetPublicEstablishmentAvailabilityParams struct {
-	ServiceId      openapi_types.UUID `form:"service_id" json:"service_id"`
-	ProfessionalId openapi_types.UUID `form:"professional_id" json:"professional_id"`
-	Date           openapi_types.Date `form:"date" json:"date"`
-}
-
 // GetPublicEstablishmentLogoParams defines parameters for GetPublicEstablishmentLogo.
 type GetPublicEstablishmentLogoParams struct {
 	// IfNoneMatch ETag do logo previamente recebido para revalidar o cache.
@@ -806,7 +799,7 @@ type ServerInterface interface {
 	GetPublicEstablishment(c *gin.Context, slug string)
 	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
 	// (GET /public/establishments/{slug}/availability)
-	GetPublicEstablishmentAvailability(c *gin.Context, slug string, params GetPublicEstablishmentAvailabilityParams)
+	GetPublicEstablishmentAvailability(c *gin.Context, slug string)
 	// GetPublicEstablishmentLogo Consulta o logo atual de um estabelecimento publicável
 	// (GET /public/establishments/{slug}/logo)
 	GetPublicEstablishmentLogo(c *gin.Context, slug string, params GetPublicEstablishmentLogoParams)
@@ -1487,33 +1480,6 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Con
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetPublicEstablishmentAvailabilityParams
-
-	// ------------- Required query parameter "service_id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "service_id", c.Request.URL.Query(), &params.ServiceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Required query parameter "professional_id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Required query parameter "date" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
-		return
-	}
-
 	for _, middleware := range siw.HandlerMiddlewares {
 		middleware(c)
 		if c.IsAborted() {
@@ -1521,7 +1487,7 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Con
 		}
 	}
 
-	siw.Handler.GetPublicEstablishmentAvailability(c, slug, params)
+	siw.Handler.GetPublicEstablishmentAvailability(c, slug)
 }
 
 // GetPublicEstablishmentLogo operation middleware
@@ -1723,40 +1689,40 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 		ErrorHandler:       errorHandler,
 	}
 
-	router.POST(options.BaseURL+"/auth/register", wrapper.PostAuthRegister)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)
 	router.POST(options.BaseURL+"/auth/email-confirmation/verify", wrapper.PostAuthEmailConfirmationVerify)
-	router.POST(options.BaseURL+"/auth/password/recovery", wrapper.PostAuthPasswordRecovery)
-	router.POST(options.BaseURL+"/auth/password/recovery/verify", wrapper.PostAuthPasswordRecoveryVerify)
 	router.POST(options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
 	router.POST(options.BaseURL+"/auth/logout", wrapper.PostAuthLogout)
 	router.GET(options.BaseURL+"/auth/me", wrapper.GetAuthMe)
 	router.POST(options.BaseURL+"/auth/password/change", wrapper.PostAuthPasswordChange)
+	router.POST(options.BaseURL+"/auth/password/recovery", wrapper.PostAuthPasswordRecovery)
+	router.POST(options.BaseURL+"/auth/password/recovery/verify", wrapper.PostAuthPasswordRecoveryVerify)
+	router.POST(options.BaseURL+"/auth/register", wrapper.PostAuthRegister)
 	router.GET(options.BaseURL+"/establishment", wrapper.GetEstablishment)
+	router.PUT(options.BaseURL+"/establishment/logo", wrapper.PutEstablishmentLogo)
 	router.GET(options.BaseURL+"/establishment/settings", wrapper.GetEstablishmentSettings)
 	router.PATCH(options.BaseURL+"/establishment/settings", wrapper.PatchEstablishmentSettings)
-	router.PUT(options.BaseURL+"/establishment/logo", wrapper.PutEstablishmentLogo)
-	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
-	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
-	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
+	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)
 	router.GET(options.BaseURL+"/professionals/:professional_id", wrapper.GetProfessional)
 	router.PATCH(options.BaseURL+"/professionals/:professional_id", wrapper.PatchProfessional)
-	router.GET(options.BaseURL+"/professionals/:professional_id/services", wrapper.GetProfessionalServices)
-	router.PUT(options.BaseURL+"/professionals/:professional_id/services/:service_id", wrapper.PutProfessionalService)
-	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
-	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
+	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
+	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
 	router.GET(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.GetProfessionalScheduleBlocks)
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.PostProfessionalScheduleBlock)
 	router.PATCH(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id", wrapper.PatchProfessionalScheduleBlock)
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id/cancellation", wrapper.PostProfessionalScheduleBlockCancellation)
-	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
-	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
+	router.GET(options.BaseURL+"/professionals/:professional_id/services", wrapper.GetProfessionalServices)
+	router.PUT(options.BaseURL+"/professionals/:professional_id/services/:service_id", wrapper.PutProfessionalService)
+	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
+	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
+	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
+	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
+	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)
 	router.POST(options.BaseURL+"/services", wrapper.PostServices)
 	router.GET(options.BaseURL+"/services/:service_id", wrapper.GetService)
 	router.PATCH(options.BaseURL+"/services/:service_id", wrapper.PatchService)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
-	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 }

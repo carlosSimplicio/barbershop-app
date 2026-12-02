@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"barbershop-app/backend/internal/entitlements"
@@ -15,9 +14,14 @@ import (
 	api "barbershop-app/backend/openapi/generated"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	openapitypes "github.com/oapi-codegen/runtime/types"
 )
 
-const queryTimeout = 5 * time.Second
+const (
+	queryTimeout        = 5 * time.Second
+	canonicalUUIDLength = 36
+)
 
 var errQueueFull = errors.New("public availability queue is full")
 
@@ -42,18 +46,12 @@ func NewHandler(finder dayFinder, sharedPoolCapacity int32) *Handler {
 	}
 }
 
-func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.GetPublicEstablishmentAvailabilityParams) {
-	values, err := url.ParseQuery(httpContext.Request.URL.RawQuery)
-	serviceIDs, professionalIDs, dates := values["service_id"], values["professional_id"], values["date"]
-	// Reject repeated scalars and UUID forms such as URNs that the generated binder may accept.
-	if err != nil || len(serviceIDs) != 1 || len(professionalIDs) != 1 || len(dates) != 1 ||
-		!strings.EqualFold(serviceIDs[0], params.ServiceId.String()) ||
-		!strings.EqualFold(professionalIDs[0], params.ProfessionalId.String()) ||
-		dates[0] != params.Date.Format(time.DateOnly) {
+func (handler *Handler) Get(httpContext *gin.Context, slug string) {
+	query, valid := parseQuery(slug, httpContext.Request.URL.RawQuery)
+	if !valid {
 		httpserver.WriteQueryValidationError(httpContext, http.StatusBadRequest)
 		return
 	}
-	query := Query{Slug: slug, ServiceID: params.ServiceId, ProfessionalID: params.ProfessionalId, Date: params.Date.Time}
 	requestContext := httpContext.Request.Context()
 	ctx, cancel := context.WithTimeout(requestContext, queryTimeout)
 	defer cancel()
@@ -73,7 +71,26 @@ func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.Ge
 	for _, slot := range day.Slots {
 		slots = append(slots, api.PublicAvailabilitySlot{StartsAt: slot.StartsAt.UTC(), EndsAt: slot.EndsAt.UTC()})
 	}
-	httpContext.JSON(http.StatusOK, api.PublicAvailabilityResponse{Date: params.Date, TimeZone: day.TimeZone, Slots: slots})
+	httpContext.JSON(http.StatusOK, api.PublicAvailabilityResponse{Date: openapitypes.Date{Time: query.Date}, TimeZone: day.TimeZone, Slots: slots})
+}
+
+func parseQuery(slug, rawQuery string) (Query, bool) {
+	values, err := url.ParseQuery(rawQuery)
+	serviceIDs, professionalIDs, dates := values["service_id"], values["professional_id"], values["date"]
+	if err != nil || len(serviceIDs) != 1 || len(professionalIDs) != 1 || len(dates) != 1 {
+		return Query{}, false
+	}
+	// uuid.Parse also accepts compact UUIDs, brace-delimited UUIDs and URNs.
+	if len(serviceIDs[0]) != canonicalUUIDLength || len(professionalIDs[0]) != canonicalUUIDLength {
+		return Query{}, false
+	}
+	serviceID, serviceErr := uuid.Parse(serviceIDs[0])
+	professionalID, professionalErr := uuid.Parse(professionalIDs[0])
+	date, dateErr := time.Parse(time.DateOnly, dates[0])
+	if serviceErr != nil || professionalErr != nil || dateErr != nil || date.Format(time.DateOnly) != dates[0] {
+		return Query{}, false
+	}
+	return Query{Slug: slug, ServiceID: serviceID, ProfessionalID: professionalID, Date: date}, true
 }
 
 func (handler *Handler) find(ctx context.Context, query Query, ip string) (Day, error) {

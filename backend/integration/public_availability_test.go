@@ -32,6 +32,7 @@ func TestPublicAvailabilityValidatesQueryBeforeResolvingSlug(t *testing.T) {
 		"?service_id=" + id + "&professional_id=" + id,
 		"?service_id=" + strings.ReplaceAll(id, "-", "") + "&professional_id=" + id + "&date=2027-03-14",
 		"?service_id=invalid&professional_id=" + id + "&date=2027-03-14",
+		"?service_id=" + id + "&professional_id=urn:uuid:" + id + "&date=2027-03-14",
 		"?service_id=" + id + "&professional_id=invalid&date=2027-03-14",
 		"?service_id=" + id + "&professional_id=" + id + "&date=2027-02-29",
 		"?service_id=" + id + "&professional_id=" + id + "&date=2027-3-14",
@@ -41,14 +42,16 @@ func TestPublicAvailabilityValidatesQueryBeforeResolvingSlug(t *testing.T) {
 		assertScheduleError(t, response, http.StatusBadRequest, "validation_failed")
 	}
 	query := "?service_id=" + id + "&professional_id=" + id + "&date=2028-02-29"
-	for _, suffix := range []string{"&date=%zz", "&date=2027-02-29"} {
+	for _, suffix := range []string{"&date=%zz", "&date=2027-02-29", "&service_id=" + id, "&professional_id=" + id} {
 		response := anonymous.request(t, http.MethodGet, path+query+suffix, nil)
 		assertAvailabilityNoStore(t, response)
 		assertScheduleError(t, response, http.StatusBadRequest, "validation_failed")
 	}
-	response := anonymous.request(t, http.MethodGet, path+query, nil)
-	assertAvailabilityNoStore(t, response)
-	assertScheduleError(t, response, http.StatusNotFound, "not_found")
+	for _, validQuery := range []string{query, strings.ReplaceAll(query, id, strings.ToUpper(id))} {
+		response := anonymous.request(t, http.MethodGet, path+validQuery, nil)
+		assertAvailabilityNoStore(t, response)
+		assertScheduleError(t, response, http.StatusNotFound, "not_found")
+	}
 	assertScheduleError(t, anonymous.request(t, http.MethodPost, path+query, nil), http.StatusUnauthorized, "authentication_required")
 	assertScheduleError(t, anonymous.request(t, http.MethodGet, path+"/extra"+query, nil), http.StatusUnauthorized, "authentication_required")
 }

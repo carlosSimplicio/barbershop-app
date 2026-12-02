@@ -100,8 +100,8 @@ func (handler *Handler) PutEstablishmentLogo(httpContext *gin.Context) {
 	handler.establishment.PutEstablishmentLogo(httpContext)
 }
 
-func (handler *Handler) GetPublicEstablishmentAvailability(httpContext *gin.Context, slug string, params api.GetPublicEstablishmentAvailabilityParams) {
-	handler.availability.Get(httpContext, slug, params)
+func (handler *Handler) GetPublicEstablishmentAvailability(httpContext *gin.Context, slug string) {
+	handler.availability.Get(httpContext, slug)
 }
 
 func (handler *Handler) GetPublicEstablishmentLogo(httpContext *gin.Context, slug string, _ api.GetPublicEstablishmentLogoParams) {

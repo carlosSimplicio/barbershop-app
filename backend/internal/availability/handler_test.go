@@ -14,8 +14,6 @@ import (
 	api "barbershop-app/backend/openapi/generated"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	openapitypes "github.com/oapi-codegen/runtime/types"
 )
 
 type dayFinderFunc func(context.Context, Query, string) (Day, error)
@@ -151,14 +149,12 @@ func TestHandlerTimesOutQueuedAndRunningAvailabilityQueries(t *testing.T) {
 }
 
 func requestAvailability(handler *Handler, ctx context.Context) *httptest.ResponseRecorder {
-	id := uuid.MustParse("c2bb0aaf-550b-497d-b18e-e16e2404d80c")
-	date := openapitypes.Date{Time: time.Date(2027, time.January, 4, 0, 0, 0, 0, time.UTC)}
-	params := api.GetPublicEstablishmentAvailabilityParams{ServiceId: id, ProfessionalId: id, Date: date}
-	values := url.Values{"service_id": {id.String()}, "professional_id": {id.String()}, "date": {date.String()}}
+	const id = "c2bb0aaf-550b-497d-b18e-e16e2404d80c"
+	values := url.Values{"service_id": {id}, "professional_id": {id}, "date": {"2027-01-04"}}
 	response := httptest.NewRecorder()
 	httpContext, _ := gin.CreateTestContext(response)
 	httpContext.Request = httptest.NewRequestWithContext(ctx, http.MethodGet, "/?"+values.Encode(), nil)
-	handler.Get(httpContext, "test-establishment", params)
+	handler.Get(httpContext, "test-establishment")
 	return response
 }
 
