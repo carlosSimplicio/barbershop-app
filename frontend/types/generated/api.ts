@@ -255,7 +255,7 @@ export interface paths {
         };
         /**
          * Consulta horários disponíveis para um profissional, serviço e dia
-         * @description A data é civil no fuso do estabelecimento. A consulta exige um par elegível e acesso ativo à agenda. Cada IP pode consultar até 60 vezes em uma janela móvel de um minuto, compartilhada entre estabelecimentos. Os horários refletem a jornada e os bloqueios vigentes.
+         * @description A data é civil no fuso do estabelecimento. A consulta exige um par elegível e acesso ativo à agenda. Cada IP pode consultar até 60 vezes em uma janela móvel de um minuto, compartilhada entre estabelecimentos. Os horários refletem a jornada e descontam os bloqueios não cancelados que sobreponham o atendimento.
          */
         get: operations["getPublicEstablishmentAvailability"];
         put?: never;
