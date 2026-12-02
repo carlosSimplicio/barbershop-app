@@ -453,24 +453,34 @@ paths:
           description: Horários em ordem crescente de início, ou uma lista vazia para um dia sem horários
           headers:
             Cache-Control:
-              required: true
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: "#/components/headers/NoStore"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicAvailabilityResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Parâmetros da consulta inválidos
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: Estabelecimento publicável e par elegível sem acesso ativo à agenda. Código schedule_unavailable.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Estabelecimento inexistente ou não publicável, ou par de profissional e serviço inelegível. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
           content:
             application/json:
               schema:
@@ -478,6 +488,8 @@ paths:
         "429":
           description: Limite de consultas do IP excedido. Código rate_limited.
           headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
             Retry-After:
               required: true
               schema:
@@ -488,15 +500,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
-          $ref: "#/components/responses/InternalServerError"
+          description: Falha interna ao concluir a solicitação
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Fila da instância cheia ou prazo total de cinco segundos esgotado. Código availability_busy.
           headers:
             Cache-Control:
-              required: true
-              schema:
-                type: string
-                enum: [no-store]
+              $ref: "#/components/headers/NoStore"
           content:
             application/json:
               schema:
@@ -2009,6 +2025,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FieldError"
+  headers:
+    NoStore:
+      required: true
+      schema:
+        type: string
+        enum: [no-store]
   responses:
     NotFound:
       description: Recurso não encontrado no estabelecimento

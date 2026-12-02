@@ -43,7 +43,6 @@ func NewHandler(finder dayFinder, sharedPoolCapacity int32) *Handler {
 }
 
 func (handler *Handler) Get(httpContext *gin.Context, slug string, params api.GetPublicEstablishmentAvailabilityParams) {
-	httpContext.Header("Cache-Control", "no-store")
 	values, err := url.ParseQuery(httpContext.Request.URL.RawQuery)
 	serviceIDs, professionalIDs, dates := values["service_id"], values["professional_id"], values["date"]
 	// Reject repeated scalars and UUID forms such as URNs that the generated binder may accept.

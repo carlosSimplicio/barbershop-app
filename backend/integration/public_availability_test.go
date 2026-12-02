@@ -36,14 +36,28 @@ func TestPublicAvailabilityValidatesQueryBeforeResolvingSlug(t *testing.T) {
 		"?service_id=" + id + "&professional_id=" + id + "&date=2027-02-29",
 		"?service_id=" + id + "&professional_id=" + id + "&date=2027-3-14",
 	} {
-		assertScheduleError(t, anonymous.request(t, http.MethodGet, path+query, nil), http.StatusBadRequest, "validation_failed")
+		response := anonymous.request(t, http.MethodGet, path+query, nil)
+		assertAvailabilityNoStore(t, response)
+		assertScheduleError(t, response, http.StatusBadRequest, "validation_failed")
 	}
 	query := "?service_id=" + id + "&professional_id=" + id + "&date=2028-02-29"
-	assertScheduleError(t, anonymous.request(t, http.MethodGet, path+query+"&date=%zz", nil), http.StatusBadRequest, "validation_failed")
-	assertScheduleError(t, anonymous.request(t, http.MethodGet, path+query+"&date=2027-02-29", nil), http.StatusBadRequest, "validation_failed")
-	assertScheduleError(t, anonymous.request(t, http.MethodGet, path+query, nil), http.StatusNotFound, "not_found")
+	for _, suffix := range []string{"&date=%zz", "&date=2027-02-29"} {
+		response := anonymous.request(t, http.MethodGet, path+query+suffix, nil)
+		assertAvailabilityNoStore(t, response)
+		assertScheduleError(t, response, http.StatusBadRequest, "validation_failed")
+	}
+	response := anonymous.request(t, http.MethodGet, path+query, nil)
+	assertAvailabilityNoStore(t, response)
+	assertScheduleError(t, response, http.StatusNotFound, "not_found")
 	assertScheduleError(t, anonymous.request(t, http.MethodPost, path+query, nil), http.StatusUnauthorized, "authentication_required")
 	assertScheduleError(t, anonymous.request(t, http.MethodGet, path+"/extra"+query, nil), http.StatusUnauthorized, "authentication_required")
+}
+
+func assertAvailabilityNoStore(t *testing.T, response *http.Response) {
+	t.Helper()
+	if cache := response.Header.Get("Cache-Control"); cache != "no-store" {
+		t.Errorf("HTTP %d Cache-Control = %q, want no-store", response.StatusCode, cache)
+	}
 }
 
 type availabilityPair struct {
@@ -125,9 +139,7 @@ type availabilitySlotResult struct {
 func readPublicAvailability(t *testing.T, response *http.Response) publicAvailabilityResult {
 	t.Helper()
 	assertStatus(t, response, http.StatusOK)
-	if cache := response.Header.Get("Cache-Control"); cache != "no-store" {
-		t.Fatalf("Cache-Control = %q", cache)
-	}
+	assertAvailabilityNoStore(t, response)
 	var body map[string]json.RawMessage
 	decodeJSON(t, response, &body)
 	var result publicAvailabilityResult
@@ -498,7 +510,9 @@ func TestPublicAvailabilityCancelsDatabaseWaitAtDeadline(t *testing.T) {
 	}
 	responses := startScheduleRequest(anonymous.client, request)
 	waitForBlockedDatabaseQuery(t, ctx, "auth_login_attempts")
-	assertScheduleError(t, finishScheduleRequest(t, ctx, responses), http.StatusServiceUnavailable, "availability_busy")
+	response := finishScheduleRequest(t, ctx, responses)
+	assertAvailabilityNoStore(t, response)
+	assertScheduleError(t, response, http.StatusServiceUnavailable, "availability_busy")
 
 	var count int
 	err = tx.QueryRow(ctx, "SELECT count(*) FROM auth_login_attempts WHERE scope = 'public-availability'").Scan(&count)

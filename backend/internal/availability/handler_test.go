@@ -169,7 +169,4 @@ func assertAvailabilityBusy(t *testing.T, response *httptest.ResponseRecorder) {
 	if response.Code != http.StatusServiceUnavailable || err != nil || body.Code != "availability_busy" {
 		t.Errorf("response = %d %s, want 503 availability_busy", response.Code, response.Body)
 	}
-	if cache := response.Header().Get("Cache-Control"); cache != "no-store" {
-		t.Errorf("Cache-Control = %q, want no-store", cache)
-	}
 }

@@ -1006,7 +1006,9 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        NoStore: "no-store";
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1452,17 +1454,27 @@ export interface operations {
             /** @description Horários em ordem crescente de início, ou uma lista vazia para um dia sem horários */
             200: {
                 headers: {
-                    "Cache-Control": "no-store";
+                    "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PublicAvailabilityResponse"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description Parâmetros da consulta inválidos */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Estabelecimento publicável e par elegível sem acesso ativo à agenda. Código schedule_unavailable. */
             403: {
                 headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1472,6 +1484,7 @@ export interface operations {
             /** @description Estabelecimento inexistente ou não publicável, ou par de profissional e serviço inelegível. Código not_found. */
             404: {
                 headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1481,6 +1494,7 @@ export interface operations {
             /** @description Limite de consultas do IP excedido. Código rate_limited. */
             429: {
                 headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
                     "Retry-After": number;
                     [name: string]: unknown;
                 };
@@ -1488,11 +1502,20 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            500: components["responses"]["InternalServerError"];
+            /** @description Falha interna ao concluir a solicitação */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Fila da instância cheia ou prazo total de cinco segundos esgotado. Código availability_busy. */
             503: {
                 headers: {
-                    "Cache-Control": "no-store";
+                    "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
