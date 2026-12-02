@@ -18,7 +18,7 @@ func AuthenticationPolicy() Policy {
 }
 
 type Store interface {
-	ReserveRateLimitEvents(context.Context, string, Policy, map[string][]byte, time.Time) ([]int64, time.Duration, error)
+	ReserveRateLimitEvents(context.Context, string, Policy, map[string][]byte, func() time.Time) ([]int64, time.Duration, error)
 	ReleaseRateLimitEvents(context.Context, []int64) error
 }
 
@@ -46,11 +46,16 @@ type Reservation struct {
 }
 
 func (limiter *Limiter) Reserve(ctx context.Context, scope string, policy Policy, identifiers map[string]string, at time.Time) (*Reservation, error) {
+	return limiter.ReserveWithClock(ctx, scope, policy, identifiers, func() time.Time { return at })
+}
+
+// ReserveWithClock evaluates the window at the decision under the store's locks.
+func (limiter *Limiter) ReserveWithClock(ctx context.Context, scope string, policy Policy, identifiers map[string]string, now func() time.Time) (*Reservation, error) {
 	keys := make(map[string][]byte, len(identifiers))
 	for dimension, value := range identifiers {
 		keys[dimension] = limiter.keys.Key(keyDomain(scope, dimension), value)
 	}
-	eventIDs, retryAfter, err := limiter.store.ReserveRateLimitEvents(ctx, scope, policy, keys, at)
+	eventIDs, retryAfter, err := limiter.store.ReserveRateLimitEvents(ctx, scope, policy, keys, now)
 	if err != nil {
 		return nil, err
 	}

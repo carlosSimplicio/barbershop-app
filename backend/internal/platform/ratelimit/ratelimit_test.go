@@ -121,7 +121,8 @@ type rateStoreStub struct {
 	released      []int64
 }
 
-func (stub *rateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, policy Policy, keys map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *rateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+	at := now()
 	stub.scopes = append(stub.scopes, scope)
 	stub.recordedScope = scope
 	stub.recorded = keys
@@ -148,9 +149,10 @@ type concurrentRateStoreStub struct {
 	nextID int64
 }
 
-func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, policy Policy, keys map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+	at := now()
 	for dimension := range keys {
 		if duration := retryAfter(stub.events[dimension], at, policy); duration > 0 {
 			return nil, duration, nil

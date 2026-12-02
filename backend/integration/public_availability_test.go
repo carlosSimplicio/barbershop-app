@@ -563,3 +563,51 @@ func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing
 		})
 	}
 }
+
+func TestPublicAvailabilityCountsFromAdmissionAfterDatabaseLock(t *testing.T) {
+	startedAt := time.Date(2027, time.January, 3, 15, 0, 0, 0, time.UTC)
+	var clock atomic.Int64
+	clock.Store(startedAt.UnixNano())
+	app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return time.Unix(0, clock.Load()) })
+	pair := createAvailabilityPair(t, app, defaultOwnerRegistration(), 30, true)
+	includeAvailabilityTrialTime(t, pair, startedAt)
+	anonymous := independentClient(t, app)
+	path := pair.path("2027-01-04")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	tx, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// Allow the event read and block the lock required to record admission.
+	if _, err := tx.Exec(ctx, "LOCK TABLE auth_login_attempts IN SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, app.server.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	responses := startScheduleRequest(anonymous.client, request)
+	waitForBlockedDatabaseQuery(t, ctx, "auth_login_attempts")
+	admittedAt := startedAt.Add(time.Second)
+	clock.Store(admittedAt.UnixNano())
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(t, finishScheduleRequest(t, ctx, responses), http.StatusOK)
+
+	clock.Store(startedAt.Add(time.Minute).UnixNano())
+	for range 59 {
+		assertStatus(t, anonymous.request(t, http.MethodGet, path, nil), http.StatusOK)
+	}
+	denied := anonymous.request(t, http.MethodGet, path, nil)
+	if retry := denied.Header.Get("Retry-After"); retry != "1" {
+		t.Errorf("Retry-After = %q, want 1", retry)
+	}
+	assertScheduleError(t, denied, http.StatusTooManyRequests, "rate_limited")
+
+	clock.Store(admittedAt.Add(time.Minute).UnixNano())
+	assertStatus(t, anonymous.request(t, http.MethodGet, path, nil), http.StatusOK)
+}

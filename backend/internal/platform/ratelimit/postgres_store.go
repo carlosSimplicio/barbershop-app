@@ -10,6 +10,7 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -23,7 +24,7 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool, queries: db.New(pool)}
 }
 
-func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, policy Policy, keys map[string][]byte, attemptedAt time.Time) ([]int64, time.Duration, error) {
+func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
 	window, err := policy.maxWindow()
 	if err != nil {
 		return nil, 0, err
@@ -40,16 +41,23 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	}
 	sort.Strings(dimensions)
 
+	locks := &pgx.Batch{}
 	for _, dimension := range dimensions {
-		if _, err := transaction.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, keys[dimension])); err != nil {
-			return nil, 0, fmt.Errorf("lock rate limit key: %w", err)
-		}
+		locks.Queue("SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, keys[dimension]))
+	}
+	// Acquire the table lock needed by INSERT before sampling the clock, so
+	// a wait behind a conflicting table lock cannot age the reservation.
+	locks.Queue("LOCK TABLE auth_login_attempts IN ROW EXCLUSIVE MODE")
+	if err := transaction.SendBatch(ctx, locks).Close(); err != nil {
+		return nil, 0, fmt.Errorf("lock rate limit events: %w", err)
 	}
 
+	decisionAt := now()
+	cutoff := rateLimitTimestamp(decisionAt.Add(-window))
 	var longest time.Duration
 	for _, dimension := range dimensions {
 		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(attemptedAt.Add(-window)),
+			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: cutoff,
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("list rate limit events: %w", err)
@@ -59,7 +67,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		for index, row := range rows {
 			newestFirst[index] = row.Time
 		}
-		if duration := retryAfter(newestFirst, attemptedAt, policy); duration > longest {
+		if duration := retryAfter(newestFirst, decisionAt, policy); duration > longest {
 			longest = duration
 		}
 	}
@@ -70,7 +78,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	eventIDs := make([]int64, 0, len(dimensions))
 	for _, dimension := range dimensions {
 		eventID, err := queries.RecordRateLimitEvent(ctx, db.RecordRateLimitEventParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(attemptedAt),
+			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(decisionAt),
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("record rate limit event: %w", err)

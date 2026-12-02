@@ -32,7 +32,8 @@ func (stub *loginStoreStub) FindUserByNormalizedEmail(context.Context, string) (
 	return stub.user, stub.findErr
 }
 
-func (stub *loginStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, _ ratelimit.Policy, _ map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *loginStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, _ ratelimit.Policy, _ map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+	at := now()
 	var longest time.Duration
 	for _, attempts := range stub.attempts {
 		if duration := loginRetryAfter(attempts, at); duration > longest {

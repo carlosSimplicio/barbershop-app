@@ -21,7 +21,7 @@ func TestPostgresRateLimitScopesUseIndependentPolicies(t *testing.T) {
 
 	check := func(scope string, policy ratelimit.Policy, at time.Time, want time.Duration) {
 		t.Helper()
-		events, retryAfter, err := store.ReserveRateLimitEvents(ctx, scope, policy, keys, at)
+		events, retryAfter, err := store.ReserveRateLimitEvents(ctx, scope, policy, keys, func() time.Time { return at })
 		if err != nil || retryAfter != want || (len(events) == 1) != (want == 0) {
 			t.Fatalf("reserve %s at %v = events %v, retry %v, error %v. Expected retry %v",
 				scope, at, events, retryAfter, err, want)
