@@ -45,40 +45,34 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	for _, dimension := range dimensions {
 		locks.Queue("SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, keys[dimension]))
 	}
-	// Acquire the table lock needed by INSERT before sampling the clock, so
-	// a wait behind a conflicting table lock cannot age the reservation.
-	locks.Queue("LOCK TABLE auth_login_attempts IN ROW EXCLUSIVE MODE")
 	if err := transaction.SendBatch(ctx, locks).Close(); err != nil {
-		return nil, 0, fmt.Errorf("lock rate limit events: %w", err)
+		return nil, 0, fmt.Errorf("lock rate limit keys: %w", err)
 	}
 
-	decisionAt := now()
-	cutoff := rateLimitTimestamp(decisionAt.Add(-window))
-	var longest time.Duration
-	for _, dimension := range dimensions {
-		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: cutoff,
-		})
-		if err != nil {
-			return nil, 0, fmt.Errorf("list rate limit events: %w", err)
-		}
-		// The lookup returns events from newest to oldest.
-		newestFirst := make([]time.Time, len(rows))
-		for index, row := range rows {
-			newestFirst[index] = row.Time
-		}
-		if duration := retryAfter(newestFirst, decisionAt, policy); duration > longest {
-			longest = duration
-		}
+	checkedAt := now().UTC()
+	retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, checkedAt)
+	if err != nil || retry > 0 {
+		return nil, retry, err
 	}
-	if longest > 0 {
-		return nil, longest, nil
+
+	// Sample admission time after the INSERT table lock, which may have to wait.
+	if _, err := transaction.Exec(ctx, "LOCK TABLE auth_login_attempts IN ROW EXCLUSIVE MODE"); err != nil {
+		return nil, 0, fmt.Errorf("lock rate limit events for writing: %w", err)
+	}
+	admittedAt := now().UTC()
+	// The locked keys can only lose events from their windows as time advances.
+	// Recheck against the earlier cutoff if the wall clock moved backwards.
+	if admittedAt.Before(checkedAt) {
+		retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, admittedAt)
+		if err != nil || retry > 0 {
+			return nil, retry, err
+		}
 	}
 
 	eventIDs := make([]int64, 0, len(dimensions))
 	for _, dimension := range dimensions {
 		eventID, err := queries.RecordRateLimitEvent(ctx, db.RecordRateLimitEventParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(decisionAt),
+			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(admittedAt),
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("record rate limit event: %w", err)
@@ -89,6 +83,28 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		return nil, 0, fmt.Errorf("commit rate limit event transaction: %w", err)
 	}
 	return eventIDs, 0, nil
+}
+
+func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, at time.Time) (time.Duration, error) {
+	cutoff := rateLimitTimestamp(at.Add(-window))
+	var longest time.Duration
+	for dimension, key := range keys {
+		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
+			Scope: scope, Dimension: dimension, KeyHash: key, AttemptedAt: cutoff,
+		})
+		if err != nil {
+			return 0, fmt.Errorf("list rate limit events: %w", err)
+		}
+		// The lookup returns events from newest to oldest.
+		newestFirst := make([]time.Time, len(rows))
+		for index, row := range rows {
+			newestFirst[index] = row.Time
+		}
+		if duration := retryAfter(newestFirst, at, policy); duration > longest {
+			longest = duration
+		}
+	}
+	return longest, nil
 }
 
 func (store *PostgresStore) ReleaseRateLimitEvents(ctx context.Context, eventIDs []int64) error {
