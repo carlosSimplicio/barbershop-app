@@ -8,7 +8,7 @@ import (
 	"barbershop-app/backend/internal/professionals/schedule"
 )
 
-func TestCalculateSlots(t *testing.T) {
+func TestSlotsWithinWorkPeriods(t *testing.T) {
 	utcDate := time.Date(2027, time.January, 4, 0, 0, 0, 0, time.UTC) // Monday.
 	tests := []struct {
 		name     string
@@ -49,7 +49,7 @@ func TestCalculateSlots(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			candidates := candidateSlots(utcDate, time.UTC, test.duration)
-			slots := calculateSlots(candidates, test.periods, time.UTC)
+			slots := slotsWithinWorkPeriods(candidates, test.periods, time.UTC)
 			var got []string
 			for _, slot := range slots {
 				got = append(got, slot.StartsAt.Format("15:04")+"–"+slot.EndsAt.Format("15:04"))
@@ -61,7 +61,7 @@ func TestCalculateSlots(t *testing.T) {
 	}
 }
 
-func TestCalculateSlotsAcrossOffsetChanges(t *testing.T) {
+func TestSlotsWithinWorkPeriodsAcrossOffsetChanges(t *testing.T) {
 	location, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestCalculateSlotsAcrossOffsetChanges(t *testing.T) {
 		date := time.Date(2027, time.November, 7, 0, 0, 0, 0, time.UTC)
 		candidates := candidateSlots(date, location, 60)
 		periods := []schedule.Period{{Weekday: 7, StartMinute: 90, EndMinute: 150}}
-		slots := calculateSlots(candidates, periods, location)
+		slots := slotsWithinWorkPeriods(candidates, periods, location)
 		want := Slot{
 			StartsAt: time.Date(2027, time.November, 7, 6, 30, 0, 0, time.UTC),
 			EndsAt:   time.Date(2027, time.November, 7, 7, 30, 0, 0, time.UTC),
@@ -79,7 +79,7 @@ func TestCalculateSlotsAcrossOffsetChanges(t *testing.T) {
 			t.Fatalf("slots = %v, want [%v]", slots, want)
 		}
 
-		slots = calculateSlots(candidates, []schedule.Period{{Weekday: 7, StartMinute: 60, EndMinute: 180}}, location)
+		slots = slotsWithinWorkPeriods(candidates, []schedule.Period{{Weekday: 7, StartMinute: 60, EndMinute: 180}}, location)
 		for _, hour := range []int{5, 6} {
 			start := time.Date(2027, time.November, 7, hour, 30, 0, 0, time.UTC)
 			if !slices.ContainsFunc(slots, func(slot Slot) bool { return slot.StartsAt.Equal(start) }) {
@@ -95,7 +95,7 @@ func TestCalculateSlotsAcrossOffsetChanges(t *testing.T) {
 			{Weekday: 7, StartMinute: 0, EndMinute: 1440},
 			{Weekday: 1, StartMinute: 0, EndMinute: 45},
 		}
-		slots := calculateSlots(candidates, periods, location)
+		slots := slotsWithinWorkPeriods(candidates, periods, location)
 		if len(slots) != 1 {
 			t.Fatalf("slots = %v, want one slot", slots)
 		}
@@ -108,7 +108,7 @@ func TestCalculateSlotsAcrossOffsetChanges(t *testing.T) {
 	t.Run("an extrapolated leap year ends with all starts intact", func(t *testing.T) {
 		date := time.Date(2104, time.December, 31, 0, 0, 0, 0, time.UTC)
 		periods := []schedule.Period{{Weekday: isoWeekday(date), StartMinute: 0, EndMinute: 1440}}
-		slots := calculateSlots(candidateSlots(date, location, 15), periods, location)
+		slots := slotsWithinWorkPeriods(candidateSlots(date, location, 15), periods, location)
 		if len(slots) != 96 {
 			t.Fatalf("got %d starts, want 96", len(slots))
 		}
@@ -116,7 +116,7 @@ func TestCalculateSlotsAcrossOffsetChanges(t *testing.T) {
 	t.Run("nonexistent local starts are skipped", func(t *testing.T) {
 		date := time.Date(2027, time.March, 14, 0, 0, 0, 0, time.UTC)
 		periods := []schedule.Period{{Weekday: 7, StartMinute: 90, EndMinute: 210}}
-		slots := calculateSlots(candidateSlots(date, location, 15), periods, location)
+		slots := slotsWithinWorkPeriods(candidateSlots(date, location, 15), periods, location)
 		var got []string
 		for _, slot := range slots {
 			got = append(got, slot.StartsAt.In(location).Format("15:04"))

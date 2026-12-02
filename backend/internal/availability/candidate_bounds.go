@@ -24,8 +24,3 @@ func candidateWeekdays(candidates []Slot, location *time.Location) []int16 {
 	}
 	return weekdays
 }
-
-func fitsRFC3339(instant time.Time) bool {
-	year := instant.UTC().Year()
-	return year >= 0 && year <= 9999
-}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	db "barbershop-app/backend/db/generated"
@@ -73,9 +72,7 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 		return Day{}, fmt.Errorf("load availability time zone: %w", err)
 	}
 	window := newBookingWindow(at, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
-	candidates := slices.DeleteFunc(candidateSlots(query.Date, location, pair.DurationMinutes), func(slot Slot) bool {
-		return !window.allows(slot.StartsAt) || !fitsRFC3339(slot.StartsAt) || !fitsRFC3339(slot.EndsAt)
-	})
+	candidates := window.candidatesOn(query.Date, pair.DurationMinutes)
 	result := Day{TimeZone: location.String()}
 	if len(candidates) == 0 {
 		return result, nil
@@ -87,14 +84,11 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 	if err != nil {
 		return Day{}, fmt.Errorf("list public availability work periods: %w", err)
 	}
-	if len(periods) == 0 {
-		return result, nil
-	}
 	workPeriods := make([]schedule.Period, 0, len(periods))
 	for _, period := range periods {
 		workPeriods = append(workPeriods, schedule.Period(period))
 	}
-	workingSlots := calculateSlots(candidates, workPeriods, location)
+	workingSlots := slotsWithinWorkPeriods(candidates, workPeriods, location)
 	if len(workingSlots) == 0 {
 		return result, nil
 	}

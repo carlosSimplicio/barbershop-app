@@ -43,7 +43,7 @@ func candidateSlots(date time.Time, location *time.Location, durationMinutes int
 	return slots
 }
 
-func calculateSlots(candidates []Slot, periods []schedule.Period, location *time.Location) []Slot {
+func slotsWithinWorkPeriods(candidates []Slot, periods []schedule.Period, location *time.Location) []Slot {
 	slots := make([]Slot, 0, len(candidates))
 	if len(periods) == 0 || len(candidates) == 0 {
 		return slots

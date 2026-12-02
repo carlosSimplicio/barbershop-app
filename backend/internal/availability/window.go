@@ -1,6 +1,9 @@
 package availability
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 const secondsPerDay = int64(24 * time.Hour / time.Second)
 
@@ -26,9 +29,20 @@ func newBookingWindow(reference time.Time, location *time.Location, minimumLeadM
 	return window
 }
 
+func (window bookingWindow) candidatesOn(date time.Time, durationMinutes int32) []Slot {
+	return slices.DeleteFunc(candidateSlots(date, window.location, durationMinutes), func(slot Slot) bool {
+		return !window.allows(slot.StartsAt) || !fitsRFC3339(slot.StartsAt) || !fitsRFC3339(slot.EndsAt)
+	})
+}
+
 func (window bookingWindow) allows(start time.Time) bool {
 	return !start.Before(window.earliestStart) &&
 		(window.lastDate == nil || !civilDate(start.In(window.location)).After(*window.lastDate))
+}
+
+func fitsRFC3339(instant time.Time) bool {
+	year := instant.UTC().Year()
+	return year >= 0 && year <= 9999
 }
 
 func civilDate(local time.Time) time.Time {
