@@ -49,8 +49,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		return nil, 0, fmt.Errorf("lock rate limit keys: %w", err)
 	}
 
-	checkedAt := now().UTC()
-	retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, checkedAt)
+	checkedAt, retry, err := checkQuota(ctx, queries, scope, policy, window, keys, now)
 	if err != nil || retry > 0 {
 		return nil, retry, err
 	}
@@ -63,7 +62,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	// The locked keys can only lose events from their windows as time advances.
 	// Recheck against the earlier cutoff if the wall clock moved backwards.
 	if admittedAt.Before(checkedAt) {
-		retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, admittedAt)
+		admittedAt, retry, err = checkQuota(ctx, queries, scope, policy, window, keys, now)
 		if err != nil || retry > 0 {
 			return nil, retry, err
 		}
@@ -83,6 +82,25 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		return nil, 0, fmt.Errorf("commit rate limit event transaction: %w", err)
 	}
 	return eventIDs, 0, nil
+}
+
+func checkQuota(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, now func() time.Time) (time.Time, time.Duration, error) {
+	for readAt := now().UTC(); ; {
+		if err := ctx.Err(); err != nil {
+			return time.Time{}, 0, err
+		}
+		retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, readAt)
+		if err != nil {
+			return time.Time{}, 0, err
+		}
+		checkedAt := now().UTC()
+		if !checkedAt.Before(readAt) {
+			// The read already included every event that can still count.
+			return checkedAt, max(0, retry-checkedAt.Sub(readAt)), nil
+		}
+		// With an earlier cutoff, unread events may now count again.
+		readAt = checkedAt
+	}
 }
 
 func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, at time.Time) (time.Duration, error) {

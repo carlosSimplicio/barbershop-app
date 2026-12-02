@@ -524,6 +524,46 @@ func TestPublicAvailabilityCancelsDatabaseWaitAtDeadline(t *testing.T) {
 	}
 }
 
+func TestPublicAvailabilityAdmitsWhenQuotaOpensDuringRead(t *testing.T) {
+	startedAt := time.Date(2027, time.January, 3, 15, 0, 0, 0, time.UTC)
+	var clock atomic.Int64
+	clock.Store(startedAt.UnixNano())
+	app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return time.Unix(0, clock.Load()) })
+	anonymous := independentClient(t, app)
+	pair := availabilityPair{slug: "missing-establishment", professionalID: uuid.NewString(), serviceID: uuid.NewString()}
+	path := pair.path("2027-01-04")
+	for range 60 {
+		assertScheduleError(t, anonymous.request(t, http.MethodGet, path, nil), http.StatusNotFound, "not_found")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	tx, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "LOCK TABLE auth_login_attempts IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	clock.Store(startedAt.Add(59 * time.Second).UnixNano())
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, app.server.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := startScheduleRequest(anonymous.client, request)
+	waitForBlockedDatabaseQuery(t, ctx, "ListRateLimitEventsSince")
+	clock.Store(startedAt.Add(time.Minute).UnixNano())
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	admitted := finishScheduleRequest(t, ctx, response)
+	if retry := admitted.Header.Get("Retry-After"); retry != "" {
+		t.Errorf("admitted query Retry-After = %q, want absent header", retry)
+	}
+	assertScheduleError(t, admitted, http.StatusNotFound, "not_found")
+}
+
 func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing.T) {
 	for _, scenario := range []struct {
 		name         string
