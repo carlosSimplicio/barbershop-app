@@ -19,9 +19,11 @@ import (
 const principalContextKey = "auth_principal"
 
 type pathRule struct {
-	method  string
-	path    string
-	pattern *regexp.Regexp
+	method          string
+	path            string
+	pattern         *regexp.Regexp
+	registeredRoute string
+	noStore         bool
 }
 
 var publicPaths = []pathRule{
@@ -40,6 +42,11 @@ var publicPaths = []pathRule{
 	{
 		method:  http.MethodGet,
 		pattern: regexp.MustCompile(`^/api/v1/public/establishments/[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])/logo$`),
+	},
+	{
+		method:          http.MethodGet,
+		registeredRoute: "/api/v1/public/establishments/:slug/availability",
+		noStore:         true,
 	},
 }
 
@@ -86,31 +93,30 @@ func NewMiddleware(users AuthUserStore, accessTokens AccessTokenVerifier, csrfTo
 
 func (middleware *Middleware) Handle() gin.HandlerFunc {
 	return func(httpContext *gin.Context) {
-		// Apply both policies to the matched GET before OpenAPI parameter validation.
-		if httpContext.Request.Method == http.MethodGet && httpContext.FullPath() == "/api/v1/public/establishments/:slug/availability" {
-			httpContext.Header("Cache-Control", "no-store")
-			httpContext.Next()
-			return
-		}
-		if isUnsafeMethod(httpContext.Request.Method) {
+		method, path := httpContext.Request.Method, httpContext.Request.URL.Path
+		if isUnsafeMethod(method) {
 			if _, allowed := middleware.trustedOrigins[httpContext.GetHeader("Origin")]; !allowed {
 				writeError(httpContext, http.StatusForbidden, "csrf_failed", "Não foi possível validar a origem da solicitação.")
 				httpContext.Abort()
 				return
 			}
 		}
-		if requiresCSRF(httpContext.Request.Method, httpContext.Request.URL.Path) && !middleware.validCSRF(httpContext) {
+		if requiresCSRF(method, path) && !middleware.validCSRF(httpContext) {
 			writeError(httpContext, http.StatusForbidden, "csrf_failed", "Não foi possível validar a solicitação.")
 			httpContext.Abort()
 			return
 		}
-		if requiresAccessToken(httpContext.Request.Method, httpContext.Request.URL.Path) {
+		publicPath := findPathRule(publicPaths, method, path, httpContext.FullPath())
+		if publicPath != nil && publicPath.noStore {
+			httpContext.Header("Cache-Control", "no-store")
+		}
+		if publicPath == nil && strings.HasPrefix(path, "/api/v1/") {
 			principal, ok := middleware.authenticate(httpContext)
 			if !ok {
 				httpContext.Abort()
 				return
 			}
-			if principal.PasswordChangeRequired && httpContext.Request.URL.Path != "/api/v1/auth/me" && httpContext.Request.URL.Path != "/api/v1/auth/password/change" {
+			if principal.PasswordChangeRequired && path != "/api/v1/auth/me" && path != "/api/v1/auth/password/change" {
 				writeError(httpContext, http.StatusForbidden, "password_change_required", "Defina uma nova senha para continuar.")
 				httpContext.Abort()
 				return
@@ -173,28 +179,19 @@ func requiresCSRF(method, path string) bool {
 	if !isUnsafeMethod(method) {
 		return false
 	}
-	return matchesPathRules(csrfProtectedPaths, method, path)
+	return findPathRule(csrfProtectedPaths, method, path, "") != nil
 }
 
-func requiresAccessToken(method, path string) bool {
-	if isPublicPath(method, path) {
-		return false
-	}
-	return strings.HasPrefix(path, "/api/v1/")
-}
-
-func isPublicPath(method, path string) bool {
-	return matchesPathRules(publicPaths, method, path)
-}
-
-func matchesPathRules(rules []pathRule, method, path string) bool {
-	for _, rule := range rules {
+func findPathRule(rules []pathRule, method, path, registeredRoute string) *pathRule {
+	for index := range rules {
+		rule := &rules[index]
 		if rule.method != "" && rule.method != method {
 			continue
 		}
-		if rule.path == path || rule.pattern != nil && rule.pattern.MatchString(path) {
-			return true
+		if rule.path != "" && rule.path == path || rule.pattern != nil && rule.pattern.MatchString(path) ||
+			rule.registeredRoute != "" && rule.registeredRoute == registeredRoute {
+			return rule
 		}
 	}
-	return false
+	return nil
 }
