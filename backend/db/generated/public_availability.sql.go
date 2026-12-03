@@ -91,14 +91,16 @@ const listUnblockedPublicAvailabilityCandidates = `-- name: ListUnblockedPublicA
 SELECT candidate.candidate_number::integer AS candidate_number
 FROM unnest($1::tstzrange[])
     WITH ORDINALITY AS candidate(during, candidate_number)
-WHERE NOT EXISTS (
-    SELECT 1
+LEFT JOIN LATERAL (
+    SELECT true AS overlaps
     FROM professional_schedule_blocks AS block
     WHERE block.establishment_id = $2
       AND block.professional_id = $3
       AND block.cancelled_at IS NULL
       AND tstzrange(block.starts_at, block.ends_at, '[)') && candidate.during
-)
+    LIMIT 1
+) AS conflict ON true
+WHERE conflict.overlaps IS NULL
 ORDER BY candidate.candidate_number
 `
 
@@ -108,6 +110,7 @@ type ListUnblockedPublicAvailabilityCandidatesParams struct {
 	ProfessionalID  pgtype.UUID                        `json:"professional_id"`
 }
 
+// Keep the overlap inside a limited lookup per candidate, including under a generic plan.
 func (q *Queries) ListUnblockedPublicAvailabilityCandidates(ctx context.Context, arg ListUnblockedPublicAvailabilityCandidatesParams) ([]int32, error) {
 	rows, err := q.db.Query(ctx, listUnblockedPublicAvailabilityCandidates, arg.CandidateRanges, arg.EstablishmentID, arg.ProfessionalID)
 	if err != nil {

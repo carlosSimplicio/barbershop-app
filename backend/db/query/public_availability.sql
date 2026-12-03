@@ -16,15 +16,18 @@ WHERE establishment_id = sqlc.arg(establishment_id) AND professional_id = sqlc.a
   AND weekday = ANY(sqlc.arg(weekdays)::smallint[]);
 
 -- name: ListUnblockedPublicAvailabilityCandidates :many
+-- Keep the overlap inside a limited lookup per candidate, including under a generic plan.
 SELECT candidate.candidate_number::integer AS candidate_number
 FROM unnest(sqlc.arg(candidate_ranges)::tstzrange[])
     WITH ORDINALITY AS candidate(during, candidate_number)
-WHERE NOT EXISTS (
-    SELECT 1
+LEFT JOIN LATERAL (
+    SELECT true AS overlaps
     FROM professional_schedule_blocks AS block
     WHERE block.establishment_id = sqlc.arg(establishment_id)
       AND block.professional_id = sqlc.arg(professional_id)
       AND block.cancelled_at IS NULL
       AND tstzrange(block.starts_at, block.ends_at, '[)') && candidate.during
-)
+    LIMIT 1
+) AS conflict ON true
+WHERE conflict.overlaps IS NULL
 ORDER BY candidate.candidate_number;
