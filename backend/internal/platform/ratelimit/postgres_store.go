@@ -10,6 +10,7 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -23,7 +24,11 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool, queries: db.New(pool)}
 }
 
-func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, keys map[string][]byte, attemptedAt time.Time) ([]int64, time.Duration, error) {
+func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+	window, err := policy.maxWindow()
+	if err != nil {
+		return nil, 0, err
+	}
 	transaction, err := store.pool.Begin(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("begin rate limit event transaction: %w", err)
@@ -36,36 +41,25 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	}
 	sort.Strings(dimensions)
 
+	locks := &pgx.Batch{}
 	for _, dimension := range dimensions {
-		if _, err := transaction.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, keys[dimension])); err != nil {
-			return nil, 0, fmt.Errorf("lock rate limit key: %w", err)
-		}
+		locks.Queue("SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, keys[dimension]))
+	}
+	if err := transaction.SendBatch(ctx, locks).Close(); err != nil {
+		return nil, 0, fmt.Errorf("lock rate limit keys: %w", err)
 	}
 
-	var longest time.Duration
-	for _, dimension := range dimensions {
-		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(attemptedAt.Add(-24 * time.Hour)),
-		})
-		if err != nil {
-			return nil, 0, fmt.Errorf("list rate limit events: %w", err)
-		}
-		events := make([]time.Time, 0, len(rows))
-		for _, row := range rows {
-			events = append(events, row.Time)
-		}
-		if duration := retryAfter(events, attemptedAt); duration > longest {
-			longest = duration
-		}
-	}
-	if longest > 0 {
-		return nil, longest, nil
+	// Use one decision time for the window, Retry-After, and any reserved events.
+	decisionAt := now().UTC()
+	retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, decisionAt)
+	if err != nil || retry > 0 {
+		return nil, retry, err
 	}
 
 	eventIDs := make([]int64, 0, len(dimensions))
 	for _, dimension := range dimensions {
 		eventID, err := queries.RecordRateLimitEvent(ctx, db.RecordRateLimitEventParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(attemptedAt),
+			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(decisionAt),
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("record rate limit event: %w", err)
@@ -76,6 +70,28 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		return nil, 0, fmt.Errorf("commit rate limit event transaction: %w", err)
 	}
 	return eventIDs, 0, nil
+}
+
+func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, at time.Time) (time.Duration, error) {
+	cutoff := rateLimitTimestamp(at.Add(-window))
+	var longest time.Duration
+	for dimension, key := range keys {
+		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
+			Scope: scope, Dimension: dimension, KeyHash: key, AttemptedAt: cutoff,
+		})
+		if err != nil {
+			return 0, fmt.Errorf("list rate limit events: %w", err)
+		}
+		// The lookup returns events from newest to oldest.
+		newestFirst := make([]time.Time, len(rows))
+		for index, row := range rows {
+			newestFirst[index] = row.Time
+		}
+		if duration := retryAfter(newestFirst, at, policy); duration > longest {
+			longest = duration
+		}
+	}
+	return longest, nil
 }
 
 func (store *PostgresStore) ReleaseRateLimitEvents(ctx context.Context, eventIDs []int64) error {

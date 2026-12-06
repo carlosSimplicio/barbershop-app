@@ -93,7 +93,7 @@ func (service *LoginService) Login(ctx context.Context, input LoginInput) (Login
 	now := service.now().UTC()
 	normalizedEmail := NormalizeEmail(input.Email)
 	identifiers := map[string]string{"ip": input.IP, "email": normalizedEmail}
-	reservation, err := service.rateLimiter.Reserve(ctx, "login", identifiers, now)
+	reservation, err := service.rateLimiter.Reserve(ctx, "login", ratelimit.AuthenticationPolicy(), identifiers, now)
 	if err != nil {
 		return LoginResult{}, err
 	}

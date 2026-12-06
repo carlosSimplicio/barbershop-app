@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ func TestLimiterUsesIndependentDimensionsAndLongestProgressiveWindow(t *testing.
 	}}
 	limiter := New(store, keyGeneratorStub{})
 
-	_, err := limiter.Reserve(context.Background(), "email-confirmation", map[string]string{
+	_, err := limiter.Reserve(context.Background(), "email-confirmation", AuthenticationPolicy(), map[string]string{
 		"ip": "192.0.2.1", "email": "owner@example.com",
 	}, rateLimitTestNow)
 	var rateError Error
@@ -35,7 +36,7 @@ func TestLimiterReservesDomainSeparatedKeysForEveryIdentifier(t *testing.T) {
 	store := &rateStoreStub{events: map[string][]time.Time{}}
 	limiter := New(store, keyGeneratorStub{})
 
-	reservation, err := limiter.Reserve(context.Background(), "register", map[string]string{
+	reservation, err := limiter.Reserve(context.Background(), "register", AuthenticationPolicy(), map[string]string{
 		"ip": "192.0.2.1", "email": "owner@example.com",
 	}, rateLimitTestNow)
 	if err != nil {
@@ -53,7 +54,7 @@ func TestLimiterPreservesLegacyLoginKeysAcrossMigration(t *testing.T) {
 	store := &rateStoreStub{events: map[string][]time.Time{}}
 	limiter := New(store, keyGeneratorStub{})
 
-	_, err := limiter.Reserve(context.Background(), "login", map[string]string{
+	_, err := limiter.Reserve(context.Background(), "login", AuthenticationPolicy(), map[string]string{
 		"ip": "192.0.2.1", "email": "owner@example.com",
 	}, rateLimitTestNow)
 	if err != nil {
@@ -76,7 +77,7 @@ func TestLimiterAtomicallyRejectsConcurrentAttemptsBeyondThreshold(t *testing.T)
 		go func() {
 			defer wait.Done()
 			<-start
-			_, err := limiter.Reserve(context.Background(), "register", map[string]string{"ip": "192.0.2.1"}, rateLimitTestNow)
+			_, err := limiter.Reserve(context.Background(), "register", AuthenticationPolicy(), map[string]string{"ip": "192.0.2.1"}, rateLimitTestNow)
 			results <- err
 		}()
 	}
@@ -120,13 +121,14 @@ type rateStoreStub struct {
 	released      []int64
 }
 
-func (stub *rateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, keys map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *rateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+	at := now()
 	stub.scopes = append(stub.scopes, scope)
 	stub.recordedScope = scope
 	stub.recorded = keys
 	var longest time.Duration
 	for dimension := range keys {
-		if duration := retryAfter(stub.events[dimension], at); duration > longest {
+		if duration := retryAfter(stub.events[dimension], at, policy); duration > longest {
 			longest = duration
 		}
 	}
@@ -147,19 +149,46 @@ type concurrentRateStoreStub struct {
 	nextID int64
 }
 
-func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, keys map[string][]byte, at time.Time) ([]int64, time.Duration, error) {
+func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
+	at := now()
 	for dimension := range keys {
-		if duration := retryAfter(stub.events[dimension], at); duration > 0 {
+		if duration := retryAfter(stub.events[dimension], at, policy); duration > 0 {
 			return nil, duration, nil
 		}
 	}
 	stub.nextID++
 	for dimension := range keys {
-		stub.events[dimension] = append(stub.events[dimension], at)
+		events := append(stub.events[dimension], at)
+		slices.SortFunc(events, func(a, b time.Time) int { return b.Compare(a) })
+		stub.events[dimension] = events
 	}
 	return []int64{stub.nextID}, 0, nil
 }
 
 func (*concurrentRateStoreStub) ReleaseRateLimitEvents(context.Context, []int64) error { return nil }
+
+func TestRetryAfterUsesTheScopePolicy(t *testing.T) {
+	policy := Policy{{Limit: 60, Window: time.Minute}}
+	at := rateLimitTestNow
+	within := repeatedEvents(60, 500*time.Millisecond)
+	old := repeatedEvents(20, time.Hour)
+	tests := []struct {
+		name   string
+		events []time.Time
+		now    time.Time
+		want   time.Duration
+	}{
+		{name: "60 events in a minute", events: within, now: at, want: 30 * time.Second},
+		{name: "59 events in a minute and older events", events: append(within[:59:59], old...), now: at},
+		{name: "a place opens at the window boundary", events: within, now: at.Add(30 * time.Second)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := retryAfter(test.events, test.now, policy); got != test.want {
+				t.Fatalf("retry after = %s, want %s", got, test.want)
+			}
+		})
+	}
+}

@@ -109,6 +109,13 @@ Os roteiros abaixo detalham os procedimentos por área.
 - Confira a identificação após expirar o trial, os links por teclado, o foco visível e o layout em tela estreita. Não há controles de disponibilidade nem agendamento nesta entrega. Confira também `/`, `/cadastro`, `/login`, `/painel`, `/testes` e a política existente de `/design-system`.
 - Reinicie o backend e confirme que o logo permanece disponível, preservando os volumes. Nunca use `down -v` neste procedimento.
 
+### Validação local da consulta pública de horários
+
+- Execute `cd backend && go test -tags=integration ./integration -run '^TestPublicAvailability'` para verificar a rota anônima com PostgreSQL descartável. Os cenários cobrem o contrato HTTP, fuso e limites locais, bloqueios, elegibilidade, expiração, leitura concorrente e cota por IP, inclusive quando uma vaga abre durante a leitura dos eventos. A suíte também verifica que uma espera pela escrita preserva o instante da decisão e que uma espera pelo lock da chave antecede sua captura.
+- A mesma suíte força um plano genérico para a consulta de bloqueios com dados sintéticos e histórico concentrado em um profissional. A regressão verifica o número de linhas lidas em relação ao número de horários candidatos.
+- A página pública continua informativa. A rota `GET /api/v1/public/establishments/{slug}/availability` pode ser consultada diretamente com os UUIDs de serviço e profissional associados e uma data civil em `YYYY-MM-DD`.
+- Cada instância da API processa simultaneamente até metade das conexões configuradas no pool PostgreSQL para esta rota, com mínimo de uma consulta. A fila comporta até o mesmo número de consultas em espera, antes da reserva de cota. Fila cheia ou prazo total de cinco segundos esgotado resulta em `503 availability_busy`. O prazo inclui fila, reserva da cota e leitura no PostgreSQL.
+
 ### Validação local do onboarding pela API
 
 - Suba o ambiente com `make dev`, aplique as migrations com `make migrate-up` e acesse o Mailpit em `http://127.0.0.1:8025`.
@@ -182,6 +189,7 @@ A consulta retorna somente os slugs conflitantes. Não registre seus resultados 
 ### Manutenção dos dados de autenticação
 
 - Ainda não existe tarefa agendada para retenção de `auth_sessions`, `email_confirmations`, `password_recovery_tokens` ou `auth_login_attempts`; os fluxos atuais já gravam nessas tabelas, que poderão crescer sem limite. A emissão e o consumo de tokens de recuperação já estão entregues na API. Implemente e valide a manutenção antes de operar autenticação continuamente em produção.
+- A consulta pública de disponibilidade grava um evento em `auth_login_attempts` por consulta admitida, inclusive aquelas que retornam `404` ou `403`. O limite de 60 por minuto permite até 86.400 eventos por IP ao dia. A rotina de retenção de eventos permanece pendente e deve estar operante antes do uso contínuo da rota em produção.
 - Execute a manutenção ao menos diariamente como comando idempotente e observável, invocado pelo ambiente da VPS sem criar um novo serviço permanente. Proteja execuções concorrentes e processe exclusões em lotes para limitar bloqueios, WAL e picos de I/O.
 - Antes de habilitar exclusões, registre apenas contagens agregadas dos candidatos, valide as janelas definidas na arquitetura e confirme a ordem exigida pelas chaves estrangeiras. Nunca registre hashes, tokens, IPs, e-mails ou identificadores individuais.
 - Acompanhe por tabela a contagem aproximada, o tamanho total e a idade do registro elegível mais antigo. Confirmações e tokens de recuperação só podem ser removidos depois de consumidos, invalidados ou expirados e da margem operacional definida. Emita alerta quando a rotina falhar ou quando a idade ultrapassar a janela esperada; não dependa apenas do tamanho atual do volume.

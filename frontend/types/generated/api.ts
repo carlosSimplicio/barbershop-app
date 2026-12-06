@@ -246,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/establishments/{slug}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta horários disponíveis para um profissional, serviço e dia
+         * @description A data é civil no fuso do estabelecimento. A consulta exige um par elegível e acesso ativo à agenda. Cada IP pode consultar até 60 vezes em uma janela móvel de um minuto, compartilhada entre estabelecimentos. Os horários refletem a jornada e descontam os bloqueios não cancelados que sobreponham o atendimento.
+         */
+        get: operations["getPublicEstablishmentAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -852,6 +872,25 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        PublicAvailabilityResponse: {
+            /** Format: date */
+            date: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            slots: components["schemas"]["PublicAvailabilitySlot"][];
+        };
+        PublicAvailabilitySlot: {
+            /**
+             * Format: date-time
+             * @description Início inclusivo em UTC, no formato RFC 3339.
+             */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Fim exclusivo em UTC, no formato RFC 3339.
+             */
+            ends_at: string;
+        };
         PublicEstablishmentProfileResponse: {
             name: string;
             slug: string;
@@ -967,7 +1006,9 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        NoStore: "no-store";
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1393,6 +1434,94 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    getPublicEstablishmentAvailability: {
+        parameters: {
+            query: {
+                service_id: string;
+                professional_id: string;
+                date: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Horários em ordem crescente de início, ou uma lista vazia para um dia sem horários */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAvailabilityResponse"];
+                };
+            };
+            /** @description Parâmetros da consulta inválidos */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento publicável e par elegível sem acesso ativo à agenda. Código schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento inexistente ou não publicável, ou par de profissional e serviço inelegível. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de consultas do IP excedido. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna ao concluir a solicitação */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fila da instância cheia ou prazo total de cinco segundos esgotado. Código availability_busy. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getProfessionals: {

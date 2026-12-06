@@ -375,21 +375,28 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir ao proprietário e ao profissional configurar a jornada semanal recorrente do profissional.
 - [x] Aceitar múltiplos períodos não sobrepostos no mesmo dia.
 - [x] Permitir ao proprietário e ao próprio profissional consultar, criar, editar e cancelar bloqueios pontuais, preservando o histórico e o fuso do estabelecimento.
-- [ ] Gerar inícios de slots a cada 15 minutos, sem buffer entre atendimentos.
-- [ ] Calcular disponibilidade usando jornada, bloqueios, duração do serviço e agendamentos `scheduled`.
-- [ ] Exigir associação ativa entre profissional e serviço para consultar e reservar disponibilidade.
-- [ ] Considerar indisponível qualquer intervalo com sobreposição total ou parcial do profissional.
+- [x] Calcular inícios de slots a cada 15 minutos, sem buffer, com a duração integral do serviço e cobertura contínua da jornada.
+- [x] Descontar bloqueios sobrepostos no cálculo de disponibilidade.
+- [ ] Descontar agendamentos `scheduled` sobrepostos no cálculo de disponibilidade.
+- [x] Exigir profissional, serviço e vínculo ativos no mesmo estabelecimento para a consulta de disponibilidade.
+- [ ] Revalidar a elegibilidade do profissional, serviço e vínculo ao reservar.
+- [x] Considerar indisponível qualquer intervalo com sobreposição total ou parcial a bloqueio não cancelado na consulta.
+- [ ] Proteger a gravação de reservas contra sobreposição com bloqueios e agendamentos.
 - [ ] Permitir ao mesmo cliente manter agendamentos sobrepostos, inclusive com profissionais diferentes.
-- [ ] Aplicar fuso, antecedência mínima e horizonte máximo configurados para o cliente.
+- [x] Calcular a janela de início por antecedência mínima e horizonte de datas no fuso do estabelecimento.
+- [x] Aplicar a janela de início na consulta pública.
+- [ ] Aplicar a janela de início na gravação de agendamentos.
 - [ ] Revalidar disponibilidade no backend durante criação e reagendamento.
 - [ ] Impedir dupla ocupação do profissional sob concorrência.
-- [ ] Criar testes unitários abrangentes para cálculo de slots, limites, sobreposições e fronteiras de data.
+- [x] Cobrir cálculo de slots, limites e fronteiras de data com testes unitários.
+- [x] Cobrir sobreposições com bloqueios e fronteiras dos intervalos com testes HTTP e PostgreSQL.
 
 ## 13. Página pública e agendamento do cliente
 
 - [x] Renderizar no servidor a página canônica do estabelecimento com metadados, nome, logo e informações opcionais preenchidas, com nova consulta ao servidor ao tentar novamente após falha temporária.
 - [x] Não renderizar seções vazias para informações públicas opcionais.
 - [x] Limpar seleção e pré-visualização do logo após recusas definitivas, inclusive no primeiro upload, preservando seleção e permitindo nova tentativa explícita após erro de rede ou `5xx`.
+- [x] Expor consulta anônima de horários por serviço, profissional e data no fuso do estabelecimento.
 - [ ] Criar fluxo interativo para escolher serviço, profissional associado, dia e horário.
 - [ ] Coletar somente nome e telefone para criar o agendamento.
 - [ ] Criar agendamento com exatamente um serviço e um profissional.
@@ -397,14 +404,16 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Proteger criação contra submissões duplicadas e condições de corrida.
 - [ ] Permitir consulta dos próprios agendamentos mediante telefone, sem conta, OTP, SMS ou WhatsApp.
 - [ ] Na consulta pública, retornar somente agendamentos futuros `scheduled` e dados mínimos para identificação e ação.
-- [ ] Aplicar rate limiting, identificadores não previsíveis e respostas resistentes a enumeração.
+- [x] Limitar a consulta de horários por IP e uniformizar a resposta para estabelecimento ausente, não publicável ou par inelegível.
+- [ ] Aplicar rate limiting, identificadores não previsíveis e respostas resistentes a enumeração nos fluxos públicos de agendamento.
 - [ ] Permitir cancelamento do cliente sem exigir motivo, antes do início e dentro do prazo configurado.
 - [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.
 - [ ] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
 - [ ] Preservar snapshots originais de preço e duração no reagendamento.
 - [ ] Não expor histórico concluído, cancelado, `no_show` ou passado pela consulta pública.
 - [x] Manter a página informativa identificável após expiração do trial, sem controles de agendamento nesta entrega.
-- [ ] Quando assinatura ou trial estiver expirado, bloquear consulta de disponibilidade e criação/mutação nos futuros fluxos de agendamento.
+- [x] Bloquear a consulta de disponibilidade sem direito ativo à agenda e preservar o perfil público informativo.
+- [ ] Bloquear criação e mutação de agendamentos sem direito ativo à agenda.
 
 ## 14. Agenda autenticada
 
@@ -535,9 +544,12 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Preservar a mesma garantia nos demais fluxos futuros.
 - [x] Usar respostas genéricas no login e na solicitação e verificação de confirmação para reduzir enumeração.
 - [x] Aplicar resposta genérica à solicitação de recuperação para contas elegíveis, ausentes e inelegíveis.
-- [ ] Aplicar respostas resistentes a enumeração na verificação do token de recuperação e na consulta pública futura.
+- [x] Devolver `404` uniforme na consulta de disponibilidade para estabelecimento ausente, não publicável ou par inelegível.
+- [ ] Aplicar respostas resistentes a enumeração na verificação do token de recuperação e nos futuros fluxos públicos de agendamento.
 - [x] Aplicar rate limiting ao login, cadastro e solicitação de confirmação por IP e e-mail normalizado.
 - [x] Aplicar rate limiting à solicitação de recuperação.
+- [x] Aplicar rate limiting por IP e janela móvel à consulta pública de disponibilidade.
+- [x] Limitar a fila e a duração da consulta pública de disponibilidade e retornar `503` sob saturação ou expiração do prazo.
 - [ ] Aplicar rate limiting aos futuros fluxos públicos suscetíveis a abuso quando implementados.
 - [x] Derivar e validar o tenant do `Principal` na consulta autenticada do estabelecimento.
 - [x] Derivar o tenant do `Principal` e validar papel de proprietário no cadastro autenticado de profissionais.
@@ -601,7 +613,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar infraestrutura de integração do backend com Testcontainers, PostgreSQL real, migrations Goose e servidor HTTP TLS descartável.
 - [x] Cobrir por integração os fluxos entregues de health check, cadastro e confirmação do proprietário, autenticação, sessão, consulta do estabelecimento e troca obrigatória de senha do profissional.
 - [ ] Cobrir prioritariamente isolamento de tenant, autorização, autenticação e política de assinatura.
-- [ ] Cobrir disponibilidade, concorrência lógica, snapshots e transições de agendamento.
+- [x] Cobrir a consulta pública, o snapshot e a concorrência da cota com HTTP e PostgreSQL real.
+- [ ] Cobrir concorrência na gravação e transições de agendamento.
 - [ ] Cobrir receitas, despesas, comissões, arredondamento, anulação e indicadores.
 - [ ] Cobrir validação de dados, estados vazios e comportamento dos componentes críticos.
 - [ ] Adicionar teste unitário de regressão para toda correção de bug tecnicamente testável.

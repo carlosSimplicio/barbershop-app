@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/establishment"
 	"barbershop-app/backend/internal/health"
@@ -16,6 +17,7 @@ import (
 )
 
 type Handler struct {
+	availability         *availability.Handler
 	scheduleBlocks       *blocks.Handler
 	professionalServices *offerings.Handler
 	professionalSchedule *schedule.Handler
@@ -27,7 +29,7 @@ type Handler struct {
 	professionals        *professionals.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -38,6 +40,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		professionalServices: professionalServicesHandler,
 		professionalSchedule: professionalScheduleHandler,
 		scheduleBlocks:       scheduleBlocksHandler,
+		availability:         availabilityHandler,
 	}
 }
 
@@ -95,6 +98,10 @@ func (handler *Handler) PatchEstablishmentSettings(httpContext *gin.Context) {
 
 func (handler *Handler) PutEstablishmentLogo(httpContext *gin.Context) {
 	handler.establishment.PutEstablishmentLogo(httpContext)
+}
+
+func (handler *Handler) GetPublicEstablishmentAvailability(httpContext *gin.Context, slug string) {
+	handler.availability.Get(httpContext, slug)
 }
 
 func (handler *Handler) GetPublicEstablishmentLogo(httpContext *gin.Context, slug string, _ api.GetPublicEstablishmentLogoParams) {

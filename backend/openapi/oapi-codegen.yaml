@@ -4,4 +4,6 @@ generate:
   models: true
   gin-server: true
 output-options:
+  overlay:
+    path: openapi/go-server.overlay.yaml
   skip-prune: true

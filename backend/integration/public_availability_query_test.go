@@ -1,0 +1,85 @@
+//go:build integration
+
+package integration_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	db "barbershop-app/backend/db/generated"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+func TestPublicAvailabilityBoundsBlockReadsWithGenericPlan(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	tx, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Keep the migrated indexes and seed uneven histories without creating unrelated fixtures.
+	if _, err := tx.Exec(ctx, `
+		CREATE TEMP TABLE professional_schedule_blocks
+		(LIKE public.professional_schedule_blocks INCLUDING ALL) ON COMMIT DROP;
+		SET LOCAL plan_cache_mode = force_generic_plan;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	establishment := pgtype.UUID{Bytes: uuid.New(), Valid: true}
+	professional := pgtype.UUID{Bytes: uuid.New(), Valid: true}
+	const historicalBlocks = 20000
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO professional_schedule_blocks
+		    (establishment_id, professional_id, starts_at, ends_at, created_by, operation_key)
+		SELECT tenant_id, professional_id, starts_at, starts_at + interval '10 minutes', professional_id, gen_random_uuid()
+		FROM (
+		    SELECT $1::uuid AS tenant_id, $2::uuid AS professional_id, timestamptz '2020-01-01 UTC' + i * interval '1 hour' AS starts_at
+		    FROM generate_series(1, $3::integer) AS i
+		    UNION ALL
+		    SELECT md5('tenant' || i / 100)::uuid, md5('professional' || i / 10)::uuid, timestamptz '2020-01-01 UTC' + i * interval '1 hour'
+		    FROM generate_series(1, $3::integer) AS i
+		) AS history
+	`, establishment, professional, historicalBlocks); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "ANALYZE professional_schedule_blocks"); err != nil {
+		t.Fatal(err)
+	}
+
+	const candidatesInDay = 96
+	start := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	ranges := make([]pgtype.Range[pgtype.Timestamptz], candidatesInDay)
+	for index := range ranges {
+		startsAt := start.Add(time.Duration(index) * 15 * time.Minute)
+		ranges[index] = pgtype.Range[pgtype.Timestamptz]{
+			Lower:     pgtype.Timestamptz{Time: startsAt, Valid: true},
+			Upper:     pgtype.Timestamptz{Time: startsAt.Add(30 * time.Minute), Valid: true},
+			LowerType: pgtype.Inclusive, UpperType: pgtype.Exclusive, Valid: true,
+		}
+	}
+	free, err := db.New(tx).ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
+		CandidateRanges: ranges, EstablishmentID: establishment, ProfessionalID: professional,
+	})
+	if err != nil || len(free) != len(ranges) {
+		t.Fatalf("available candidates = %d, want %d, error = %v", len(free), len(ranges), err)
+	}
+
+	// Bound row reads without asserting a specific plan shape or elapsed time.
+	var rowsRead int64
+	err = tx.QueryRow(ctx, `
+		SELECT seq_tup_read + idx_tup_fetch
+		FROM pg_stat_xact_user_tables
+		WHERE relid = 'professional_schedule_blocks'::regclass
+	`).Scan(&rowsRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rowsRead > candidatesInDay {
+		t.Errorf("schedule block rows read = %d for %d candidates", rowsRead, candidatesInDay)
+	}
+}

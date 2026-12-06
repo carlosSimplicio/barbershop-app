@@ -38,7 +38,7 @@ func (service *PasswordRecoveryRequestService) Request(ctx context.Context, emai
 		return auth.PasswordRecoveryRequestResult{}, err
 	}
 	normalizedEmail := auth.NormalizeEmail(email)
-	if _, err := service.rateLimiter.Reserve(ctx, "password-recovery", map[string]string{"ip": ip, "email": normalizedEmail}, service.now().UTC()); err != nil {
+	if _, err := service.rateLimiter.Reserve(ctx, "password-recovery", ratelimit.AuthenticationPolicy(), map[string]string{"ip": ip, "email": normalizedEmail}, service.now().UTC()); err != nil {
 		return auth.PasswordRecoveryRequestResult{}, err
 	}
 	account, found, err := service.store.FindEligibleOwnerForPasswordRecovery(ctx, normalizedEmail)

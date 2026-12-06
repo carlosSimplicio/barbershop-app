@@ -3,6 +3,7 @@ package httpserver
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	api "barbershop-app/backend/openapi/generated"
@@ -20,10 +21,7 @@ func New(address string, logger *slog.Logger, handler api.ServerInterface, trust
 	api.RegisterHandlersWithOptions(router, handler, api.GinServerOptions{
 		BaseURL: "/api/v1",
 		ErrorHandler: func(httpContext *gin.Context, _ error, status int) {
-			fields := []api.FieldError{{Field: "query", Code: "invalid_query", Message: "Verifique os parâmetros informados."}}
-			httpContext.JSON(status, api.ErrorResponse{
-				Code: "validation_failed", Message: "Verifique os parâmetros informados.", RequestId: RequestID(httpContext), Fields: &fields,
-			})
+			WriteQueryValidationError(httpContext, status)
 		},
 	})
 
@@ -35,4 +33,19 @@ func New(address string, logger *slog.Logger, handler api.ServerInterface, trust
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+}
+
+func WriteQueryValidationError(httpContext *gin.Context, status int) {
+	fields := []api.FieldError{{Field: "query", Code: "invalid_query", Message: "Verifique os parâmetros informados."}}
+	httpContext.JSON(status, api.ErrorResponse{
+		Code: "validation_failed", Message: "Verifique os parâmetros informados.", RequestId: RequestID(httpContext), Fields: &fields,
+	})
+}
+
+func SetRetryAfter(httpContext *gin.Context, delay time.Duration) {
+	seconds := int64(delay / time.Second)
+	if delay%time.Second > 0 {
+		seconds++
+	}
+	httpContext.Header("Retry-After", strconv.FormatInt(max(1, seconds), 10))
 }
