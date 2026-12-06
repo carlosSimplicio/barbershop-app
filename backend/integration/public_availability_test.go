@@ -532,7 +532,7 @@ func TestPublicAvailabilityCancelsDatabaseWaitAtDeadline(t *testing.T) {
 	}
 }
 
-func TestPublicAvailabilityAdmitsWhenQuotaOpensDuringRead(t *testing.T) {
+func TestPublicAvailabilityUsesDecisionTimeWhenQuotaOpensDuringRead(t *testing.T) {
 	startedAt := time.Date(2027, time.January, 3, 15, 0, 0, 0, time.UTC)
 	var clock atomic.Int64
 	clock.Store(startedAt.UnixNano())
@@ -565,11 +565,12 @@ func TestPublicAvailabilityAdmitsWhenQuotaOpensDuringRead(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	admitted := finishScheduleRequest(t, ctx, response)
-	if retry := admitted.Header.Get("Retry-After"); retry != "" {
-		t.Errorf("admitted query Retry-After = %q, want absent header", retry)
+	denied := finishScheduleRequest(t, ctx, response)
+	if retry := denied.Header.Get("Retry-After"); retry != "1" {
+		t.Errorf("Retry-After = %q, want 1", retry)
 	}
-	assertScheduleError(t, admitted, http.StatusNotFound, "not_found")
+	assertScheduleError(t, denied, http.StatusTooManyRequests, "rate_limited")
+	assertScheduleError(t, anonymous.request(t, http.MethodGet, path, nil), http.StatusNotFound, "not_found")
 }
 
 func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing.T) {
@@ -629,14 +630,14 @@ func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing
 	}
 }
 
-func TestPublicAvailabilityCountsFromAdmissionAfterDatabaseLock(t *testing.T) {
+func TestPublicAvailabilityTimesQuotaAfterKeyLockAndBeforeWrite(t *testing.T) {
 	startedAt := time.Date(2027, time.January, 3, 15, 0, 0, 0, time.UTC)
+	resumedAt := startedAt.Add(time.Second)
 	var clock atomic.Int64
 	clock.Store(startedAt.UnixNano())
 	app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return time.Unix(0, clock.Load()) })
-	pair := createAvailabilityPair(t, app, defaultOwnerRegistration(), 30, true)
-	includeAvailabilityTrialTime(t, pair, startedAt)
 	anonymous := independentClient(t, app)
+	pair := availabilityPair{slug: "missing-establishment", professionalID: uuid.NewString(), serviceID: uuid.NewString()}
 	path := pair.path("2027-01-04")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -646,33 +647,35 @@ func TestPublicAvailabilityCountsFromAdmissionAfterDatabaseLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Allow the event read and block the lock required to record admission.
+	// The first request holds the key while waiting to insert its event.
 	if _, err := tx.Exec(ctx, "LOCK TABLE auth_login_attempts IN SHARE MODE"); err != nil {
 		t.Fatal(err)
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, app.server.URL+path, nil)
-	if err != nil {
-		t.Fatal(err)
+	startRequest := func() <-chan scheduleRequestResult {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, app.server.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return startScheduleRequest(anonymous.client, request)
 	}
-	responses := startScheduleRequest(anonymous.client, request)
-	waitForBlockedDatabaseQuery(t, ctx, "auth_login_attempts")
-	admittedAt := startedAt.Add(time.Second)
-	clock.Store(admittedAt.UnixNano())
+	first := startRequest()
+	waitForBlockedDatabaseQuery(t, ctx, "RecordRateLimitEvent")
+	second := startRequest()
+	waitForBlockedDatabaseQuery(t, ctx, "pg_advisory_xact_lock")
+	clock.Store(resumedAt.UnixNano())
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	assertStatus(t, finishScheduleRequest(t, ctx, responses), http.StatusOK)
+	assertScheduleError(t, finishScheduleRequest(t, ctx, first), http.StatusNotFound, "not_found")
+	assertScheduleError(t, finishScheduleRequest(t, ctx, second), http.StatusNotFound, "not_found")
 
-	clock.Store(startedAt.Add(time.Minute).UnixNano())
-	for range 59 {
-		assertStatus(t, anonymous.request(t, http.MethodGet, path, nil), http.StatusOK)
+	var count int
+	var firstDecision, secondDecision time.Time
+	err = integrationPool.QueryRow(ctx, `
+		SELECT count(*), min(attempted_at), max(attempted_at)
+		FROM auth_login_attempts WHERE scope = 'public-availability'
+	`).Scan(&count, &firstDecision, &secondDecision)
+	if err != nil || count != 2 || !firstDecision.Equal(startedAt) || !secondDecision.Equal(resumedAt) {
+		t.Fatalf("quota events = %d at %v and %v, want 2 at %v and %v, error %v", count, firstDecision, secondDecision, startedAt, resumedAt, err)
 	}
-	denied := anonymous.request(t, http.MethodGet, path, nil)
-	if retry := denied.Header.Get("Retry-After"); retry != "1" {
-		t.Errorf("Retry-After = %q, want 1", retry)
-	}
-	assertScheduleError(t, denied, http.StatusTooManyRequests, "rate_limited")
-
-	clock.Store(admittedAt.Add(time.Minute).UnixNano())
-	assertStatus(t, anonymous.request(t, http.MethodGet, path, nil), http.StatusOK)
 }

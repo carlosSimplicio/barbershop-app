@@ -49,29 +49,17 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		return nil, 0, fmt.Errorf("lock rate limit keys: %w", err)
 	}
 
-	checkedAt, retry, err := checkQuota(ctx, queries, scope, policy, window, keys, now)
+	// Use one decision time for the window, Retry-After, and any reserved events.
+	decisionAt := now().UTC()
+	retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, decisionAt)
 	if err != nil || retry > 0 {
 		return nil, retry, err
-	}
-
-	// Sample admission time after the INSERT table lock, which may have to wait.
-	if _, err := transaction.Exec(ctx, "LOCK TABLE auth_login_attempts IN ROW EXCLUSIVE MODE"); err != nil {
-		return nil, 0, fmt.Errorf("lock rate limit events for writing: %w", err)
-	}
-	admittedAt := now().UTC()
-	// The locked keys can only lose events from their windows as time advances.
-	// Recheck against the earlier cutoff if the wall clock moved backwards.
-	if admittedAt.Before(checkedAt) {
-		admittedAt, retry, err = checkQuota(ctx, queries, scope, policy, window, keys, now)
-		if err != nil || retry > 0 {
-			return nil, retry, err
-		}
 	}
 
 	eventIDs := make([]int64, 0, len(dimensions))
 	for _, dimension := range dimensions {
 		eventID, err := queries.RecordRateLimitEvent(ctx, db.RecordRateLimitEventParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(admittedAt),
+			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(decisionAt),
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("record rate limit event: %w", err)
@@ -82,25 +70,6 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 		return nil, 0, fmt.Errorf("commit rate limit event transaction: %w", err)
 	}
 	return eventIDs, 0, nil
-}
-
-func checkQuota(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, now func() time.Time) (time.Time, time.Duration, error) {
-	for readAt := now().UTC(); ; {
-		if err := ctx.Err(); err != nil {
-			return time.Time{}, 0, err
-		}
-		retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, readAt)
-		if err != nil {
-			return time.Time{}, 0, err
-		}
-		checkedAt := now().UTC()
-		if !checkedAt.Before(readAt) {
-			// The read already included every event that can still count.
-			return checkedAt, max(0, retry-checkedAt.Sub(readAt)), nil
-		}
-		// With an earlier cutoff, unread events may now count again.
-		readAt = checkedAt
-	}
 }
 
 func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, at time.Time) (time.Duration, error) {
