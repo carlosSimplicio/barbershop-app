@@ -35,12 +35,17 @@ func candidateSlots(date time.Time, location *time.Location, durationMinutes int
 		for wall := date; wall.Before(nextDate); wall = wall.Add(startGrid) {
 			start := wall.Add(-offset)
 			if !start.Before(instant) && start.Before(end) {
-				slots = append(slots, Slot{StartsAt: start, EndsAt: start.Add(duration)})
+				slots = append(slots, slotWithDuration(start, duration))
 			}
 		}
 		instant = end
 	}
 	return slots
+}
+
+func slotWithDuration(start time.Time, duration time.Duration) Slot {
+	start = start.UTC()
+	return Slot{StartsAt: start, EndsAt: start.Add(duration)}
 }
 
 func slotsWithinWorkPeriods(candidates []Slot, periods []schedule.Period, location *time.Location) []Slot {

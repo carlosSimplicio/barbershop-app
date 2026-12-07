@@ -71,7 +71,7 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 	if err != nil {
 		return Day{}, fmt.Errorf("load availability time zone: %w", err)
 	}
-	window := newBookingWindow(at, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
+	window := NewBookingWindow(at, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
 	candidates := window.candidatesOn(query.Date, pair.DurationMinutes)
 	result := Day{TimeZone: location.String()}
 	if len(candidates) == 0 {
