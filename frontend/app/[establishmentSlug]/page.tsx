@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { PublicEstablishmentProfile } from "@/components/establishment/public-establishment-profile/public-establishment-profile";
+import { PublicBooking } from "@/components/establishment/public-booking/public-booking";
 import {
+  getPublicBookingOptions,
   getPublicEstablishment,
   getServerConfig,
 } from "@/lib/establishment/public-establishment-server";
@@ -30,5 +32,10 @@ export default async function EstablishmentPage({ params }: Props) {
   const { establishmentSlug } = await params;
   const profile = await loadProfile(establishmentSlug);
   if (!profile) notFound();
-  return <PublicEstablishmentProfile profile={profile} />;
+  const catalog = await getPublicBookingOptions(profile.slug);
+  return (
+    <PublicEstablishmentProfile profile={profile}>
+      <PublicBooking slug={profile.slug} catalog={catalog} />
+    </PublicEstablishmentProfile>
+  );
 }

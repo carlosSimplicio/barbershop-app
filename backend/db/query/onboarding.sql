@@ -211,7 +211,7 @@ JOIN establishment_logos AS l
 WHERE e.id = $1;
 
 -- name: GetPublicEstablishmentBySlug :one
-SELECT id, name, slug
+SELECT id, name, slug, time_zone
 FROM establishments
 WHERE slug = $1
   AND logo_id IS NOT NULL

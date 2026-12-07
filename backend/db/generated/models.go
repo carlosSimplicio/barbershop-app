@@ -8,6 +8,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Appointment struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ClientID        pgtype.UUID        `json:"client_id"`
+	ServiceID       pgtype.UUID        `json:"service_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	State           string             `json:"state"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+type AppointmentCreationOperation struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	RequestDigest   []byte      `json:"request_digest"`
+}
+
+type AppointmentStateChange struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+	BlockID         pgtype.UUID        `json:"block_id"`
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	Reason          string             `json:"reason"`
+	PreviousState   string             `json:"previous_state"`
+	NewState        string             `json:"new_state"`
+}
+
 type AuthLoginAttempt struct {
 	ID          int64              `json:"id"`
 	Dimension   string             `json:"dimension"`
@@ -23,6 +56,13 @@ type AuthSession struct {
 	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Client struct {
+	ID              pgtype.UUID `json:"id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	Name            string      `json:"name"`
+	NormalizedPhone string      `json:"normalized_phone"`
 }
 
 type EmailConfirmation struct {
@@ -109,20 +149,23 @@ type ProfessionalScheduleBlock struct {
 	CreatedBy       pgtype.UUID        `json:"created_by"`
 	CancelledAt     pgtype.Timestamptz `json:"cancelled_at"`
 	CancelledBy     pgtype.UUID        `json:"cancelled_by"`
+	RevisionNumber  int64              `json:"revision_number"`
 }
 
 type ProfessionalScheduleBlockRevision struct {
-	ID               pgtype.UUID        `json:"id"`
-	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
-	BlockID          pgtype.UUID        `json:"block_id"`
-	ChangedBy        pgtype.UUID        `json:"changed_by"`
-	ChangedAt        pgtype.Timestamptz `json:"changed_at"`
-	PreviousStartsAt pgtype.Timestamptz `json:"previous_starts_at"`
-	PreviousEndsAt   pgtype.Timestamptz `json:"previous_ends_at"`
-	PreviousReason   pgtype.Text        `json:"previous_reason"`
-	StartsAt         pgtype.Timestamptz `json:"starts_at"`
-	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	Reason           pgtype.Text        `json:"reason"`
+	ID                  pgtype.UUID        `json:"id"`
+	EstablishmentID     pgtype.UUID        `json:"establishment_id"`
+	BlockID             pgtype.UUID        `json:"block_id"`
+	ChangedBy           pgtype.UUID        `json:"changed_by"`
+	ChangedAt           pgtype.Timestamptz `json:"changed_at"`
+	PreviousStartsAt    pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt      pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousReason      pgtype.Text        `json:"previous_reason"`
+	StartsAt            pgtype.Timestamptz `json:"starts_at"`
+	EndsAt              pgtype.Timestamptz `json:"ends_at"`
+	Reason              pgtype.Text        `json:"reason"`
+	ImpactReference     pgtype.Text        `json:"impact_reference"`
+	ImpactRequestDigest []byte             `json:"impact_request_digest"`
 }
 
 type ProfessionalService struct {

@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func TestPublicAvailabilityBoundsBlockReadsWithGenericPlan(t *testing.T) {
+func TestPublicAvailabilityBoundsOccupancyReadsWithGenericPlan(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	tx, err := integrationPool.Begin(ctx)
@@ -26,6 +26,8 @@ func TestPublicAvailabilityBoundsBlockReadsWithGenericPlan(t *testing.T) {
 	if _, err := tx.Exec(ctx, `
 		CREATE TEMP TABLE professional_schedule_blocks
 		(LIKE public.professional_schedule_blocks INCLUDING ALL) ON COMMIT DROP;
+		CREATE TEMP TABLE appointments
+		(LIKE public.appointments INCLUDING ALL) ON COMMIT DROP;
 		SET LOCAL plan_cache_mode = force_generic_plan;
 	`); err != nil {
 		t.Fatal(err)
@@ -47,12 +49,40 @@ func TestPublicAvailabilityBoundsBlockReadsWithGenericPlan(t *testing.T) {
 	`, establishment, professional, historicalBlocks); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, "ANALYZE professional_schedule_blocks"); err != nil {
-		t.Fatal(err)
-	}
-
 	const candidatesInDay = 96
 	start := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO appointments (establishment_id, professional_id, service_id, client_id,
+		    starts_at, ends_at, price_cents, duration_minutes, state)
+		SELECT establishment_id, professional_id, professional_id, professional_id,
+		    starts_at, ends_at, 1000, 10, 'scheduled'
+		FROM professional_schedule_blocks
+		UNION ALL
+		SELECT $1::uuid, $2::uuid, $2::uuid, $2::uuid,
+		    $3::timestamptz, $3::timestamptz + interval '15 minutes', 1000, 15, 'scheduled'
+	`, establishment, professional, start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "ANALYZE professional_schedule_blocks; ANALYZE appointments"); err != nil {
+		t.Fatal(err)
+	}
+	readOccupancyRows := func(table string) int64 {
+		t.Helper()
+		var count int64
+		err := tx.QueryRow(ctx, `
+			SELECT seq_tup_read + idx_tup_fetch
+			FROM pg_stat_xact_user_tables
+			WHERE relid = $1::text::regclass
+		`, table).Scan(&count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	before := map[string]int64{
+		"professional_schedule_blocks": readOccupancyRows("professional_schedule_blocks"),
+		"appointments":                 readOccupancyRows("appointments"),
+	}
 	ranges := make([]pgtype.Range[pgtype.Timestamptz], candidatesInDay)
 	for index := range ranges {
 		startsAt := start.Add(time.Duration(index) * 15 * time.Minute)
@@ -65,21 +95,15 @@ func TestPublicAvailabilityBoundsBlockReadsWithGenericPlan(t *testing.T) {
 	free, err := db.New(tx).ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
 		CandidateRanges: ranges, EstablishmentID: establishment, ProfessionalID: professional,
 	})
-	if err != nil || len(free) != len(ranges) {
-		t.Fatalf("available candidates = %d, want %d, error = %v", len(free), len(ranges), err)
+	if err != nil || len(free) != len(ranges)-1 || free[0] != 2 {
+		t.Fatalf("expected only the first candidate to overlap the appointment, got %v, error = %v", free, err)
 	}
 
 	// Bound row reads without asserting a specific plan shape or elapsed time.
-	var rowsRead int64
-	err = tx.QueryRow(ctx, `
-		SELECT seq_tup_read + idx_tup_fetch
-		FROM pg_stat_xact_user_tables
-		WHERE relid = 'professional_schedule_blocks'::regclass
-	`).Scan(&rowsRead)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rowsRead > candidatesInDay {
-		t.Errorf("schedule block rows read = %d for %d candidates", rowsRead, candidatesInDay)
+	for table, startingRows := range before {
+		rowsRead := readOccupancyRows(table) - startingRows
+		if rowsRead > candidatesInDay {
+			t.Errorf("%s rows read = %d for %d candidates", table, rowsRead, candidatesInDay)
+		}
 	}
 }

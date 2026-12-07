@@ -136,6 +136,28 @@ func seedAvailabilityBlock(t *testing.T, ctx context.Context, executor availabil
 	}
 }
 
+func seedAvailabilityAppointment(t *testing.T, pair availabilityPair, start, end time.Time, state string) {
+	t.Helper()
+	ctx := context.Background()
+	var clientID string
+	err := integrationPool.QueryRow(ctx, `
+		INSERT INTO clients (establishment_id, name, normalized_phone)
+		VALUES ($1, 'Cliente fictício', '+551100000000')
+		ON CONFLICT (establishment_id, normalized_phone) DO UPDATE SET name = clients.name
+		RETURNING id`, pair.establishmentID).Scan(&clientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = integrationPool.Exec(ctx, `
+		INSERT INTO appointments (establishment_id, client_id, service_id, professional_id, starts_at, ends_at,
+			price_cents, duration_minutes, state)
+		VALUES ($1, $2, $3, $4, $5, $6, 1000, $7, $8)`,
+		pair.establishmentID, clientID, pair.serviceID, pair.professionalID, start, end, int(end.Sub(start).Minutes()), state)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 type publicAvailabilityResult struct {
 	Date  string
 	Zone  string
@@ -239,6 +261,40 @@ func TestPublicAvailabilityKeepsSlotsThatOnlyTouchOverlappingBlocks(t *testing.T
 	assertAvailabilityDay(t, anonymous.request(t, http.MethodGet, pair.path(date), nil), date, registration.TimeZone,
 		availabilitySlotResult{"2027-01-04T12:00:00Z", "2027-01-04T12:15:00Z"},
 		availabilitySlotResult{"2027-01-04T13:00:00Z", "2027-01-04T13:15:00Z"},
+	)
+}
+
+func TestPublicAvailabilityFiltersScheduledAppointmentsByProfessionalAndTenant(t *testing.T) {
+	now := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)
+	app := newTestApplicationWithAvailabilityClock(t, func() time.Time { return now })
+	registration := defaultOwnerRegistration()
+	pair := createAvailabilityPair(t, app, registration, 15, true)
+	includeAvailabilityTrialTime(t, pair, now)
+	saveSchedule(t, app, pair.professionalID, []api.ProfessionalWorkPeriod{{Weekday: 1, StartTime: "09:00", EndTime: "10:30"}})
+	otherProfessional := pair
+	otherProfessional.professionalID = createServicesProfessional(t, app, "Outro profissional", "other-pro@example.test")
+	owner := independentClient(t, app)
+	registration.Slug, registration.Email = "another-establishment", "peer@example.test"
+	otherTenant := createAvailabilityPair(t, owner, registration, 15, false)
+	for _, reservation := range []struct {
+		pair       availabilityPair
+		start, end time.Duration
+		state      string
+	}{
+		{pair, 15 * time.Minute, 30 * time.Minute, "scheduled"},
+		{pair, 40 * time.Minute, 50 * time.Minute, "scheduled"},
+		{pair, 60 * time.Minute, 75 * time.Minute, "canceled"},
+		{otherProfessional, 0, 15 * time.Minute, "scheduled"},
+		{otherTenant, 75 * time.Minute, 90 * time.Minute, "scheduled"},
+	} {
+		seedAvailabilityAppointment(t, reservation.pair, now.Add(reservation.start), now.Add(reservation.end), reservation.state)
+	}
+	const date = "2027-01-04"
+	anonymous := independentClient(t, app)
+	assertAvailabilityDay(t, anonymous.request(t, http.MethodGet, pair.path(date), nil), date, registration.TimeZone,
+		availabilitySlotResult{"2027-01-04T12:00:00Z", "2027-01-04T12:15:00Z"},
+		availabilitySlotResult{"2027-01-04T13:00:00Z", "2027-01-04T13:15:00Z"},
+		availabilitySlotResult{"2027-01-04T13:15:00Z", "2027-01-04T13:30:00Z"},
 	)
 }
 

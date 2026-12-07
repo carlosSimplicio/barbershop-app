@@ -156,7 +156,7 @@ func readCreateFields(fields map[string]json.RawMessage, input *CreateInput) err
 	// Decode keys explicitly to enforce the contract's casing and nullability.
 	for key := range fields {
 		switch key {
-		case "time_zone", "operation_key", "starts_at", "ends_at", "reason":
+		case "time_zone", "operation_key", "starts_at", "ends_at", "reason", "impact_confirmation":
 		default:
 			return errInvalidRequest
 		}
@@ -174,7 +174,12 @@ func readCreateFields(fields map[string]json.RawMessage, input *CreateInput) err
 	if err := json.Unmarshal(fields["operation_key"], &input.OperationKey); err != nil {
 		return &fieldError{Field: "operation_key", Code: "invalid_operation_key", Message: "Informe uma chave de operação válida."}
 	}
-	return readReason(fields["reason"], &input.Reason)
+	if err := readReason(fields["reason"], &input.Reason); err != nil {
+		return err
+	}
+	var err error
+	input.Impact, err = readImpactConfirmation(fields["impact_confirmation"])
+	return err
 }
 
 func readEditFields(fields map[string]json.RawMessage) (EditInput, error) {
@@ -196,6 +201,12 @@ func readEditFields(fields map[string]json.RawMessage) (EditInput, error) {
 				return EditInput{}, err
 			}
 			input.Reason = &value
+		case "impact_confirmation":
+			var err error
+			input.Impact, err = readImpactConfirmation(raw)
+			if err != nil {
+				return EditInput{}, err
+			}
 		default:
 			return EditInput{}, errInvalidRequest
 		}
@@ -223,6 +234,14 @@ func writeBlockResponse(httpContext *gin.Context, status int, response any) {
 }
 
 func writeError(httpContext *gin.Context, err error) {
+	var impact *impactConflict
+	if errors.As(err, &impact) {
+		writeBlockResponse(httpContext, http.StatusConflict, api.ScheduleBlockImpactConflict{
+			Code: "appointment_impact", Message: "Confira os agendamentos afetados antes de confirmar o bloqueio.", RequestId: httpserver.RequestID(httpContext),
+			AffectedCount: impact.count, ImpactReference: impact.reference,
+		})
+		return
+	}
 	var validation *fieldError
 	if errors.As(err, &validation) {
 		fields := []api.FieldError{{Field: validation.Field, Code: validation.Code, Message: validation.Message}}
@@ -236,6 +255,15 @@ func writeError(httpContext *gin.Context, err error) {
 		writeBlockResponse(httpContext, http.StatusConflict, api.ProfessionalScheduleBlockEditConflict{
 			Code: "block_started", Message: "O bloqueio já começou. Preserve o horário de início.",
 			RequestId: httpserver.RequestID(httpContext), CurrentStart: &started.currentStart, CurrentEnd: &started.currentEnd,
+		})
+		return
+	}
+	var changed *blockChangedError
+	if errors.As(err, &changed) {
+		current := blockResponse(changed.current)
+		writeBlockResponse(httpContext, http.StatusConflict, api.ProfessionalScheduleBlockEditConflict{
+			Code: "block_changed", Message: "O bloqueio mudou. Confira os dados atuais antes de editar novamente.",
+			RequestId: httpserver.RequestID(httpContext), CurrentBlock: &current,
 		})
 		return
 	}

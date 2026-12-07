@@ -4,6 +4,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -97,6 +98,66 @@ func (e ProfessionalScheduleBlockStatus) Valid() bool {
 	}
 }
 
+// Defines values for PublicAppointmentConflictResponseCode.
+const (
+	AppointmentNotScheduled PublicAppointmentConflictResponseCode = "appointment_not_scheduled"
+	OperationConflict       PublicAppointmentConflictResponseCode = "operation_conflict"
+	SlotUnavailable         PublicAppointmentConflictResponseCode = "slot_unavailable"
+	TermsChanged            PublicAppointmentConflictResponseCode = "terms_changed"
+	TimeZoneChanged         PublicAppointmentConflictResponseCode = "time_zone_changed"
+)
+
+// Valid indicates whether the value is a known member of the PublicAppointmentConflictResponseCode enum.
+func (e PublicAppointmentConflictResponseCode) Valid() bool {
+	switch e {
+	case AppointmentNotScheduled:
+		return true
+	case OperationConflict:
+		return true
+	case SlotUnavailable:
+		return true
+	case TermsChanged:
+		return true
+	case TimeZoneChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleBlockImpactConfirmationDecision.
+const (
+	CancelAll ScheduleBlockImpactConfirmationDecision = "cancel_all"
+	KeepAll   ScheduleBlockImpactConfirmationDecision = "keep_all"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBlockImpactConfirmationDecision enum.
+func (e ScheduleBlockImpactConfirmationDecision) Valid() bool {
+	switch e {
+	case CancelAll:
+		return true
+	case KeepAll:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleBlockImpactConflictCode.
+const (
+	AppointmentImpact ScheduleBlockImpactConflictCode = "appointment_impact"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBlockImpactConflictCode enum.
+func (e ScheduleBlockImpactConflictCode) Valid() bool {
+	switch e {
+	case AppointmentImpact:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TrialStatus.
 const (
 	Active  TrialStatus = "active"
@@ -178,7 +239,8 @@ type CreateProfessionalRequest struct {
 // CreateProfessionalScheduleBlockRequest defines model for CreateProfessionalScheduleBlockRequest.
 type CreateProfessionalScheduleBlockRequest struct {
 	// EndsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
-	EndsAt ProfessionalScheduleBlockLocalTime `json:"ends_at"`
+	EndsAt             ProfessionalScheduleBlockLocalTime `json:"ends_at"`
+	ImpactConfirmation *ScheduleBlockImpactConfirmation   `json:"impact_confirmation,omitempty"`
 
 	// OperationKey Chave por estabelecimento, profissional e autor. Reutilize a chave ao repetir a mesma tentativa e gere uma nova chave para outra criação.
 	OperationKey openapi_types.UUID `json:"operation_key"`
@@ -225,7 +287,8 @@ type CreateServiceRequest struct {
 // EditProfessionalScheduleBlockRequest defines model for EditProfessionalScheduleBlockRequest.
 type EditProfessionalScheduleBlockRequest struct {
 	// EndsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
-	EndsAt *ProfessionalScheduleBlockLocalTime `json:"ends_at,omitempty"`
+	EndsAt             *ProfessionalScheduleBlockLocalTime `json:"ends_at,omitempty"`
+	ImpactConfirmation *ScheduleBlockImpactConfirmation    `json:"impact_confirmation,omitempty"`
 
 	// Reason Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual.
 	Reason *string `json:"reason,omitempty"`
@@ -405,6 +468,9 @@ type ProfessionalScheduleBlockStatus string
 type ProfessionalScheduleBlockEditConflict struct {
 	Code string `json:"code"`
 
+	// CurrentBlock Versão atual do bloqueio, presente quando o código é block_changed.
+	CurrentBlock *ProfessionalScheduleBlock `json:"current_block,omitempty"`
+
 	// CurrentEnd Fim atual em UTC, presente quando o código é block_started.
 	CurrentEnd *time.Time `json:"current_end,omitempty"`
 
@@ -496,6 +562,57 @@ type ProfessionalWorkPeriod struct {
 	Weekday int `json:"weekday"`
 }
 
+// PublicAppointmentConfirmation defines model for PublicAppointmentConfirmation.
+type PublicAppointmentConfirmation struct {
+	DurationMinutes int32              `json:"duration_minutes"`
+	EndsAt          time.Time          `json:"ends_at"`
+	Id              openapi_types.UUID `json:"id"`
+	PriceCents      int32              `json:"price_cents"`
+	StartsAt        time.Time          `json:"starts_at"`
+	TimeZone        string             `json:"time_zone"`
+}
+
+// PublicAppointmentConflictResponse defines model for PublicAppointmentConflictResponse.
+type PublicAppointmentConflictResponse struct {
+	Code         PublicAppointmentConflictResponseCode `json:"code"`
+	CurrentTerms *PublicAppointmentTerms               `json:"current_terms,omitempty"`
+	Message      string                                `json:"message"`
+	RequestId    string                                `json:"request_id"`
+
+	// SlotAvailable Presente quando o código é terms_changed e indica se o intervalo ainda cabe com os termos atualizados.
+	SlotAvailable *bool `json:"slot_available,omitempty"`
+}
+
+// PublicAppointmentConflictResponseCode defines model for PublicAppointmentConflictResponse.Code.
+type PublicAppointmentConflictResponseCode string
+
+// PublicAppointmentInput defines model for PublicAppointmentInput.
+type PublicAppointmentInput struct {
+	ExpectedDurationMinutes int32  `json:"expected_duration_minutes"`
+	ExpectedPriceCents      int32  `json:"expected_price_cents"`
+	Name                    string `json:"name"`
+
+	// OperationKey UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// Phone Telefone fixo ou celular brasileiro com DDD.
+	Phone          string             `json:"phone"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+	ServiceId      openapi_types.UUID `json:"service_id"`
+
+	// StartsAt Instante concreto do início escolhido, em RFC 3339.
+	StartsAt time.Time `json:"starts_at"`
+
+	// TimeZone Identificador IANA usado na seleção do horário.
+	TimeZone string `json:"time_zone"`
+}
+
+// PublicAppointmentTerms defines model for PublicAppointmentTerms.
+type PublicAppointmentTerms struct {
+	DurationMinutes int32 `json:"duration_minutes"`
+	PriceCents      int32 `json:"price_cents"`
+}
+
 // PublicAvailabilityResponse defines model for PublicAvailabilityResponse.
 type PublicAvailabilityResponse struct {
 	Date  openapi_types.Date       `json:"date"`
@@ -512,6 +629,29 @@ type PublicAvailabilitySlot struct {
 
 	// StartsAt Início inclusivo em UTC, no formato RFC 3339.
 	StartsAt time.Time `json:"starts_at"`
+}
+
+// PublicBookableProfessional defines model for PublicBookableProfessional.
+type PublicBookableProfessional struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// PublicBookableService defines model for PublicBookableService.
+type PublicBookableService struct {
+	DurationMinutes int32                        `json:"duration_minutes"`
+	Id              openapi_types.UUID           `json:"id"`
+	Name            string                       `json:"name"`
+	PriceCents      int32                        `json:"price_cents"`
+	Professionals   []PublicBookableProfessional `json:"professionals"`
+}
+
+// PublicBookingOptionsResponse defines model for PublicBookingOptionsResponse.
+type PublicBookingOptionsResponse struct {
+	Services []PublicBookableService `json:"services"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
 }
 
 // PublicEstablishmentProfileResponse defines model for PublicEstablishmentProfileResponse.
@@ -541,6 +681,34 @@ type RegisterRequest struct {
 	Slug     string `json:"slug"`
 	TimeZone string `json:"time_zone"`
 }
+
+// ScheduleBlockImpactConfirmation defines model for ScheduleBlockImpactConfirmation.
+type ScheduleBlockImpactConfirmation struct {
+	Decision ScheduleBlockImpactConfirmationDecision `json:"decision"`
+
+	// Justification Justificativa interna obrigatória para cancelar todos os agendamentos. Omita ao manter todos.
+	Justification *string `json:"justification,omitempty"`
+
+	// Reference Referência opaca retornada no conflito de impacto da mesma operação.
+	Reference string `json:"reference"`
+}
+
+// ScheduleBlockImpactConfirmationDecision defines model for ScheduleBlockImpactConfirmation.Decision.
+type ScheduleBlockImpactConfirmationDecision string
+
+// ScheduleBlockImpactConflict defines model for ScheduleBlockImpactConflict.
+type ScheduleBlockImpactConflict struct {
+	AffectedCount int                             `json:"affected_count"`
+	Code          ScheduleBlockImpactConflictCode `json:"code"`
+
+	// ImpactReference Referência opaca vinculada à operação, ao intervalo, ao conjunto de agendamentos e, na edição, à versão do bloqueio.
+	ImpactReference string `json:"impact_reference"`
+	Message         string `json:"message"`
+	RequestId       string `json:"request_id"`
+}
+
+// ScheduleBlockImpactConflictCode defines model for ScheduleBlockImpactConflict.Code.
+type ScheduleBlockImpactConflictCode string
 
 // ServiceListResponse defines model for ServiceListResponse.
 type ServiceListResponse struct {
@@ -633,6 +801,16 @@ type GetProfessionalScheduleBlocksParams struct {
 // GetProfessionalScheduleBlocksParamsView defines parameters for GetProfessionalScheduleBlocks.
 type GetProfessionalScheduleBlocksParamsView string
 
+// PostProfessionalScheduleBlock409JSONResponseBody defines parameters for PostProfessionalScheduleBlock.
+type PostProfessionalScheduleBlock409JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// PatchProfessionalScheduleBlock409JSONResponseBody defines parameters for PatchProfessionalScheduleBlock.
+type PatchProfessionalScheduleBlock409JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetProfessionalServicesParams defines parameters for GetProfessionalServices.
 type GetProfessionalServicesParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -699,6 +877,9 @@ type PutProfessionalServiceJSONRequestBody = ProfessionalServiceRequest
 // PutProfessionalWeeklyScheduleJSONRequestBody defines body for PutProfessionalWeeklySchedule for application/json ContentType.
 type PutProfessionalWeeklyScheduleJSONRequestBody = ProfessionalWeeklyScheduleRequest
 
+// PostPublicAppointmentJSONRequestBody defines body for PostPublicAppointment for application/json ContentType.
+type PostPublicAppointmentJSONRequestBody = PublicAppointmentInput
+
 // PostServicesJSONRequestBody defines body for PostServices for application/json ContentType.
 type PostServicesJSONRequestBody = CreateServiceRequest
 
@@ -707,6 +888,130 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// AsErrorResponse returns the union data inside the PostProfessionalScheduleBlock409JSONResponseBody as a ErrorResponse
+func (t PostProfessionalScheduleBlock409JSONResponseBody) AsErrorResponse() (ErrorResponse, error) {
+	var body ErrorResponse
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromErrorResponse overwrites any union data inside the PostProfessionalScheduleBlock409JSONResponseBody as the provided ErrorResponse
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) FromErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeErrorResponse performs a merge with any union data inside the PostProfessionalScheduleBlock409JSONResponseBody, using the provided ErrorResponse
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) MergeErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsScheduleBlockImpactConflict returns the union data inside the PostProfessionalScheduleBlock409JSONResponseBody as a ScheduleBlockImpactConflict
+func (t PostProfessionalScheduleBlock409JSONResponseBody) AsScheduleBlockImpactConflict() (ScheduleBlockImpactConflict, error) {
+	var body ScheduleBlockImpactConflict
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromScheduleBlockImpactConflict overwrites any union data inside the PostProfessionalScheduleBlock409JSONResponseBody as the provided ScheduleBlockImpactConflict
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) FromScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeScheduleBlockImpactConflict performs a merge with any union data inside the PostProfessionalScheduleBlock409JSONResponseBody, using the provided ScheduleBlockImpactConflict
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) MergeScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostProfessionalScheduleBlock409JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsProfessionalScheduleBlockEditConflict returns the union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as a ProfessionalScheduleBlockEditConflict
+func (t PatchProfessionalScheduleBlock409JSONResponseBody) AsProfessionalScheduleBlockEditConflict() (ProfessionalScheduleBlockEditConflict, error) {
+	var body ProfessionalScheduleBlockEditConflict
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProfessionalScheduleBlockEditConflict overwrites any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as the provided ProfessionalScheduleBlockEditConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) FromProfessionalScheduleBlockEditConflict(v ProfessionalScheduleBlockEditConflict) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProfessionalScheduleBlockEditConflict performs a merge with any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody, using the provided ProfessionalScheduleBlockEditConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) MergeProfessionalScheduleBlockEditConflict(v ProfessionalScheduleBlockEditConflict) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsScheduleBlockImpactConflict returns the union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as a ScheduleBlockImpactConflict
+func (t PatchProfessionalScheduleBlock409JSONResponseBody) AsScheduleBlockImpactConflict() (ScheduleBlockImpactConflict, error) {
+	var body ScheduleBlockImpactConflict
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromScheduleBlockImpactConflict overwrites any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as the provided ScheduleBlockImpactConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) FromScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeScheduleBlockImpactConflict performs a merge with any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody, using the provided ScheduleBlockImpactConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) MergeScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PatchProfessionalScheduleBlock409JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -797,9 +1102,15 @@ type ServerInterface interface {
 	// GetPublicEstablishment Consulta o perfil informativo de um estabelecimento publicável
 	// (GET /public/establishments/{slug})
 	GetPublicEstablishment(c *gin.Context, slug string)
+	// PostPublicAppointment Confirma um agendamento público
+	// (POST /public/establishments/{slug}/appointments)
+	PostPublicAppointment(c *gin.Context, slug string)
 	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
 	// (GET /public/establishments/{slug}/availability)
 	GetPublicEstablishmentAvailability(c *gin.Context, slug string)
+	// GetPublicBookingOptions Consulta o catálogo público de agendamento
+	// (GET /public/establishments/{slug}/booking-options)
+	GetPublicBookingOptions(c *gin.Context, slug string)
 	// GetPublicEstablishmentLogo Consulta o logo atual de um estabelecimento publicável
 	// (GET /public/establishments/{slug}/logo)
 	GetPublicEstablishmentLogo(c *gin.Context, slug string, params GetPublicEstablishmentLogoParams)
@@ -1465,6 +1776,31 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishment(c *gin.Context) {
 	siw.Handler.GetPublicEstablishment(c, slug)
 }
 
+// PostPublicAppointment operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicAppointment(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicAppointment(c, slug)
+}
+
 // GetPublicEstablishmentAvailability operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Context) {
 
@@ -1488,6 +1824,31 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Con
 	}
 
 	siw.Handler.GetPublicEstablishmentAvailability(c, slug)
+}
+
+// GetPublicBookingOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicBookingOptions(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPublicBookingOptions(c, slug)
 }
 
 // GetPublicEstablishmentLogo operation middleware
@@ -1718,7 +2079,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments", wrapper.PostPublicAppointment)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
+	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)
 	router.POST(options.BaseURL+"/services", wrapper.PostServices)

@@ -246,6 +246,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/establishments/{slug}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirma um agendamento público
+         * @description Exige origem confiável. A mesma operação confirmada devolve a reserva persistida. Cada IP pode enviar até 10 solicitações válidas por minuto, compartilhadas entre estabelecimentos.
+         */
+        post: operations["postPublicAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/establishments/{slug}/booking-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta o catálogo público de agendamento
+         * @description Exige publicação e acesso ativo à agenda. Inclui serviços ativos com ao menos um profissional ativo e associado.
+         */
+        get: operations["getPublicBookingOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/establishments/{slug}/availability": {
         parameters: {
             query?: never;
@@ -255,7 +295,7 @@ export interface paths {
         };
         /**
          * Consulta horários disponíveis para um profissional, serviço e dia
-         * @description A data é civil no fuso do estabelecimento. A consulta exige um par elegível e acesso ativo à agenda. Cada IP pode consultar até 60 vezes em uma janela móvel de um minuto, compartilhada entre estabelecimentos. Os horários refletem a jornada e descontam os bloqueios não cancelados que sobreponham o atendimento.
+         * @description A data é civil no fuso do estabelecimento. A consulta exige um par elegível e acesso ativo à agenda. Cada IP pode consultar até 60 vezes em uma janela móvel de um minuto, compartilhada entre estabelecimentos. Os horários refletem a jornada e descontam bloqueios não cancelados e agendamentos no estado scheduled que sobreponham o atendimento.
          */
         get: operations["getPublicEstablishmentAvailability"];
         put?: never;
@@ -392,7 +432,7 @@ export interface paths {
         put?: never;
         /**
          * Cria um bloqueio pontual para o profissional
-         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Se o novo intervalo sobrepuser agendamentos, exige decidir entre manter ou cancelar todos. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
          */
         post: operations["postProfessionalScheduleBlock"];
         delete?: never;
@@ -419,7 +459,7 @@ export interface paths {
         head?: never;
         /**
          * Edita um bloqueio e preserva a revisão anterior
-         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Antes do início, os dois horários podem mudar. Em andamento, preserve o início e informe um fim futuro se quiser alterá-lo. Bloqueios encerrados ou cancelados são somente leitura. Campos omitidos preservam o valor. Repetir os valores atuais não cria revisão.
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Em andamento, preserve o início. Uma edição efetiva sobre agendamentos exige decisão de impacto para o intervalo resultante e a versão do bloqueio. A confirmação continua vinculada à versão se o impacto desaparecer. Campos omitidos preservam o valor. Repetir uma confirmação aplicada não cria revisão nem repete cancelamentos.
          */
         patch: operations["patchProfessionalScheduleBlock"];
         trace?: never;
@@ -605,12 +645,31 @@ export interface components {
             ends_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             /** @description Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência. */
             reason?: string | null;
+            impact_confirmation?: components["schemas"]["ScheduleBlockImpactConfirmation"];
+        };
+        ScheduleBlockImpactConfirmation: {
+            /** @description Referência opaca retornada no conflito de impacto da mesma operação. */
+            reference: string;
+            /** @enum {string} */
+            decision: "keep_all" | "cancel_all";
+            /** @description Justificativa interna obrigatória para cancelar todos os agendamentos. Omita ao manter todos. */
+            justification?: string;
+        };
+        ScheduleBlockImpactConflict: {
+            /** @enum {string} */
+            code: "appointment_impact";
+            message: string;
+            request_id: string;
+            affected_count: number;
+            /** @description Referência opaca vinculada à operação, ao intervalo, ao conjunto de agendamentos e, na edição, à versão do bloqueio. */
+            impact_reference: string;
         };
         EditProfessionalScheduleBlockRequest: {
             starts_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             ends_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             /** @description Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual. */
             reason?: string | null;
+            impact_confirmation?: components["schemas"]["ScheduleBlockImpactConfirmation"];
         };
         ProfessionalScheduleBlock: {
             /** Format: uuid */
@@ -648,6 +707,8 @@ export interface components {
             operation_key: string;
         };
         ProfessionalScheduleBlockEditConflict: components["schemas"]["ErrorResponse"] & {
+            /** @description Versão atual do bloqueio, presente quando o código é block_changed. */
+            current_block?: components["schemas"]["ProfessionalScheduleBlock"];
             /**
              * Format: date-time
              * @description Início atual em UTC, presente quando o código é block_started.
@@ -871,6 +932,80 @@ export interface components {
             label: string;
             /** Format: uri */
             url: string;
+        };
+        PublicAppointmentInput: {
+            /**
+             * Format: uuid
+             * @description UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+             */
+            operation_key: string;
+            /** Format: uuid */
+            service_id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /**
+             * Format: date-time
+             * @description Instante concreto do início escolhido, em RFC 3339.
+             */
+            starts_at: string;
+            /** @description Identificador IANA usado na seleção do horário. */
+            time_zone: string;
+            /** Format: int32 */
+            expected_price_cents: number;
+            /** Format: int32 */
+            expected_duration_minutes: number;
+            name: string;
+            /** @description Telefone fixo ou celular brasileiro com DDD. */
+            phone: string;
+        };
+        PublicAppointmentTerms: {
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+        };
+        PublicAppointmentConfirmation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            time_zone: string;
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+        };
+        PublicAppointmentConflictResponse: {
+            /** @enum {string} */
+            code: "terms_changed" | "time_zone_changed" | "slot_unavailable" | "operation_conflict" | "appointment_not_scheduled";
+            message: string;
+            request_id: string;
+            /** @description Termos vigentes, presentes quando o código é terms_changed. */
+            current_terms?: components["schemas"]["PublicAppointmentTerms"];
+            /** @description Presente quando o código é terms_changed e indica se o intervalo ainda cabe com os termos atualizados. */
+            slot_available?: boolean;
+        };
+        PublicBookingOptionsResponse: {
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            services: components["schemas"]["PublicBookableService"][];
+        };
+        PublicBookableService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+            professionals: components["schemas"]["PublicBookableProfessional"][];
+        };
+        PublicBookableProfessional: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         PublicAvailabilityResponse: {
             /** Format: date */
@@ -1436,6 +1571,157 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    postPublicAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAppointmentInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva confirmada ou confirmação persistida de uma operação repetida cuja reserva continua agendada */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentConfirmation"];
+                };
+            };
+            /** @description Corpo da solicitação inválido */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Agenda indisponível ou origem não confiável. Código schedule_unavailable ou csrf_failed. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento ausente ou não publicável, ou par inelegível. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alteração de termos ou fuso, horário indisponível, reutilização da chave com outros dados ou repetição de uma reserva que deixou de estar agendada */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna ao confirmar a reserva */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getPublicBookingOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catálogo do estabelecimento, com lista vazia quando não existem pares elegíveis */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBookingOptionsResponse"];
+                };
+            };
+            /** @description Estabelecimento publicável sem acesso ativo à agenda. Código schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento inexistente ou não publicável. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna na consulta do catálogo */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getPublicEstablishmentAvailability: {
         parameters: {
             query: {
@@ -1846,13 +2132,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description O fuso mudou desde a consulta. Código time_zone_changed. */
+            /** @description O fuso mudou ou o impacto sobre os agendamentos precisa de uma decisão atualizada. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["ErrorResponse"] | components["schemas"]["ScheduleBlockImpactConflict"];
                 };
             };
             /** @description Corpo acima de 8192 bytes. Código request_too_large. */
@@ -1896,13 +2182,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Bloqueio já iniciou e o início foi alterado (block_started), ou está disponível somente para consulta (block_read_only). */
+            /** @description Bloqueio iniciado, somente para consulta ou alterado desde a decisão, ou impacto sobre agendamentos que exige confirmação. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProfessionalScheduleBlockEditConflict"];
+                    "application/json": components["schemas"]["ProfessionalScheduleBlockEditConflict"] | components["schemas"]["ScheduleBlockImpactConflict"];
                 };
             };
             /** @description Corpo acima de 8192 bytes. Código request_too_large. */

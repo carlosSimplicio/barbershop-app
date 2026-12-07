@@ -2,7 +2,10 @@ package blocks
 
 import (
 	"context"
+	"crypto/subtle"
+	"encoding/json"
 	"errors"
+	"strconv"
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/auth"
@@ -10,18 +13,35 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func (store *PostgresStore) Edit(ctx context.Context, principal auth.Principal, professionalID, blockID uuid.UUID, edit editBlock, revalidate validateWrite) (Block, error) {
+const editConfirmationDomain = "schedule-block:edit-confirmation"
+
+func (store *PostgresStore) Edit(ctx context.Context, principal auth.Principal, professionalID, blockID uuid.UUID, input EditInput, edit editBlock, revalidate validateWrite) (Block, error) {
 	return store.withLockedBlock(ctx, principal, professionalID, blockID, revalidate,
 		func(queries *db.Queries, target blockTarget, row db.LockScheduleBlockRow) (Block, error) {
 			current := storedBlock(row.ID, row.StartsAt, row.EndsAt, row.Reason, row.CancelledAt)
+			reference, digest, replay, err := store.editConfirmation(ctx, queries, target, row.ID, input)
+			if err != nil {
+				return current, err
+			}
+			if replay {
+				return current, nil
+			}
 			updated, changedAt, err := edit(current, row.TimeZone)
 			if err != nil {
 				return Block{}, err
 			}
 			if updated.StartsAt.Equal(current.StartsAt) && updated.EndsAt.Equal(current.EndsAt) && dbReason(updated.Reason) == row.Reason {
+				if input.Impact != nil {
+					return current, ErrBlockChanged
+				}
 				return current, nil
+			}
+			affected, err := store.checkImpact(ctx, queries, target, impactOperation{kind: "edit", id: blockID, version: strconv.FormatInt(row.RevisionNumber, 10)}, updated, input.Impact)
+			if err != nil {
+				return current, err
 			}
 
 			result, err := queries.UpdateScheduleBlock(ctx, db.UpdateScheduleBlockParams{
@@ -36,11 +56,41 @@ func (store *PostgresStore) Edit(ctx context.Context, principal auth.Principal, 
 				ChangedBy: target.actor, ChangedAt: dbTime(changedAt),
 				PreviousStartsAt: row.StartsAt, PreviousEndsAt: row.EndsAt, PreviousReason: row.Reason,
 				StartsAt: result.StartsAt, EndsAt: result.EndsAt, Reason: result.Reason,
+				ImpactReference: reference, ImpactRequestDigest: digest,
 			}); err != nil {
+				return Block{}, err
+			}
+			if err := cancelImpact(ctx, queries, principal, professionalID, blockID, affected, changedAt, input.Impact); err != nil {
 				return Block{}, err
 			}
 			return storedBlock(result.ID, result.StartsAt, result.EndsAt, result.Reason, result.CancelledAt), nil
 		})
+}
+
+func (store *PostgresStore) editConfirmation(ctx context.Context, queries *db.Queries, target blockTarget, blockID pgtype.UUID, input EditInput) (pgtype.Text, []byte, bool, error) {
+	if input.Impact == nil {
+		return pgtype.Text{}, nil, false, nil
+	}
+	reference := pgtype.Text{String: input.Impact.Reference, Valid: true}
+	// Preserve the submitted fields so a replay is independent of later block changes.
+	payload, err := json.Marshal([]any{input.StartsAt, input.EndsAt, input.Reason, input.Impact.Decision, input.Impact.Justification})
+	if err != nil {
+		return pgtype.Text{}, nil, false, err
+	}
+	digest := store.impactKeys.Key(editConfirmationDomain, string(payload))
+	stored, err := queries.GetScheduleBlockEditConfirmation(ctx, db.GetScheduleBlockEditConfirmationParams{
+		EstablishmentID: target.tenant, BlockID: blockID, ChangedBy: target.actor, ImpactReference: reference,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reference, digest, false, nil
+	}
+	if err != nil {
+		return pgtype.Text{}, nil, false, err
+	}
+	if subtle.ConstantTimeCompare(stored, digest) != 1 {
+		return pgtype.Text{}, nil, false, ErrBlockChanged
+	}
+	return reference, digest, true, nil
 }
 
 func (store *PostgresStore) Cancel(ctx context.Context, principal auth.Principal, professionalID, blockID uuid.UUID, cancel cancelBlock, revalidate validateWrite) (Block, error) {
@@ -91,7 +141,7 @@ func (store *PostgresStore) withLockedBlock(ctx context.Context, principal auth.
 	}
 	block, err := apply(queries, target, row)
 	if err != nil {
-		return Block{}, err
+		return block, err
 	}
 	if err := revalidate(ctx, entitlementStore); err != nil {
 		return Block{}, err

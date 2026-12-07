@@ -4,7 +4,7 @@ Roteiro manual das funcionalidades já entregues. Execute os fluxos na ordem ind
 
 As referências são [escopo implementado](implementation-scope.md), [regras do produto](product.md), [arquitetura](architecture.md), [operação](operations.md) e [OpenAPI](../backend/openapi/openapi.yaml). Atualize este roteiro quando uma nova funcionalidade for entregue.
 
-Agenda, disponibilidade, clientes, comissões, atendimentos, financeiro e contratação/renovação de assinatura ainda não estão entregues. A associação profissional–serviço já está disponível pela API e no painel. Os limites de agenda já podem ser configurados, mas sua aplicação depende desses fluxos futuros. A página pública atual é informativa.
+A página pública já permite escolher e confirmar um agendamento, com cliente identificado pelo telefone e limites de antecedência e horizonte. A agenda operacional, as alterações públicas pelo cliente, os atendimentos, as comissões, o financeiro e a contratação ou renovação de assinatura permanecem em escopos futuros.
 
 ## Como executar e preparar os dados
 
@@ -334,6 +334,26 @@ Use um profissional fictício do estabelecimento A com a troca obrigatória de s
 - [ ] Repita os dois acessos em telas estreitas (320 px e 375 px). Percorra início, fim, adicionar, remover e salvar por teclado e toque. Confira alvos de toque, foco visível, campos e ações sem rolagem horizontal e os botões “Salvar” e “Cancelar” alinhados na modal.
 - [ ] Com mais de 20 períodos em um dia, altere um horário, troque de página e volte para confirmar o rascunho. Adicione um período e confira o foco em “Início”, inclusive se for criada uma nova página. Tente salvar com um campo inválido em outra página e confira a abertura da página e o foco no campo. Corrija e salve a semana inteira. Após confirmar, confira que “Salvar” fica desabilitado até uma nova edição.
 - [ ] Após a expiração simulada do trial, confira a consulta nos dois acessos e o salvamento desabilitado. O proprietário também deve conseguir abrir a jornada de um profissional inativo.
+
+## Fluxo 16 — Seleção de horário na página pública
+
+- [ ] Com um serviço associado a um profissional ativo com jornada, abrir a página pública em 320 px e 375 px. Percorrer serviço, profissional, data e horário com Tab, Shift+Tab e as teclas nativas de cada controle. Conferir foco visível, seleção de horário por teclado e ausência de rolagem horizontal.
+- [ ] Escolher um horário e confirmar com nome e telefone fictícios. Conferir resumo e limpeza do formulário. Em outra aba anônima, verificar que o horário confirmado saiu da oferta.
+- [ ] Em outra reserva, alterar preço ou duração no painel entre a seleção e o envio. Conferir termos atualizados e confirmar de novo. Se o novo intervalo já estiver ocupado, escolher outro horário com o rascunho preservado.
+
+## Fluxo 17 — Reserva pública e impacto de bloqueios
+
+- [ ] Preparar dois estabelecimentos descartáveis A e B. Em cada um, publicar o perfil, associar um serviço ativo a um profissional ativo e criar uma jornada com vagas. Reservar o mesmo horário em ambos com telefone fictício. Cada perfil deve oferecer somente seu catálogo.
+- [ ] Em A, selecionar um horário em duas abas anônimas e confirmar em uma. Na outra, enviar o formulário e verificar o conflito. Escolher outra vaga e confirmar com o rascunho preservado.
+- [ ] Em A, selecionar uma vaga e preencher nome e telefone fictícios. Alterar preço ou duração do serviço pelo painel antes de confirmar. Se a vaga ainda comportar o serviço, conferir os termos atualizados, enviar novamente e conferir os valores na confirmação. Repetir aumentando a duração até a vaga deixar de caber e verificar que a página atualiza as vagas, pede outra escolha e conserva nome e telefone.
+- [ ] No painel de A, criar um bloqueio sobre uma reserva. A primeira tentativa deve mostrar a contagem. Voltar deve preservar o formulário e devolver o foco. Selecionar “Manter todas”, conferir o bloqueio na lista e verificar a persistência das reservas e a ausência de novas vagas no intervalo.
+- [ ] Como profissional de A em Minha jornada, editar um bloqueio para abranger outra reserva. Selecionar “Cancelar todas”, testar a justificativa vazia e enviar uma justificativa fictícia. Conferir intervalo atualizado, auditoria do cancelamento e persistência das reservas de B. Repetir criação e edição com a outra decisão usando reservas fictícias novas.
+- [ ] Em A, copiar pelo DevTools o corpo de uma reserva confirmada e cancelá-la por um bloqueio com “Cancelar todas”. Repetir pela API o mesmo POST, com origem confiável, e conferir `409 appointment_not_scheduled` sem nova reserva. Repetir com outro nome e conferir `409 operation_conflict`.
+- [ ] Com uma confirmação de impacto aberta, mudar o conjunto de agendamentos em outra sessão. Conferir que o painel pede nova decisão com o impacto atual. Em tela estreita, percorrer a confirmação por teclado e verificar que “Voltar” devolve o foco e preserva o rascunho.
+- [ ] Com uma confirmação de edição aberta, alterar o bloqueio em outra sessão e cancelar a última reserva afetada com outro bloqueio. Enviar a confirmação antiga e conferir que o bloqueio mais recente continua gravado. Verificar se o editor mostra o intervalo e o motivo atuais, mantém os campos editados no rascunho e aguarda novo envio.
+- [ ] Expirar o trial de A conforme o fluxo 12. Conferir que o perfil de A continua acessível, o catálogo e a criação informam agenda indisponível e B continua agendando.
+
+A contagem e os alertas de desativação de serviços e profissionais ficam para o roteiro da agenda operacional.
 
 ## Registro da rodada
 

@@ -3,11 +3,17 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { getPublicEstablishment } from "@/lib/establishment/public-establishment-server";
 import EstablishmentPage, { generateMetadata } from "./page";
 
+const { getPublicBookingOptions, refresh } = vi.hoisted(() => ({
+  getPublicBookingOptions: vi.fn(),
+  refresh: vi.fn(),
+}));
 vi.mock("@/lib/establishment/public-establishment-server", () => ({
   getPublicEstablishment: vi.fn(),
+  getPublicBookingOptions,
   getServerConfig: () => ({ publicAppUrl: "https://example.test" }),
 }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
@@ -20,20 +26,35 @@ const profile = {
 const props = { params: Promise.resolve({ establishmentSlug: profile.slug }) };
 beforeEach(() => {
   vi.mocked(getPublicEstablishment).mockReset().mockResolvedValue(profile);
+  getPublicBookingOptions
+    .mockReset()
+    .mockResolvedValue({ state: "unavailable" });
 });
-test("renders identification and canonical metadata without empty sections or scheduling controls", async () => {
+test("preserves the public profile and metadata with an unavailable schedule", async () => {
   render(await EstablishmentPage(props));
   expect(screen.getByRole("heading", { name: profile.name })).toBeVisible();
   expect(
     screen.getByRole("img", { name: `Logo de ${profile.name}` }),
   ).toHaveAttribute("src", profile.logo_url);
-  expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  expect(screen.getByText("Agenda indisponível")).toBeVisible();
+  expect(
+    screen.queryByRole("region", { name: "Endereço" }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
   expect(await generateMetadata(props)).toMatchObject({
     title: profile.name,
     alternates: { canonical: "https://example.test/estudio-exemplo" },
   });
+});
+test("loads the booking catalog on the server and preserves the profile on a temporary catalog error", async () => {
+  getPublicBookingOptions.mockResolvedValue({ state: "error" });
+  render(await EstablishmentPage(props));
+  expect(getPublicBookingOptions).toHaveBeenCalledWith(profile.slug);
+  expect(screen.getByRole("heading", { name: profile.name })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Tentar novamente" }),
+  ).toBeVisible();
 });
 test("renders only filled optional data, preserving plain text and link order", async () => {
   vi.mocked(getPublicEstablishment).mockResolvedValue({

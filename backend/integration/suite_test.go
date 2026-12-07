@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"barbershop-app/backend/internal/appointments"
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/auth/password_recovery"
 	"barbershop-app/backend/internal/auth/security"
@@ -201,7 +202,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	professionalServices := offerings.NewService(professionalServicesStore, entitlementService)
 	professionalScheduleStore := schedule.NewPostgresStore(integrationPool)
 	professionalSchedule := schedule.NewService(professionalScheduleStore, entitlementService)
-	scheduleBlocksStore := blocks.NewPostgresStore(integrationPool)
+	scheduleBlocksStore := blocks.NewPostgresStore(integrationPool, rateKeys)
 	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(integrationPool)
 	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)
@@ -210,6 +211,10 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	publicAvailabilityStore := availability.NewPostgresStore(integrationPool)
 	publicAvailabilityLimiter := ratelimit.New(rateLimitStore, rateKeys)
 	publicAvailability := availability.NewService(publicAvailabilityStore, publicAvailabilityLimiter, entitlementService, availabilityClock)
+	appointmentStore := appointments.NewPostgresStore(integrationPool)
+	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, availabilityClock)
+	appointmentLimiter := ratelimit.New(rateLimitStore, rateKeys)
+	appointmentCreation := appointments.NewCreationService(appointmentStore, appointmentLimiter, rateKeys, entitlementService, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -221,6 +226,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
 		availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns),
+		appointments.NewHandler(bookingOptions, appointmentCreation),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

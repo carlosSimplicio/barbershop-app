@@ -1,0 +1,56 @@
+-- name: InsertAppointment :one
+INSERT INTO appointments (establishment_id, client_id, service_id, professional_id,
+    starts_at, ends_at, price_cents, duration_minutes, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE(sqlc.narg(created_at), statement_timestamp()))
+RETURNING id, starts_at, ends_at, price_cents, duration_minutes;
+
+-- name: GetAppointmentCreation :one
+SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
+       appointment.duration_minutes, appointment.state, operation.request_digest
+FROM appointment_creation_operations AS operation
+JOIN appointments AS appointment
+  ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
+WHERE operation.establishment_id = $1 AND operation.operation_key = $2;
+
+-- name: RecordAppointmentCreation :exec
+INSERT INTO appointment_creation_operations (establishment_id, operation_key, appointment_id, request_digest)
+VALUES ($1, $2, $3, $4);
+
+-- name: LockPublicBookingPair :one
+SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
+FROM professional_services AS pair
+JOIN services AS service ON (service.id, service.establishment_id) = (pair.service_id, pair.establishment_id)
+JOIN establishments AS establishment ON establishment.id = pair.establishment_id
+WHERE pair.establishment_id = sqlc.arg(establishment_id) AND pair.professional_id = sqlc.arg(professional_id)
+  AND pair.service_id = sqlc.arg(service_id) AND pair.active AND service.active
+FOR SHARE OF service, pair;
+
+-- name: CancelAppointmentsForBlock :execrows
+WITH canceled AS (
+    UPDATE appointments AS appointment
+    SET state = 'canceled'
+    FROM professional_schedule_blocks AS block
+    WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+      AND appointment.professional_id = sqlc.arg(professional_id)
+      AND appointment.id = ANY(sqlc.arg(appointment_ids)::uuid[])
+      AND appointment.state = 'scheduled'
+      AND block.establishment_id = appointment.establishment_id
+      AND block.professional_id = appointment.professional_id
+      AND block.id = sqlc.arg(block_id) AND block.cancelled_at IS NULL
+      AND tstzrange(appointment.starts_at, appointment.ends_at, '[)') && tstzrange(block.starts_at, block.ends_at, '[)')
+    RETURNING appointment.id, appointment.establishment_id
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, block_id,
+    changed_by, changed_at, reason, previous_state, new_state)
+SELECT establishment_id, id, sqlc.arg(block_id), sqlc.arg(changed_by), sqlc.arg(changed_at),
+    sqlc.arg(reason), 'scheduled', 'canceled'
+FROM canceled;
+
+-- name: ListScheduledAppointmentImpact :many
+SELECT id
+FROM appointments
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND professional_id = sqlc.arg(professional_id)
+  AND state = 'scheduled'
+  AND tstzrange(starts_at, ends_at, '[)') && tstzrange(sqlc.arg(starts_at)::timestamptz, sqlc.arg(ends_at)::timestamptz, '[)')
+ORDER BY id;

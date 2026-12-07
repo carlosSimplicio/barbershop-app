@@ -182,6 +182,53 @@ test("consulta os bloqueios de um inativo em leitura e restaura o foco e o rascu
   expect(updateProfessional).not.toHaveBeenCalled();
 });
 
+test("permite ao proprietário revisar o bloqueio sem perder os dois rascunhos", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(blocksPage(ana.id, { canWrite: true }))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "appointment_impact",
+          message: "Confira o impacto",
+          request_id: "test",
+          affected_count: 2,
+          impact_reference: "test",
+        },
+        { status: 409 },
+      ),
+    );
+  render(<ProfessionalsWorkspace />);
+  const edit = await openEdit("Ana");
+  const name = within(edit).getByLabelText("Nome do profissional");
+  fireEvent.change(name, { target: { value: "Cadastro em edição" } });
+  fireEvent.click(within(edit).getByRole("button", { name: "Bloqueios" }));
+  const list = within(screen.getByRole("dialog", { name: "Bloqueios de Ana" }));
+  fireEvent.click(await list.findByRole("button", { name: "Novo bloqueio" }));
+  const form = within(screen.getByRole("dialog", { name: "Novo bloqueio" }));
+  fireEvent.change(form.getByLabelText("Início"), {
+    target: { value: "2030-04-03T10:00" },
+  });
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-03T12:00" },
+  });
+  fireEvent.change(form.getByLabelText("Motivo"), {
+    target: { value: "Bloqueio em edição" },
+  });
+  const save = form.getByRole("button", { name: "Salvar" });
+  fireEvent.click(save);
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  fireEvent.click(impact.getByRole("button", { name: "Voltar" }));
+  expect(save).toHaveFocus();
+  expect(form.getByLabelText("Motivo")).toHaveValue("Bloqueio em edição");
+  expect(name).toHaveValue("Cadastro em edição");
+  expect(
+    fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(1);
+});
+
 test("trocar filtro e profissional aborta leituras e descarta respostas obsoletas", async () => {
   let resolveUpcoming!: (page: Response) => void;
   let resolveHistory!: (page: Response) => void;

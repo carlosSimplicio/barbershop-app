@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Feedback,
@@ -17,7 +17,10 @@ import {
   cancelScheduleBlock,
   createScheduleBlock,
   editScheduleBlock,
+  readScheduleBlockImpact,
   type ScheduleBlock,
+  type ScheduleBlockImpact,
+  type ScheduleBlockImpactConfirmation,
   type ScheduleBlocksPage,
   type ScheduleBlocksQuery,
 } from "@/lib/professionals/schedule-blocks-api";
@@ -34,6 +37,7 @@ import {
   ScheduleBlockForm,
   type ScheduleBlockSubmission,
 } from "./schedule-block-form";
+import { ScheduleBlockImpactDialog } from "./schedule-block-impact-dialog";
 import { useScheduleBlocksList } from "./use-schedule-blocks-list";
 import styles from "./schedule-blocks.module.css";
 
@@ -50,7 +54,7 @@ type Props = {
 type Notice = {
   title: string;
   variant: "error" | "success";
-  detail?: string;
+  detail?: ReactNode;
   startInPast?: true;
   blockReadOnly?: true;
 };
@@ -65,6 +69,13 @@ type Mutation<TBlock extends ScheduleBlock> = {
   needsRefresh: (block: ScheduleBlock, page: ScheduleBlocksPage) => boolean;
   success: string;
   failure: string;
+  submission?: ScheduleBlockSubmission;
+};
+type ImpactPrompt = {
+  impact: ScheduleBlockImpact;
+  submission: ScheduleBlockSubmission;
+  collectingReason: boolean;
+  justification: string;
 };
 
 export function ScheduleBlocks(props: Props) {
@@ -88,8 +99,11 @@ function ScheduleBlocksRequest({
   const [writeRefused, setWriteRefused] = useState(false);
   const [dialog, setDialog] = useState<BlockDialog | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [impactPrompt, setImpactPrompt] = useState<ImpactPrompt | null>(null);
   const listPanel = useRef<HTMLElement>(null);
   const dialogAction = useRef<HTMLButtonElement | null>(null);
+  const formSave = useRef<HTMLButtonElement>(null);
+  const formRoot = useRef<HTMLFormElement>(null);
   const lastAttempt = useRef<{ signature: string; key: string } | null>(null);
   const { begin, isPending, submitting } = useMutationRequest(onBusyChange);
 
@@ -105,6 +119,7 @@ function ScheduleBlocksRequest({
   } = useScheduleBlocksList(professionalId, () => {
     lastAttempt.current = null;
     setDialog(null);
+    setImpactPrompt(null);
     setNotice(null);
     onUnauthorized?.();
   });
@@ -126,10 +141,17 @@ function ScheduleBlocksRequest({
   const dialogReadOnly = notice?.blockReadOnly === true;
 
   function closeDialog() {
-    if (isPending()) return;
+    if (isPending() || impactPrompt) return;
     setDialog(null);
+    setImpactPrompt(null);
     setNotice(null);
     lastAttempt.current = null;
+  }
+
+  function closeImpact() {
+    if (isPending()) return;
+    setImpactPrompt(null);
+    setNotice((current) => (current?.blockReadOnly ? current : null));
   }
 
   function openForm(trigger: HTMLButtonElement, original?: ScheduleBlock) {
@@ -149,12 +171,16 @@ function ScheduleBlocksRequest({
     setDialog(next);
   }
 
-  function save(submission: ScheduleBlockSubmission) {
-    if (dialog?.kind !== "form") return;
+  function save(
+    submission: ScheduleBlockSubmission,
+    confirmation?: ScheduleBlockImpactConfirmation,
+  ) {
+    if (dialog?.kind !== "form" || (impactPrompt && !confirmation)) return;
     const { original, timeZone } = dialog;
     if (submission.kind === "create") {
       const { values } = submission;
       void mutate({
+        submission,
         send: (signal) =>
           createScheduleBlock(
             professionalId,
@@ -162,6 +188,7 @@ function ScheduleBlocksRequest({
               ...values,
               time_zone: timeZone,
               operation_key: operationKey(timeZone, values),
+              impact_confirmation: confirmation,
             },
             signal,
           ),
@@ -179,18 +206,26 @@ function ScheduleBlocksRequest({
     if (!original) return;
     const { changes } = submission;
     void mutate({
+      submission,
       blockId: original.id,
       send: (signal) =>
-        editScheduleBlock(professionalId, original.id, changes, signal),
+        editScheduleBlock(
+          professionalId,
+          original.id,
+          { ...changes, impact_confirmation: confirmation },
+          signal,
+        ),
       status: 200,
       accepts: (block) =>
         block.id === original.id &&
-        (changes.starts_at === undefined ||
-          Date.parse(block.starts_at) === Date.parse(changes.starts_at)) &&
-        (changes.ends_at === undefined ||
-          Date.parse(block.ends_at) === Date.parse(changes.ends_at)) &&
-        (changes.reason === undefined ||
-          (block.reason ?? null) === changes.reason),
+        // A confirmed replay returns the current block, including subsequent edits.
+        (confirmation !== undefined ||
+          ((changes.starts_at === undefined ||
+            Date.parse(block.starts_at) === Date.parse(changes.starts_at)) &&
+            (changes.ends_at === undefined ||
+              Date.parse(block.ends_at) === Date.parse(changes.ends_at)) &&
+            (changes.reason === undefined ||
+              (block.reason ?? null) === changes.reason))),
       needsRefresh: (block, page) =>
         isHistoryBlock(block) ||
         (block.starts_at !==
@@ -238,6 +273,70 @@ function ScheduleBlocksRequest({
         return;
       }
       if (
+        mutation.submission &&
+        result.state === "error" &&
+        result.status === 409
+      ) {
+        const impact = readScheduleBlockImpact(result.error);
+        if (impact) {
+          const submission = mutation.submission;
+          setImpactPrompt((previous) => ({
+            impact,
+            submission,
+            collectingReason: false,
+            justification: previous?.justification ?? "",
+          }));
+          return;
+        }
+        if (result.error.code === "block_changed") {
+          setImpactPrompt(null);
+          const current =
+            "current_block" in result.error ? result.error.current_block : null;
+          if (
+            dialog?.kind !== "form" ||
+            !isScheduleBlock(current) ||
+            current.id !== dialog.original?.id
+          ) {
+            setNotice({
+              title: mutation.failure,
+              detail:
+                "Feche o formulário e atualize a lista antes de editar novamente.",
+              variant: "error",
+              blockReadOnly: true,
+            });
+            return;
+          }
+          setDialog({ ...dialog, original: current });
+          reconcile(current, mutation.needsRefresh);
+          const readOnly = isHistoryBlock(current);
+          setNotice({
+            title: "O bloqueio mudou",
+            detail: (
+              <>
+                <p>
+                  {readOnly
+                    ? "Este bloqueio está disponível somente para consulta."
+                    : "Confira os dados atuais antes de salvar seu rascunho."}
+                </p>
+                <p>
+                  {formatBlockInterval(
+                    current,
+                    blockFormatter(dialog.timeZone),
+                  )}
+                </p>
+                <p>
+                  <strong>Motivo atual</strong>{" "}
+                  {current.reason ?? "Sem motivo informado"}
+                </p>
+              </>
+            ),
+            variant: "error",
+            blockReadOnly: readOnly ? true : undefined,
+          });
+          return;
+        }
+      }
+      if (
         dialog?.kind === "form" &&
         result.state === "error" &&
         result.status === 400 &&
@@ -247,6 +346,7 @@ function ScheduleBlocksRequest({
             field === "starts_at" && code === "start_in_past",
         )
       ) {
+        setImpactPrompt(null);
         setNotice({
           title: mutation.failure,
           variant: "error",
@@ -301,6 +401,7 @@ function ScheduleBlocksRequest({
             ...currentInterval,
           },
         });
+        setImpactPrompt(null);
         failure(
           "O bloqueio começou e o início foi preservado. Confira o fim e o motivo antes de salvar.",
         );
@@ -332,6 +433,7 @@ function ScheduleBlocksRequest({
         return;
       }
       lastAttempt.current = null;
+      setImpactPrompt(null);
       setDialog(null);
       setNotice({
         variant: "success",
@@ -414,24 +516,52 @@ function ScheduleBlocksRequest({
             dialog.kind === "cancellation" ? dialog.interval : undefined
           }
           onClose={closeDialog}
-          closeDisabled={submitting}
+          closeDisabled={submitting || Boolean(impactPrompt)}
           returnFocusRef={dialogAction}
           fallbackFocusRef={listPanel}
         >
           {dialog.kind === "form" ? (
-            <ScheduleBlockForm
-              timeZone={dialog.timeZone}
-              initial={dialog.original}
-              disabled={!writable || busy || dialogReadOnly}
-              submitting={submitting}
-              notice={feedback}
-              startInPast={notice?.startInPast}
-              onStartChange={() => {
-                if (notice?.startInPast) setNotice(null);
-              }}
-              onSave={save}
-              onCancel={closeDialog}
-            />
+            <>
+              <ScheduleBlockForm
+                timeZone={dialog.timeZone}
+                initial={dialog.original}
+                disabled={
+                  !writable || busy || dialogReadOnly || Boolean(impactPrompt)
+                }
+                submitting={submitting}
+                notice={impactPrompt ? undefined : feedback}
+                startInPast={notice?.startInPast}
+                onStartChange={() => {
+                  if (notice?.startInPast) setNotice(null);
+                }}
+                onSave={save}
+                onCancel={closeDialog}
+                saveRef={formSave}
+                formRef={formRoot}
+              />
+              {impactPrompt ? (
+                <ScheduleBlockImpactDialog
+                  impact={impactPrompt.impact}
+                  collectingReason={impactPrompt.collectingReason}
+                  justification={impactPrompt.justification}
+                  disabled={!writable || busy || dialogReadOnly}
+                  submitting={submitting}
+                  notice={feedback}
+                  returnFocusRef={formSave}
+                  fallbackFocusRef={formRoot}
+                  onClose={closeImpact}
+                  onRequestReason={() =>
+                    setImpactPrompt({ ...impactPrompt, collectingReason: true })
+                  }
+                  onJustificationChange={(justification) =>
+                    setImpactPrompt({ ...impactPrompt, justification })
+                  }
+                  onConfirm={(confirmation) =>
+                    save(impactPrompt.submission, confirmation)
+                  }
+                />
+              ) : null}
+            </>
           ) : (
             <>
               <p>Você poderá consultar este bloqueio no histórico.</p>

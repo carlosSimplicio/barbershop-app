@@ -28,6 +28,15 @@ LEFT JOIN LATERAL (
       AND block.cancelled_at IS NULL
       AND tstzrange(block.starts_at, block.ends_at, '[)') && candidate.during
     LIMIT 1
-) AS conflict ON true
-WHERE conflict.overlaps IS NULL
+) AS block_conflict ON true
+LEFT JOIN LATERAL (
+    SELECT true AS overlaps
+    FROM appointments AS appointment
+    WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+      AND appointment.professional_id = sqlc.arg(professional_id)
+      AND appointment.state = 'scheduled'
+      AND tstzrange(appointment.starts_at, appointment.ends_at, '[)') && candidate.during
+    LIMIT 1
+) AS appointment_conflict ON true
+WHERE block_conflict.overlaps IS NULL AND appointment_conflict.overlaps IS NULL
 ORDER BY candidate.candidate_number;
