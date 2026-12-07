@@ -35,7 +35,7 @@ func (store *PostgresPublicEstablishmentStore) FindPublicEstablishmentBySlug(ctx
 	if err != nil {
 		return PublicEstablishment{}, fmt.Errorf("query public establishment by slug: %w", err)
 	}
-	return PublicEstablishment{ID: uuid.UUID(row.ID.Bytes).String(), Name: row.Name, Slug: row.Slug}, nil
+	return PublicEstablishment{ID: uuid.UUID(row.ID.Bytes).String(), Name: row.Name, Slug: row.Slug, TimeZone: row.TimeZone}, nil
 }
 
 func (store *PostgresPublicEstablishmentStore) FindPublicEstablishmentProfile(ctx context.Context, establishmentID, slug string) (PublicEstablishmentProfile, error) {

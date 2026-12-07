@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"barbershop-app/backend/internal/appointments"
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/auth/password_recovery"
 	"barbershop-app/backend/internal/auth/security"
@@ -143,6 +144,8 @@ func run() error {
 	publicAvailabilityStore := availability.NewPostgresStore(pool)
 	publicAvailabilityLimiter := ratelimit.New(rateLimitStore, rateKeys)
 	publicAvailability := availability.NewService(publicAvailabilityStore, publicAvailabilityLimiter, entitlementService, time.Now)
+	appointmentStore := appointments.NewPostgresStore(pool)
+	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -154,6 +157,7 @@ func run() error {
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
 		availability.NewHandler(publicAvailability, pool.Config().MaxConns),
+		appointments.NewHandler(bookingOptions),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

@@ -9,9 +9,10 @@ import (
 var ErrPublicEstablishmentNotFound = errors.New("public establishment not found")
 
 type PublicEstablishment struct {
-	ID   string
-	Name string
-	Slug string
+	ID       string
+	Name     string
+	Slug     string
+	TimeZone string
 }
 
 type PublicEstablishmentProfile struct {

@@ -48,6 +48,11 @@ var publicPaths = []pathRule{
 		registeredRoute: "/api/v1/public/establishments/:slug/availability",
 		noStore:         true,
 	},
+	{
+		method:          http.MethodGet,
+		registeredRoute: "/api/v1/public/establishments/:slug/booking-options",
+		noStore:         true,
+	},
 }
 
 var csrfProtectedPaths = []pathRule{

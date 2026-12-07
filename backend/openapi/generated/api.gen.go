@@ -514,6 +514,29 @@ type PublicAvailabilitySlot struct {
 	StartsAt time.Time `json:"starts_at"`
 }
 
+// PublicBookableProfessional defines model for PublicBookableProfessional.
+type PublicBookableProfessional struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// PublicBookableService defines model for PublicBookableService.
+type PublicBookableService struct {
+	DurationMinutes int32                        `json:"duration_minutes"`
+	Id              openapi_types.UUID           `json:"id"`
+	Name            string                       `json:"name"`
+	PriceCents      int32                        `json:"price_cents"`
+	Professionals   []PublicBookableProfessional `json:"professionals"`
+}
+
+// PublicBookingOptionsResponse defines model for PublicBookingOptionsResponse.
+type PublicBookingOptionsResponse struct {
+	Services []PublicBookableService `json:"services"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
 // PublicEstablishmentProfileResponse defines model for PublicEstablishmentProfileResponse.
 type PublicEstablishmentProfileResponse struct {
 	Address      *string                    `json:"address,omitempty"`
@@ -800,6 +823,9 @@ type ServerInterface interface {
 	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
 	// (GET /public/establishments/{slug}/availability)
 	GetPublicEstablishmentAvailability(c *gin.Context, slug string)
+	// GetPublicBookingOptions Consulta o catálogo público de agendamento
+	// (GET /public/establishments/{slug}/booking-options)
+	GetPublicBookingOptions(c *gin.Context, slug string)
 	// GetPublicEstablishmentLogo Consulta o logo atual de um estabelecimento publicável
 	// (GET /public/establishments/{slug}/logo)
 	GetPublicEstablishmentLogo(c *gin.Context, slug string, params GetPublicEstablishmentLogoParams)
@@ -1490,6 +1516,31 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Con
 	siw.Handler.GetPublicEstablishmentAvailability(c, slug)
 }
 
+// GetPublicBookingOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicBookingOptions(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetPublicBookingOptions(c, slug)
+}
+
 // GetPublicEstablishmentLogo operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEstablishmentLogo(c *gin.Context) {
 
@@ -1719,6 +1770,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
+	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)
 	router.POST(options.BaseURL+"/services", wrapper.PostServices)

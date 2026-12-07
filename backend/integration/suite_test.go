@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"barbershop-app/backend/internal/appointments"
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/auth/password_recovery"
 	"barbershop-app/backend/internal/auth/security"
@@ -210,6 +211,8 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	publicAvailabilityStore := availability.NewPostgresStore(integrationPool)
 	publicAvailabilityLimiter := ratelimit.New(rateLimitStore, rateKeys)
 	publicAvailability := availability.NewService(publicAvailabilityStore, publicAvailabilityLimiter, entitlementService, availabilityClock)
+	appointmentStore := appointments.NewPostgresStore(integrationPool)
+	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -221,6 +224,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
 		availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns),
+		appointments.NewHandler(bookingOptions),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

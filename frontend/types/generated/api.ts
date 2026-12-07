@@ -246,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/establishments/{slug}/booking-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta o catálogo público de agendamento
+         * @description Exige publicação e acesso ativo à agenda. Inclui serviços ativos com ao menos um profissional ativo e associado.
+         */
+        get: operations["getPublicBookingOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/establishments/{slug}/availability": {
         parameters: {
             query?: never;
@@ -872,6 +892,26 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        PublicBookingOptionsResponse: {
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            services: components["schemas"]["PublicBookableService"][];
+        };
+        PublicBookableService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+            professionals: components["schemas"]["PublicBookableProfessional"][];
+        };
+        PublicBookableProfessional: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         PublicAvailabilityResponse: {
             /** Format: date */
             date: string;
@@ -1434,6 +1474,59 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    getPublicBookingOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catálogo do estabelecimento, com lista vazia quando não existem pares elegíveis */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBookingOptionsResponse"];
+                };
+            };
+            /** @description Estabelecimento publicável sem acesso ativo à agenda. Código schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento inexistente ou não publicável. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna na consulta do catálogo */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getPublicEstablishmentAvailability: {

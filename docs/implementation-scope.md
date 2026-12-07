@@ -398,6 +398,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Não renderizar seções vazias para informações públicas opcionais.
 - [x] Limpar seleção e pré-visualização do logo após recusas definitivas, inclusive no primeiro upload, preservando seleção e permitindo nova tentativa explícita após erro de rede ou `5xx`.
 - [x] Expor consulta anônima de horários por serviço, profissional e data no fuso do estabelecimento.
+- [x] Expor catálogo anônimo de serviços e profissionais elegíveis com fuso, preço e duração para estabelecimentos publicáveis com acesso ativo à agenda.
 - [ ] Criar fluxo interativo para escolher serviço, profissional associado, dia e horário.
 - [ ] Coletar somente nome e telefone para criar o agendamento.
 - [ ] Criar agendamento com exatamente um serviço e um profissional.

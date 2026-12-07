@@ -551,7 +551,7 @@ func (q *Queries) GetEstablishmentWithTrial(ctx context.Context, id pgtype.UUID)
 }
 
 const getPublicEstablishmentBySlug = `-- name: GetPublicEstablishmentBySlug :one
-SELECT id, name, slug
+SELECT id, name, slug, time_zone
 FROM establishments
 WHERE slug = $1
   AND logo_id IS NOT NULL
@@ -559,15 +559,21 @@ WHERE slug = $1
 `
 
 type GetPublicEstablishmentBySlugRow struct {
-	ID   pgtype.UUID `json:"id"`
-	Name string      `json:"name"`
-	Slug string      `json:"slug"`
+	ID       pgtype.UUID `json:"id"`
+	Name     string      `json:"name"`
+	Slug     string      `json:"slug"`
+	TimeZone string      `json:"time_zone"`
 }
 
 func (q *Queries) GetPublicEstablishmentBySlug(ctx context.Context, slug string) (GetPublicEstablishmentBySlugRow, error) {
 	row := q.db.QueryRow(ctx, getPublicEstablishmentBySlug, slug)
 	var i GetPublicEstablishmentBySlugRow
-	err := row.Scan(&i.ID, &i.Name, &i.Slug)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.TimeZone,
+	)
 	return i, err
 }
 

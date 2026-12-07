@@ -417,6 +417,56 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /public/establishments/{slug}/booking-options:
+    get:
+      operationId: getPublicBookingOptions
+      summary: Consulta o catálogo público de agendamento
+      description: Exige publicação e acesso ativo à agenda. Inclui serviços ativos com ao menos um profissional ativo e associado.
+      tags: [public-establishment]
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Catálogo do estabelecimento, com lista vazia quando não existem pares elegíveis
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicBookingOptionsResponse"
+        "403":
+          description: Estabelecimento publicável sem acesso ativo à agenda. Código schedule_unavailable.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Estabelecimento inexistente ou não publicável. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Falha interna na consulta do catálogo
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/establishments/{slug}/availability:
     get:
       operationId: getPublicEstablishmentAvailability
@@ -1925,6 +1975,46 @@ components:
         url:
           type: string
           format: uri
+    PublicBookingOptionsResponse:
+      type: object
+      required: [time_zone, services]
+      properties:
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicBookableService"
+    PublicBookableService:
+      type: object
+      required: [id, name, price_cents, duration_minutes, professionals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price_cents:
+          type: integer
+          format: int32
+        duration_minutes:
+          type: integer
+          format: int32
+        professionals:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/PublicBookableProfessional"
+    PublicBookableProfessional:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     PublicAvailabilityResponse:
       type: object
       required: [date, time_zone, slots]
