@@ -101,15 +101,15 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 			LowerType: pgtype.Inclusive, UpperType: pgtype.Exclusive, Valid: true,
 		}
 	}
-	unblocked, err := queries.ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
+	freeCandidates, err := queries.ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
 		EstablishmentID: ids.EstablishmentID, ProfessionalID: ids.ProfessionalID,
 		CandidateRanges: ranges,
 	})
 	if err != nil {
-		return Day{}, fmt.Errorf("filter public availability candidates by blocks: %w", err)
+		return Day{}, fmt.Errorf("filter public availability candidates by blocks and appointments: %w", err)
 	}
-	result.Slots = make([]Slot, 0, len(unblocked))
-	for _, candidateNumber := range unblocked {
+	result.Slots = make([]Slot, 0, len(freeCandidates))
+	for _, candidateNumber := range freeCandidates {
 		result.Slots = append(result.Slots, workingSlots[candidateNumber-1])
 	}
 	return result, nil

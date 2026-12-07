@@ -378,7 +378,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir ao proprietário e ao próprio profissional consultar, criar, editar e cancelar bloqueios pontuais, preservando o histórico e o fuso do estabelecimento.
 - [x] Calcular inícios de slots a cada 15 minutos, sem buffer, com a duração integral do serviço e cobertura contínua da jornada.
 - [x] Descontar bloqueios sobrepostos no cálculo de disponibilidade.
-- [ ] Descontar agendamentos `scheduled` sobrepostos no cálculo de disponibilidade.
+- [x] Descontar agendamentos `scheduled` sobrepostos no cálculo de disponibilidade.
 - [x] Exigir profissional, serviço e vínculo ativos no mesmo estabelecimento para a consulta de disponibilidade.
 - [ ] Revalidar a elegibilidade do profissional, serviço e vínculo ao reservar.
 - [x] Considerar indisponível qualquer intervalo com sobreposição total ou parcial a bloqueio não cancelado na consulta.
