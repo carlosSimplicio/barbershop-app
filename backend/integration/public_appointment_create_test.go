@@ -178,6 +178,28 @@ func TestPublicAppointmentReportsWhenAnUpdatedDurationNoLongerFits(t *testing.T)
 	fixture.assertPersisted(t, 0, 0, false)
 }
 
+func TestPublicAppointmentRemovesConfirmedTimeFromThePublicOffer(t *testing.T) {
+	fixture := newPublicBookingFixture(t)
+	availabilityPath := fixture.pair.path(fixture.now.Format(time.DateOnly))
+	target := fixture.input["starts_at"].(string)
+	containsTarget := func() bool {
+		day := readPublicAvailability(t, fixture.anonymous.request(t, http.MethodGet, availabilityPath, nil))
+		for _, slot := range day.Slots {
+			if slot.Start == target {
+				return true
+			}
+		}
+		return false
+	}
+	if !containsTarget() {
+		t.Fatal("expected the time to be offered before booking")
+	}
+	decodePublicAppointment(t, fixture.post(t, fixture.input))
+	if containsTarget() {
+		t.Fatal("confirmed appointment was still offered")
+	}
+}
+
 func TestPublicAppointmentRateLimitCountsValidAttemptsAcrossSlugs(t *testing.T) {
 	fixture := newPublicBookingFixture(t)
 	invalid := maps.Clone(fixture.input)

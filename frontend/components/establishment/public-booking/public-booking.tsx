@@ -1,10 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 
 import { Button, Feedback, SelectField, TextField } from "@/components/ui";
 import { formatOfferingPrice } from "@/lib/catalog/money";
+import type {
+  BookingConfirmation,
+  BookingTerms,
+} from "@/lib/establishment/public-booking-api";
 import {
   bookingTimeFormatter,
   isBookingDate,
@@ -13,6 +17,11 @@ import {
 } from "@/lib/establishment/public-booking";
 
 import styles from "./public-booking.module.css";
+import {
+  BookingCustomerForm,
+  type BookingAttempt,
+  type BookingDraft,
+} from "./booking-customer-form";
 import { useBookingAvailability } from "./use-booking-availability";
 
 type PublicBookingProps = { slug: string; catalog: BookingCatalog };
@@ -25,10 +34,16 @@ type BookingSelection = {
   revision: number;
 };
 
-export function PublicBooking({ slug, catalog }: PublicBookingProps) {
+export function PublicBooking(props: PublicBookingProps) {
+  return <BookingFlow key={props.slug} {...props} />;
+}
+
+function BookingFlow({ slug, catalog }: PublicBookingProps) {
   const title = useId();
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
+  const [draft, setDraft] = useState<BookingDraft>({ name: "", phone: "" });
+  const attemptRef = useRef<BookingAttempt | undefined>(undefined);
   const refresh = () => startRefresh(() => router.refresh());
 
   return (
@@ -42,6 +57,9 @@ export function PublicBooking({ slug, catalog }: PublicBookingProps) {
             catalog={catalog}
             refresh={refresh}
             refreshing={refreshing}
+            draft={draft}
+            onDraftChange={setDraft}
+            attemptRef={attemptRef}
           />
         ) : (
           <p className={styles.message} role="status">
@@ -72,11 +90,17 @@ function BookingSelector({
   catalog,
   refresh,
   refreshing,
+  draft,
+  onDraftChange,
+  attemptRef,
 }: {
   slug: string;
   catalog: Extract<BookingCatalog, { state: "ready" }>;
   refresh: () => void;
   refreshing: boolean;
+  draft: BookingDraft;
+  onDraftChange: (draft: BookingDraft) => void;
+  attemptRef: React.RefObject<BookingAttempt | undefined>;
 }) {
   const [selection, setSelection] = useState<BookingSelection>({
     serviceId: "",
@@ -85,24 +109,40 @@ function BookingSelector({
     startsAt: "",
     revision: 0,
   });
+  const [submitting, setSubmitting] = useState(false);
+  const [termsUpdates, setTermsUpdates] = useState<
+    Record<string, BookingTerms>
+  >({});
+  const [confirmation, setConfirmation] = useState<{
+    booking: BookingConfirmation;
+    service: string;
+    professional: string;
+  }>();
   const { services, time_zone: timeZone } = catalog.options;
   const service = services.find(({ id }) => id === selection.serviceId);
   const professional = service?.professionals.find(
     ({ id }) => id === selection.professionalId,
   );
+  const terms = service ? (termsUpdates[service.id] ?? service) : undefined;
   const invalidDate =
     selection.date !== "" &&
     (!isBookingDate(selection.date) || selection.date < catalog.today);
   const availability = useBookingAvailability(
     slug,
     {
-      serviceId: service?.id ?? "",
+      serviceId: confirmation ? "" : (service?.id ?? ""),
       professionalId: professional?.id ?? "",
       date: invalidDate ? "" : selection.date,
       timeZone,
     },
     selection.revision,
   );
+  const slot =
+    availability.state === "ready"
+      ? availability.slots.find(
+          ({ starts_at }) => starts_at === selection.startsAt,
+        )
+      : undefined;
 
   function changeSelection(
     change: Partial<
@@ -117,10 +157,46 @@ function BookingSelector({
     }));
   }
 
+  if (confirmation) {
+    const { booking } = confirmation;
+    const starts = new Date(booking.starts_at);
+    const date = new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "long",
+      timeZone: booking.time_zone,
+    });
+    return (
+      <Feedback
+        title="Agendamento confirmado"
+        variant="success"
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => setConfirmation(undefined)}
+          >
+            Agendar outro horário
+          </Button>
+        }
+      >
+        <p>
+          {confirmation.service} com {confirmation.professional}
+        </p>
+        <p>
+          {date.format(starts)} às{" "}
+          {bookingTimeFormatter(booking.time_zone).format(starts)}
+        </p>
+        <p>
+          {formatOfferingPrice(booking.price_cents)} ·{" "}
+          {booking.duration_minutes} min
+        </p>
+      </Feedback>
+    );
+  }
+
   return (
     <div className={styles.selector}>
       <SelectField
         label="Serviço"
+        disabled={submitting}
         value={service?.id ?? ""}
         onChange={(event) =>
           changeSelection({ serviceId: event.target.value, professionalId: "" })
@@ -133,16 +209,16 @@ function BookingSelector({
           </option>
         ))}
       </SelectField>
-      {service ? (
+      {terms ? (
         <p className={styles.terms}>
-          {formatOfferingPrice(service.price_cents)} ·{" "}
-          {service.duration_minutes} min
+          {formatOfferingPrice(terms.price_cents)} · {terms.duration_minutes}{" "}
+          min
         </p>
       ) : null}
       <SelectField
         label="Profissional"
         value={professional?.id ?? ""}
-        disabled={!service}
+        disabled={!service || submitting}
         onChange={(event) =>
           changeSelection({ professionalId: event.target.value })
         }
@@ -163,7 +239,7 @@ function BookingSelector({
           invalidDate ? "Informe uma data válida a partir de hoje." : undefined
         }
         value={selection.date}
-        disabled={!professional}
+        disabled={!professional || submitting}
         onChange={(event) => changeSelection({ date: event.target.value })}
       />
       {availability.state === "loading" ? (
@@ -211,6 +287,7 @@ function BookingSelector({
             slots={availability.slots}
             timeZone={timeZone}
             selected={selection.startsAt}
+            disabled={submitting}
             onSelect={(startsAt) =>
               setSelection((current) => ({ ...current, startsAt }))
             }
@@ -221,6 +298,48 @@ function BookingSelector({
           </p>
         )
       ) : null}
+      <BookingCustomerForm
+        slug={slug}
+        selectionScope={JSON.stringify([
+          service?.id,
+          professional?.id,
+          selection.date,
+        ])}
+        draft={draft}
+        onDraftChange={onDraftChange}
+        attemptRef={attemptRef}
+        selection={
+          service && professional && slot && terms
+            ? {
+                service_id: service.id,
+                professional_id: professional.id,
+                starts_at: slot.starts_at,
+                time_zone: timeZone,
+                expected_price_cents: terms.price_cents,
+                expected_duration_minutes: terms.duration_minutes,
+              }
+            : undefined
+        }
+        onBusyChange={setSubmitting}
+        onTerms={(current) => {
+          if (service)
+            setTermsUpdates((updates) => ({
+              ...updates,
+              [service.id]: current,
+            }));
+        }}
+        onSlotConflict={() => changeSelection({})}
+        onConfirmed={(booking) => {
+          if (service && professional) {
+            changeSelection({});
+            setConfirmation({
+              booking,
+              service: service.name,
+              professional: professional.name,
+            });
+          }
+        }}
+      />
     </div>
   );
 }
@@ -237,11 +356,13 @@ function Slots({
   slots,
   timeZone,
   selected,
+  disabled,
   onSelect,
 }: {
   slots: BookingSlot[];
   timeZone: string;
   selected: string;
+  disabled: boolean;
   onSelect: (startsAt: string) => void;
 }) {
   const format = bookingTimeFormatter(timeZone);
@@ -254,6 +375,7 @@ function Slots({
             key={startsAt}
             variant={selected === startsAt ? "primary" : "secondary"}
             aria-pressed={selected === startsAt}
+            disabled={disabled}
             onClick={() => onSelect(startsAt)}
           >
             {format.format(new Date(startsAt))}

@@ -74,6 +74,214 @@ afterEach(() => {
   refresh.mockClear();
 });
 
+test("confirms a booking with only the required customer fields", async () => {
+  const start = "2027-11-07T14:00:00Z";
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, start))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          id: first,
+          starts_at: start,
+          ends_at: "2027-11-07T14:30:00Z",
+          time_zone: timezone,
+          price_cents: 2500,
+          duration_minutes: 30,
+        },
+        { status: 201 },
+      ),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicBooking slug="loja" catalog={catalog} />);
+  selectPair();
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  fireEvent.change(screen.getByLabelText("Nome"), {
+    target: { value: "Pessoa Fictícia" },
+  });
+  fireEvent.change(screen.getByLabelText("Telefone"), {
+    target: { value: "1100000000" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Confirmar agendamento" }),
+  );
+  expect(await screen.findByText("Agendamento confirmado")).toBeVisible();
+  expect(screen.queryByDisplayValue("Pessoa Fictícia")).not.toBeInTheDocument();
+  const [path, options] = fetch.mock.calls[1];
+  expect(path).toBe("/api/v1/public/establishments/loja/appointments");
+  expect(options).toMatchObject({ method: "POST", credentials: "omit" });
+  expect(JSON.parse(options.body)).toEqual({
+    operation_key: expect.any(String),
+    service_id: first,
+    professional_id: firstProfessional,
+    starts_at: start,
+    time_zone: timezone,
+    expected_price_cents: 2500,
+    expected_duration_minutes: 30,
+    name: "Pessoa Fictícia",
+    phone: "(11) 0000-0000",
+  });
+});
+
+async function fillBooking() {
+  render(<PublicBooking slug="loja" catalog={catalog} />);
+  selectPair();
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  fireEvent.change(screen.getByLabelText("Nome"), {
+    target: { value: "Pessoa Fictícia" },
+  });
+  fireEvent.change(screen.getByLabelText("Telefone"), {
+    target: { value: "1100000000" },
+  });
+  return screen.getByRole("form", { name: "Confirmar reserva" });
+}
+
+function bookingError(code: string, status: number, details: object = {}) {
+  return Response.json(
+    { code, message: "Erro fictício", request_id: "test", ...details },
+    { status },
+  );
+}
+
+test("blocks a second send and retries a temporary failure with the same key", async () => {
+  let fail = () => {};
+  const pending = new Promise<Response>((_, reject) => {
+    fail = () => reject(new Error("network"));
+  });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, "2027-11-07T14:00:00Z"))
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce(bookingError("rate_limited", 429));
+  vi.stubGlobal("fetch", fetch);
+  const form = await fillBooking();
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Serviço")).toBeDisabled();
+  await act(async () => fail());
+  expect(await screen.findByText(/Não foi possível confirmar/)).toBeVisible();
+  fireEvent.submit(form);
+  expect(await screen.findByText(/Limite de tentativas/)).toBeVisible();
+  expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[2][1].body);
+});
+
+test("retains the draft and key when a response cannot confirm the reservation", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, "2027-11-07T14:00:00Z"))
+    .mockResolvedValueOnce(Response.json({ id: first }, { status: 201 }))
+    .mockResolvedValueOnce(bookingError("rate_limited", 429));
+  vi.stubGlobal("fetch", fetch);
+  const form = await fillBooking();
+  fireEvent.submit(form);
+  expect(await screen.findByText(/Não foi possível confirmar/)).toBeVisible();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Pessoa Fictícia");
+  expect(screen.queryByText("Agendamento confirmado")).not.toBeInTheDocument();
+  fireEvent.submit(form);
+  expect(await screen.findByText(/Limite de tentativas/)).toBeVisible();
+  expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[2][1].body);
+});
+
+test("does not carry a terms conflict to another service at the same time", async () => {
+  const start = "2027-11-07T14:00:00Z";
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, start))
+    .mockResolvedValueOnce(
+      bookingError("terms_changed", 409, {
+        current_terms: { price_cents: 3900, duration_minutes: 45 },
+        slot_available: true,
+      }),
+    )
+    .mockResolvedValueOnce(availability(day, start));
+  vi.stubGlobal("fetch", fetch);
+  fireEvent.submit(await fillBooking());
+  expect(await screen.findByText(/Confira os novos termos/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Serviço"), {
+    target: { value: second },
+  });
+  fireEvent.change(screen.getByLabelText("Profissional"), {
+    target: { value: secondProfessional },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  expect(screen.queryByText(/Confira os novos termos/)).not.toBeInTheDocument();
+});
+
+test("preserves the customer draft when reloading updated booking options", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, "2027-11-07T14:00:00Z"))
+    .mockResolvedValueOnce(bookingError("time_zone_changed", 409))
+    .mockResolvedValueOnce(bookingError("not_found", 404));
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(<PublicBooking slug="loja" catalog={catalog} />);
+  selectPair();
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  fireEvent.change(screen.getByLabelText("Nome"), {
+    target: { value: "Pessoa Fictícia" },
+  });
+  fireEvent.change(screen.getByLabelText("Telefone"), {
+    target: { value: "1100000000" },
+  });
+  fireEvent.submit(screen.getByRole("form", { name: "Confirmar reserva" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Atualizar opções" }),
+  );
+  rerender(
+    <PublicBooking
+      slug="loja"
+      catalog={{
+        ...catalog,
+        options: { ...catalog.options, time_zone: "America/Chicago" },
+      }}
+    />,
+  );
+  expect(screen.getByLabelText("Nome")).toHaveValue("Pessoa Fictícia");
+  expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 0000-0000");
+  expect(
+    screen.getByRole("button", { name: "Confirmar agendamento" }),
+  ).toBeDisabled();
+});
+
+test("requires a fresh confirmation for new terms and preserves the draft after a slot conflict", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, "2027-11-07T14:00:00Z"))
+    .mockResolvedValueOnce(
+      bookingError("terms_changed", 409, {
+        current_terms: { price_cents: 3900, duration_minutes: 45 },
+        slot_available: true,
+      }),
+    )
+    .mockResolvedValueOnce(bookingError("slot_unavailable", 409))
+    .mockResolvedValueOnce(availability(day));
+  vi.stubGlobal("fetch", fetch);
+  const form = await fillBooking();
+  fireEvent.submit(form);
+  expect(
+    await screen.findByText(/Confira os novos termos e confirme novamente/),
+  ).toBeVisible();
+  expect(screen.getByText(/39,00 · 45 min/)).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fireEvent.submit(form);
+  expect(
+    await screen.findByText("Nenhum horário disponível nesta data."),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Pessoa Fictícia");
+  expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 0000-0000");
+  expect(
+    screen.getByRole("button", { name: "Confirmar agendamento" }),
+  ).toBeDisabled();
+  const initial = JSON.parse(fetch.mock.calls[1][1].body);
+  const accepted = JSON.parse(fetch.mock.calls[2][1].body);
+  expect(accepted.operation_key).not.toBe(initial.operation_key);
+  expect(accepted).toMatchObject({
+    expected_price_cents: 3900,
+    expected_duration_minutes: 45,
+  });
+});
+
 test("keeps a date beyond the four-digit range out of the API request", async () => {
   const fetch = vi.fn().mockResolvedValue(availability(day));
   vi.stubGlobal("fetch", fetch);

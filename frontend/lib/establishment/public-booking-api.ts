@@ -1,4 +1,6 @@
 import { publicApiFetch } from "@/lib/api/transport";
+import { OFFERING_LIMITS } from "@/lib/catalog/offering-limits";
+import type { components } from "@/types/generated/api";
 
 import {
   isBookingSlot,
@@ -17,6 +19,24 @@ export type AvailabilitySelection = {
 export type PublicAvailability =
   | { state: "ready"; slots: BookingSlot[] }
   | { state: "unavailable" | "changed" | "error" };
+
+export type BookingInput = components["schemas"]["PublicAppointmentInput"];
+export type BookingConfirmation =
+  components["schemas"]["PublicAppointmentConfirmation"];
+export type BookingTerms = components["schemas"]["PublicAppointmentTerms"];
+export type BookingResult =
+  | { state: "confirmed"; booking: BookingConfirmation }
+  | { state: "terms"; terms: BookingTerms; slotAvailable: boolean }
+  | {
+      state:
+        | "slot"
+        | "unavailable"
+        | "changed"
+        | "limited"
+        | "conflict"
+        | "invalid"
+        | "error";
+    };
 
 export async function getPublicBookingAvailability(
   slug: string,
@@ -58,4 +78,90 @@ export async function getPublicBookingAvailability(
       : { state: "changed" };
   }
   return { state: "error" };
+}
+
+export async function confirmPublicBooking(
+  slug: string,
+  input: BookingInput,
+  signal: AbortSignal,
+): Promise<BookingResult> {
+  const result = await publicApiFetch<unknown>(
+    publicBookingEndpoint(slug, "appointments"),
+    {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    },
+  );
+  if (
+    result.state === "success" &&
+    result.status === 201 &&
+    isConfirmation(result.data, input)
+  ) {
+    return { state: "confirmed", booking: result.data };
+  }
+  if (result.state !== "error") return { state: "error" };
+  const { status, error } = result;
+  const failure: unknown = error;
+  if (status === 409) {
+    if (
+      error.code === "terms_changed" &&
+      isRecord(failure) &&
+      isTerms(failure.current_terms) &&
+      typeof failure.slot_available === "boolean"
+    ) {
+      return {
+        state: "terms",
+        terms: failure.current_terms,
+        slotAvailable: failure.slot_available,
+      };
+    }
+    if (error.code === "slot_unavailable") return { state: "slot" };
+    if (error.code === "operation_conflict") return { state: "conflict" };
+    if (error.code === "time_zone_changed") return { state: "changed" };
+  }
+  if (status === 404 && error.code === "not_found") return { state: "changed" };
+  if (status === 403 && error.code === "schedule_unavailable")
+    return { state: "unavailable" };
+  if (status === 429 && error.code === "rate_limited")
+    return { state: "limited" };
+  if (status === 400 || status === 413) return { state: "invalid" };
+  return { state: "error" };
+}
+
+function isTerms(value: unknown): value is BookingTerms {
+  return (
+    isRecord(value) &&
+    typeof value.price_cents === "number" &&
+    Number.isInteger(value.price_cents) &&
+    value.price_cents >= OFFERING_LIMITS.priceCents.min &&
+    value.price_cents <= OFFERING_LIMITS.priceCents.max &&
+    typeof value.duration_minutes === "number" &&
+    Number.isInteger(value.duration_minutes) &&
+    value.duration_minutes >= OFFERING_LIMITS.durationMinutes.min &&
+    value.duration_minutes <= OFFERING_LIMITS.durationMinutes.max
+  );
+}
+
+function isConfirmation(
+  value: unknown,
+  input: BookingInput,
+): value is BookingConfirmation {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value.id,
+    ) &&
+    value.time_zone === input.time_zone &&
+    isTerms(value) &&
+    isBookingSlot(value) &&
+    value.price_cents === input.expected_price_cents &&
+    value.duration_minutes === input.expected_duration_minutes &&
+    Date.parse(value.starts_at) === Date.parse(input.starts_at) &&
+    Date.parse(value.ends_at) - Date.parse(value.starts_at) ===
+      value.duration_minutes * 60_000
+  );
 }

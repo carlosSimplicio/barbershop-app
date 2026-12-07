@@ -338,6 +338,8 @@ Use um profissional fictício do estabelecimento A com a troca obrigatória de s
 ## Fluxo 16 — Seleção de horário na página pública
 
 - [ ] Com um serviço associado a um profissional ativo com jornada, abrir a página pública em 320 px e 375 px. Percorrer serviço, profissional, data e horário com Tab, Shift+Tab e as teclas nativas de cada controle. Conferir foco visível, seleção de horário por teclado e ausência de rolagem horizontal.
+- [ ] Escolher um horário e confirmar com nome e telefone fictícios. Conferir resumo e limpeza do formulário. Em outra aba anônima, verificar que o horário confirmado saiu da oferta.
+- [ ] Em outra reserva, alterar preço ou duração no painel entre a seleção e o envio. Conferir termos atualizados e confirmar de novo. Se o novo intervalo já estiver ocupado, escolher outro horário com o rascunho preservado.
 
 ## Registro da rodada
 

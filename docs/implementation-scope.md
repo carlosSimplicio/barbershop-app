@@ -402,8 +402,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Limpar seleção e pré-visualização do logo após recusas definitivas, inclusive no primeiro upload, preservando seleção e permitindo nova tentativa explícita após erro de rede ou `5xx`.
 - [x] Expor consulta anônima de horários por serviço, profissional e data no fuso do estabelecimento.
 - [x] Expor catálogo anônimo de serviços e profissionais elegíveis com fuso, preço e duração para estabelecimentos publicáveis com acesso ativo à agenda.
-- [ ] Criar fluxo interativo para escolher serviço, profissional associado, dia e horário.
-- [ ] Coletar somente nome e telefone para criar o agendamento.
+- [x] Criar fluxo interativo para escolher serviço, profissional associado, dia e horário.
+- [x] Coletar somente nome e telefone para criar o agendamento.
 - [x] Criar agendamento com exatamente um serviço e um profissional.
 - [x] Copiar snapshots de preço e duração do serviço para o agendamento.
 - [x] Proteger criação contra submissões duplicadas e condições de corrida.
@@ -417,7 +417,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
 - [ ] Preservar snapshots originais de preço e duração no reagendamento.
 - [ ] Não expor histórico concluído, cancelado, `no_show` ou passado pela consulta pública.
-- [x] Manter a página informativa identificável após expiração do trial, sem controles de agendamento nesta entrega.
+- [x] Manter a página informativa identificável após expiração do trial, com mensagem de agenda indisponível quando o direito à agenda expirar.
 - [x] Bloquear a consulta de disponibilidade sem direito ativo à agenda e preservar o perfil público informativo.
 - [x] Bloquear a criação pública de agendamentos sem direito ativo à agenda.
 - [ ] Bloquear cancelamento e reagendamento públicos sem direito ativo à agenda.
