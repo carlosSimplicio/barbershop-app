@@ -4,6 +4,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -121,6 +122,39 @@ func (e PublicAppointmentConflictResponseCode) Valid() bool {
 	}
 }
 
+// Defines values for ScheduleBlockImpactConfirmationDecision.
+const (
+	CancelAll ScheduleBlockImpactConfirmationDecision = "cancel_all"
+	KeepAll   ScheduleBlockImpactConfirmationDecision = "keep_all"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBlockImpactConfirmationDecision enum.
+func (e ScheduleBlockImpactConfirmationDecision) Valid() bool {
+	switch e {
+	case CancelAll:
+		return true
+	case KeepAll:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleBlockImpactConflictCode.
+const (
+	AppointmentImpact ScheduleBlockImpactConflictCode = "appointment_impact"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBlockImpactConflictCode enum.
+func (e ScheduleBlockImpactConflictCode) Valid() bool {
+	switch e {
+	case AppointmentImpact:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TrialStatus.
 const (
 	Active  TrialStatus = "active"
@@ -202,7 +236,8 @@ type CreateProfessionalRequest struct {
 // CreateProfessionalScheduleBlockRequest defines model for CreateProfessionalScheduleBlockRequest.
 type CreateProfessionalScheduleBlockRequest struct {
 	// EndsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
-	EndsAt ProfessionalScheduleBlockLocalTime `json:"ends_at"`
+	EndsAt             ProfessionalScheduleBlockLocalTime `json:"ends_at"`
+	ImpactConfirmation *ScheduleBlockImpactConfirmation   `json:"impact_confirmation,omitempty"`
 
 	// OperationKey Chave por estabelecimento, profissional e autor. Reutilize a chave ao repetir a mesma tentativa e gere uma nova chave para outra criação.
 	OperationKey openapi_types.UUID `json:"operation_key"`
@@ -640,6 +675,34 @@ type RegisterRequest struct {
 	TimeZone string `json:"time_zone"`
 }
 
+// ScheduleBlockImpactConfirmation defines model for ScheduleBlockImpactConfirmation.
+type ScheduleBlockImpactConfirmation struct {
+	Decision ScheduleBlockImpactConfirmationDecision `json:"decision"`
+
+	// Justification Justificativa interna obrigatória para cancelar todos os agendamentos. Omita ao manter todos.
+	Justification *string `json:"justification,omitempty"`
+
+	// Reference Referência opaca retornada no conflito de impacto da mesma operação.
+	Reference string `json:"reference"`
+}
+
+// ScheduleBlockImpactConfirmationDecision defines model for ScheduleBlockImpactConfirmation.Decision.
+type ScheduleBlockImpactConfirmationDecision string
+
+// ScheduleBlockImpactConflict defines model for ScheduleBlockImpactConflict.
+type ScheduleBlockImpactConflict struct {
+	AffectedCount int                             `json:"affected_count"`
+	Code          ScheduleBlockImpactConflictCode `json:"code"`
+
+	// ImpactReference Referência opaca vinculada à operação, intervalo e conjunto de agendamentos.
+	ImpactReference string `json:"impact_reference"`
+	Message         string `json:"message"`
+	RequestId       string `json:"request_id"`
+}
+
+// ScheduleBlockImpactConflictCode defines model for ScheduleBlockImpactConflict.Code.
+type ScheduleBlockImpactConflictCode string
+
 // ServiceListResponse defines model for ServiceListResponse.
 type ServiceListResponse struct {
 	CanWrite bool              `json:"can_write"`
@@ -731,6 +794,11 @@ type GetProfessionalScheduleBlocksParams struct {
 // GetProfessionalScheduleBlocksParamsView defines parameters for GetProfessionalScheduleBlocks.
 type GetProfessionalScheduleBlocksParamsView string
 
+// PostProfessionalScheduleBlock409JSONResponseBody defines parameters for PostProfessionalScheduleBlock.
+type PostProfessionalScheduleBlock409JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetProfessionalServicesParams defines parameters for GetProfessionalServices.
 type GetProfessionalServicesParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -808,6 +876,68 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// AsErrorResponse returns the union data inside the PostProfessionalScheduleBlock409JSONResponseBody as a ErrorResponse
+func (t PostProfessionalScheduleBlock409JSONResponseBody) AsErrorResponse() (ErrorResponse, error) {
+	var body ErrorResponse
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromErrorResponse overwrites any union data inside the PostProfessionalScheduleBlock409JSONResponseBody as the provided ErrorResponse
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) FromErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeErrorResponse performs a merge with any union data inside the PostProfessionalScheduleBlock409JSONResponseBody, using the provided ErrorResponse
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) MergeErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsScheduleBlockImpactConflict returns the union data inside the PostProfessionalScheduleBlock409JSONResponseBody as a ScheduleBlockImpactConflict
+func (t PostProfessionalScheduleBlock409JSONResponseBody) AsScheduleBlockImpactConflict() (ScheduleBlockImpactConflict, error) {
+	var body ScheduleBlockImpactConflict
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromScheduleBlockImpactConflict overwrites any union data inside the PostProfessionalScheduleBlock409JSONResponseBody as the provided ScheduleBlockImpactConflict
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) FromScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeScheduleBlockImpactConflict performs a merge with any union data inside the PostProfessionalScheduleBlock409JSONResponseBody, using the provided ScheduleBlockImpactConflict
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) MergeScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostProfessionalScheduleBlock409JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {

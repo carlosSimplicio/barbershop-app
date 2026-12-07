@@ -432,7 +432,7 @@ export interface paths {
         put?: never;
         /**
          * Cria um bloqueio pontual para o profissional
-         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Se o novo intervalo sobrepuser agendamentos, exige decidir entre manter ou cancelar todos. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
          */
         post: operations["postProfessionalScheduleBlock"];
         delete?: never;
@@ -645,6 +645,24 @@ export interface components {
             ends_at: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             /** @description Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência. */
             reason?: string | null;
+            impact_confirmation?: components["schemas"]["ScheduleBlockImpactConfirmation"];
+        };
+        ScheduleBlockImpactConfirmation: {
+            /** @description Referência opaca retornada no conflito de impacto da mesma operação. */
+            reference: string;
+            /** @enum {string} */
+            decision: "keep_all" | "cancel_all";
+            /** @description Justificativa interna obrigatória para cancelar todos os agendamentos. Omita ao manter todos. */
+            justification?: string;
+        };
+        ScheduleBlockImpactConflict: {
+            /** @enum {string} */
+            code: "appointment_impact";
+            message: string;
+            request_id: string;
+            affected_count: number;
+            /** @description Referência opaca vinculada à operação, intervalo e conjunto de agendamentos. */
+            impact_reference: string;
         };
         EditProfessionalScheduleBlockRequest: {
             starts_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
@@ -2111,13 +2129,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description O fuso mudou desde a consulta. Código time_zone_changed. */
+            /** @description O fuso mudou ou o impacto sobre os agendamentos precisa de uma decisão atualizada. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["ErrorResponse"] | components["schemas"]["ScheduleBlockImpactConflict"];
                 };
             };
             /** @description Corpo acima de 8192 bytes. Código request_too_large. */

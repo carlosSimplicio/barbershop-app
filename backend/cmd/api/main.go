@@ -135,7 +135,7 @@ func run() error {
 	professionalServices := offerings.NewService(professionalServicesStore, entitlementService)
 	professionalScheduleStore := schedule.NewPostgresStore(pool)
 	professionalSchedule := schedule.NewService(professionalScheduleStore, entitlementService)
-	scheduleBlocksStore := blocks.NewPostgresStore(pool)
+	scheduleBlocksStore := blocks.NewPostgresStore(pool, rateKeys)
 	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(pool)
 	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)

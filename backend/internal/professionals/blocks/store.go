@@ -16,8 +16,9 @@ import (
 )
 
 type PostgresStore struct {
-	pool    *pgxpool.Pool
-	queries *db.Queries
+	pool       *pgxpool.Pool
+	queries    *db.Queries
+	impactKeys impactKeys
 }
 
 type blockTarget struct {
@@ -26,8 +27,8 @@ type blockTarget struct {
 	actor        pgtype.UUID
 }
 
-func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
-	return &PostgresStore{pool: pool, queries: db.New(pool)}
+func NewPostgresStore(pool *pgxpool.Pool, keys impactKeys) *PostgresStore {
+	return &PostgresStore{pool: pool, queries: db.New(pool), impactKeys: keys}
 }
 
 func (store *PostgresStore) List(ctx context.Context, establishmentID string, professionalID uuid.UUID, input ListInput, asOf time.Time, after *pageCursor) (Page, error) {
@@ -164,12 +165,19 @@ func (store *PostgresStore) Create(ctx context.Context, principal auth.Principal
 	if err != nil {
 		return Block{}, err
 	}
+	affected, err := store.checkImpact(ctx, queries, target, impactOperation{kind: "create", id: input.OperationKey}, block, input.Impact)
+	if err != nil {
+		return Block{}, err
+	}
 	inserted, err := queries.InsertScheduleBlock(ctx, db.InsertScheduleBlockParams{
 		EstablishmentID: target.tenant, ProfessionalID: target.professional,
 		StartsAt: dbTime(block.StartsAt), EndsAt: dbTime(block.EndsAt), Reason: dbReason(block.Reason),
 		OperationKey: dbUUID(input.OperationKey), CreatedBy: target.actor, CreatedAt: dbTime(createdAt),
 	})
 	if err != nil {
+		return Block{}, err
+	}
+	if err := cancelImpact(ctx, queries, principal, professionalID, inserted.ID.Bytes, affected, createdAt, input.Impact); err != nil {
 		return Block{}, err
 	}
 	if !establishment.OperationalDataStartedAt.Valid {

@@ -1032,7 +1032,7 @@ paths:
     post:
       operationId: postProfessionalScheduleBlock
       summary: Cria um bloqueio pontual para o profissional
-      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Aceita um ou vários dias e intervalos sobrepostos ou fora da jornada. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
+      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Se o novo intervalo sobrepuser agendamentos, exige decidir entre manter ou cancelar todos. Repetir a criação com a mesma chave devolve o bloqueio associado à operação. O primeiro bloqueio fixa o fuso do estabelecimento.
       tags: [professionals]
       security:
         - accessCookie: []
@@ -1060,11 +1060,13 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: O fuso mudou desde a consulta. Código time_zone_changed.
+          description: O fuso mudou ou o impacto sobre os agendamentos precisa de uma decisão atualizada.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                anyOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ScheduleBlockImpactConflict"
         "413":
           description: Corpo acima de 8192 bytes. Código request_too_large.
           content:
@@ -1530,6 +1532,39 @@ components:
           type: string
           nullable: true
           description: Motivo interno opcional com até 250 pontos de código Unicode após remover espaços nas extremidades. Omissão, null e texto vazio significam ausência.
+        impact_confirmation:
+          $ref: "#/components/schemas/ScheduleBlockImpactConfirmation"
+    ScheduleBlockImpactConfirmation:
+      type: object
+      additionalProperties: false
+      required: [reference, decision]
+      properties:
+        reference:
+          type: string
+          description: Referência opaca retornada no conflito de impacto da mesma operação.
+        decision:
+          type: string
+          enum: [keep_all, cancel_all]
+        justification:
+          type: string
+          description: Justificativa interna obrigatória para cancelar todos os agendamentos. Omita ao manter todos.
+    ScheduleBlockImpactConflict:
+      type: object
+      required: [code, message, request_id, affected_count, impact_reference]
+      properties:
+        code:
+          type: string
+          enum: [appointment_impact]
+        message:
+          type: string
+        request_id:
+          type: string
+        affected_count:
+          type: integer
+          minimum: 0
+        impact_reference:
+          type: string
+          description: Referência opaca vinculada à operação, intervalo e conjunto de agendamentos.
     EditProfessionalScheduleBlockRequest:
       type: object
       additionalProperties: false

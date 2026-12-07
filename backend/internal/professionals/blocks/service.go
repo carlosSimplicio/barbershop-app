@@ -73,6 +73,7 @@ type CreateInput struct {
 	StartsAt     string
 	EndsAt       string
 	Reason       string
+	Impact       *ImpactConfirmation
 }
 
 type validateWrite func(context.Context, entitlements.Store) error
@@ -156,6 +157,9 @@ func (service *Service) Create(ctx context.Context, principal auth.Principal, pr
 	}
 	if input.OperationKey == uuid.Nil {
 		return Block{}, &fieldError{Field: "operation_key", Code: "invalid_operation_key", Message: "Informe uma chave de operação válida."}
+	}
+	if err := validateImpactConfirmation(input.Impact); err != nil {
+		return Block{}, err
 	}
 	prepare := func(zone string) (Block, time.Time, error) {
 		location, err := time.LoadLocation(zone)

@@ -202,7 +202,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	professionalServices := offerings.NewService(professionalServicesStore, entitlementService)
 	professionalScheduleStore := schedule.NewPostgresStore(integrationPool)
 	professionalSchedule := schedule.NewService(professionalScheduleStore, entitlementService)
-	scheduleBlocksStore := blocks.NewPostgresStore(integrationPool)
+	scheduleBlocksStore := blocks.NewPostgresStore(integrationPool, rateKeys)
 	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(integrationPool)
 	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)

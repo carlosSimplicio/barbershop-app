@@ -146,6 +146,48 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 	return i, err
 }
 
+const listScheduledAppointmentImpact = `-- name: ListScheduledAppointmentImpact :many
+SELECT id
+FROM appointments
+WHERE establishment_id = $1
+  AND professional_id = $2
+  AND state = 'scheduled'
+  AND tstzrange(starts_at, ends_at, '[)') && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+ORDER BY id
+`
+
+type ListScheduledAppointmentImpactParams struct {
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+}
+
+func (q *Queries) ListScheduledAppointmentImpact(ctx context.Context, arg ListScheduledAppointmentImpactParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listScheduledAppointmentImpact,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.StartsAt,
+		arg.EndsAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPublicBookingPair = `-- name: LockPublicBookingPair :one
 SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
 FROM professional_services AS pair

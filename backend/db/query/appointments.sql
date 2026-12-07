@@ -45,3 +45,12 @@ INSERT INTO appointment_state_changes (establishment_id, appointment_id, block_i
 SELECT establishment_id, id, sqlc.arg(block_id), sqlc.arg(changed_by), sqlc.arg(changed_at),
     sqlc.arg(reason), 'scheduled', 'canceled'
 FROM canceled;
+
+-- name: ListScheduledAppointmentImpact :many
+SELECT id
+FROM appointments
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND professional_id = sqlc.arg(professional_id)
+  AND state = 'scheduled'
+  AND tstzrange(starts_at, ends_at, '[)') && tstzrange(sqlc.arg(starts_at)::timestamptz, sqlc.arg(ends_at)::timestamptz, '[)')
+ORDER BY id;
