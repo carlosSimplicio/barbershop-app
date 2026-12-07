@@ -54,6 +54,13 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 		if subtle.ConstantTimeCompare(digest, existing.RequestDigest) != 1 {
 			return Confirmation{}, ErrOperationConflict
 		}
+		// A replay must not report a reservation that the establishment has since canceled as confirmed.
+		if existing.State != "scheduled" {
+			if _, err := requireAccess(ctx, profile.ID, trials); err != nil {
+				return Confirmation{}, err
+			}
+			return Confirmation{}, ErrNoLongerScheduled
+		}
 		confirmation := confirmationFromRecord(existing.ID, existing.StartsAt, existing.EndsAt, profile.TimeZone, BookingTerms{
 			PriceCents: existing.PriceCents, DurationMinutes: existing.DurationMinutes,
 		})

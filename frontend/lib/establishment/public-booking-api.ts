@@ -34,6 +34,7 @@ export type BookingResult =
         | "changed"
         | "limited"
         | "conflict"
+        | "canceled"
         | "invalid"
         | "error";
     };
@@ -120,6 +121,8 @@ export async function confirmPublicBooking(
     }
     if (error.code === "slot_unavailable") return { state: "slot" };
     if (error.code === "operation_conflict") return { state: "conflict" };
+    if (error.code === "appointment_not_scheduled")
+      return { state: "canceled" };
     if (error.code === "time_zone_changed") return { state: "changed" };
   }
   if (status === 404 && error.code === "not_found") return { state: "changed" };

@@ -100,15 +100,18 @@ func (e ProfessionalScheduleBlockStatus) Valid() bool {
 
 // Defines values for PublicAppointmentConflictResponseCode.
 const (
-	OperationConflict PublicAppointmentConflictResponseCode = "operation_conflict"
-	SlotUnavailable   PublicAppointmentConflictResponseCode = "slot_unavailable"
-	TermsChanged      PublicAppointmentConflictResponseCode = "terms_changed"
-	TimeZoneChanged   PublicAppointmentConflictResponseCode = "time_zone_changed"
+	AppointmentNotScheduled PublicAppointmentConflictResponseCode = "appointment_not_scheduled"
+	OperationConflict       PublicAppointmentConflictResponseCode = "operation_conflict"
+	SlotUnavailable         PublicAppointmentConflictResponseCode = "slot_unavailable"
+	TermsChanged            PublicAppointmentConflictResponseCode = "terms_changed"
+	TimeZoneChanged         PublicAppointmentConflictResponseCode = "time_zone_changed"
 )
 
 // Valid indicates whether the value is a known member of the PublicAppointmentConflictResponseCode enum.
 func (e PublicAppointmentConflictResponseCode) Valid() bool {
 	switch e {
+	case AppointmentNotScheduled:
+		return true
 	case OperationConflict:
 		return true
 	case SlotUnavailable:

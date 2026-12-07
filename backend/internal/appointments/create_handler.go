@@ -139,6 +139,8 @@ func writeCreationError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Atualize as opções e escolha um horário.")
 	case errors.Is(err, ErrSlotUnavailable):
 		writeError(httpContext, http.StatusConflict, "slot_unavailable", "Este horário está indisponível. Escolha outro horário.")
+	case errors.Is(err, ErrNoLongerScheduled):
+		writeError(httpContext, http.StatusConflict, "appointment_not_scheduled", "Este agendamento não está mais ativo. Escolha outro horário.")
 	case errors.Is(err, ErrOperationConflict):
 		writeError(httpContext, http.StatusConflict, "operation_conflict", "Esta tentativa já foi confirmada com outros dados.")
 	default:

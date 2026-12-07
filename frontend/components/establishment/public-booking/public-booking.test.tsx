@@ -282,6 +282,39 @@ test("requires a fresh confirmation for new terms and preserves the draft after 
   });
 });
 
+test("starts a new booking after a retry reports that the reservation was canceled", async () => {
+  const start = "2027-11-07T14:00:00Z";
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, start))
+    .mockResolvedValueOnce(bookingError("internal_error", 500))
+    .mockResolvedValueOnce(bookingError("appointment_not_scheduled", 409))
+    .mockResolvedValueOnce(availability(day, start))
+    .mockResolvedValueOnce(bookingError("slot_unavailable", 409))
+    .mockResolvedValueOnce(availability(day));
+  vi.stubGlobal("fetch", fetch);
+  const form = await fillBooking();
+  fireEvent.submit(form);
+  expect(
+    await screen.findByText(/Tente novamente com os mesmos dados/),
+  ).toBeVisible();
+  fireEvent.submit(form);
+  expect(
+    await screen.findByText(/Este agendamento não está mais ativo/),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Pessoa Fictícia");
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  fireEvent.submit(form);
+  expect(
+    await screen.findByText("Nenhum horário disponível nesta data."),
+  ).toBeVisible();
+  const [lost, replay, fresh] = [1, 2, 4].map(
+    (call) => JSON.parse(fetch.mock.calls[call][1].body).operation_key,
+  );
+  expect(replay).toBe(lost);
+  expect(fresh).not.toBe(replay);
+});
+
 test("keeps a date beyond the four-digit range out of the API request", async () => {
   const fetch = vi.fn().mockResolvedValue(availability(day));
   vi.stubGlobal("fetch", fetch);

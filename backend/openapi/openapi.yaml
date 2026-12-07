@@ -438,7 +438,7 @@ paths:
               $ref: "#/components/schemas/PublicAppointmentInput"
       responses:
         "201":
-          description: Reserva confirmada ou confirmação persistida de uma operação repetida
+          description: Reserva confirmada ou confirmação persistida de uma operação repetida cuja reserva continua agendada
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStore"
@@ -474,7 +474,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Alteração de termos ou fuso, horário indisponível ou reutilização da chave com outros dados
+          description: Alteração de termos ou fuso, horário indisponível, reutilização da chave com outros dados ou repetição de uma reserva que deixou de estar agendada
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStore"
@@ -2186,7 +2186,7 @@ components:
       properties:
         code:
           type: string
-          enum: [terms_changed, time_zone_changed, slot_unavailable, operation_conflict]
+          enum: [terms_changed, time_zone_changed, slot_unavailable, operation_conflict, appointment_not_scheduled]
         message:
           type: string
         request_id:

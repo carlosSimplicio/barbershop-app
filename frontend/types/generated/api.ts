@@ -977,7 +977,7 @@ export interface components {
         };
         PublicAppointmentConflictResponse: {
             /** @enum {string} */
-            code: "terms_changed" | "time_zone_changed" | "slot_unavailable" | "operation_conflict";
+            code: "terms_changed" | "time_zone_changed" | "slot_unavailable" | "operation_conflict" | "appointment_not_scheduled";
             message: string;
             request_id: string;
             /** @description Termos vigentes, presentes quando o código é terms_changed. */
@@ -1584,7 +1584,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Reserva confirmada ou confirmação persistida de uma operação repetida */
+            /** @description Reserva confirmada ou confirmação persistida de uma operação repetida cuja reserva continua agendada */
             201: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
@@ -1624,7 +1624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Alteração de termos ou fuso, horário indisponível ou reutilização da chave com outros dados */
+            /** @description Alteração de termos ou fuso, horário indisponível, reutilização da chave com outros dados ou repetição de uma reserva que deixou de estar agendada */
             409: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

@@ -45,6 +45,8 @@ const messages = {
     "Limite de tentativas atingido. Aguarde alguns instantes e tente novamente.",
   conflict:
     "Esta tentativa já foi confirmada com outros dados. Confira sua seleção.",
+  canceled:
+    "Este agendamento não está mais ativo. Escolha outro horário para agendar novamente.",
   invalid: "Confira seu nome e telefone antes de tentar novamente.",
   error:
     "Não foi possível confirmar o agendamento. Tente novamente com os mesmos dados.",
@@ -106,10 +108,13 @@ export function BookingCustomerForm({
         onConfirmed(result.booking);
         return;
       }
+      // A canceled reservation keeps its key; a new booking needs a fresh one.
+      if (result.state === "canceled") attemptRef.current = undefined;
       setFailure({ result, start: selection.starts_at, scope: selectionScope });
       if (result.state === "terms") onTerms(result.terms);
       if (
         result.state === "slot" ||
+        result.state === "canceled" ||
         result.state === "changed" ||
         (result.state === "terms" && !result.slotAvailable)
       )

@@ -61,7 +61,7 @@ func (q *Queries) CancelAppointmentsForBlock(ctx context.Context, arg CancelAppo
 
 const getAppointmentCreation = `-- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
-       appointment.duration_minutes, operation.request_digest
+       appointment.duration_minutes, appointment.state, operation.request_digest
 FROM appointment_creation_operations AS operation
 JOIN appointments AS appointment
   ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
@@ -79,6 +79,7 @@ type GetAppointmentCreationRow struct {
 	EndsAt          pgtype.Timestamptz `json:"ends_at"`
 	PriceCents      int32              `json:"price_cents"`
 	DurationMinutes int32              `json:"duration_minutes"`
+	State           string             `json:"state"`
 	RequestDigest   []byte             `json:"request_digest"`
 }
 
@@ -91,6 +92,7 @@ func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointment
 		&i.EndsAt,
 		&i.PriceCents,
 		&i.DurationMinutes,
+		&i.State,
 		&i.RequestDigest,
 	)
 	return i, err

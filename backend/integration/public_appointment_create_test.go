@@ -387,3 +387,30 @@ func TestPublicAppointmentIsolatesPairsAndOperationKeysBetweenTenants(t *testing
 	decodePublicAppointment(t, fixture.post(t, sameClient))
 	fixture.assertPersisted(t, 1, 2, true)
 }
+
+func TestPublicAppointmentReplayRefusesAReservationCanceledByABlock(t *testing.T) {
+	fixture := newPublicBookingFixture(t)
+	first := decodePublicAppointment(t, fixture.post(t, fixture.input))
+	location, err := time.LoadLocation(saoPauloScheduleZone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := scheduleBlocksPath(fixture.pair.professionalID)
+	block := map[string]any{
+		"time_zone": saoPauloScheduleZone, "operation_key": uuid.NewString(),
+		"starts_at": fixture.now.Add(15 * time.Minute).In(location).Format(time.RFC3339),
+		"ends_at":   fixture.now.Add(45 * time.Minute).In(location).Format(time.RFC3339),
+	}
+	impact := readBlockImpact(t, fixture.owner.request(t, http.MethodPost, path, block), 1)
+	block["impact_confirmation"] = blockImpactConfirmation(impact, "cancel_all", "Ajuste fictício")
+	decodeScheduleBlock(t, fixture.owner.request(t, http.MethodPost, path, block), http.StatusCreated)
+	assertBlockImpactAppointment(t, uuid.MustParse(first["id"].(string)), "canceled", 1)
+
+	assertScheduleError(t, fixture.post(t, fixture.input), http.StatusConflict, "appointment_not_scheduled")
+	changed := maps.Clone(fixture.input)
+	changed["name"] = "Outro nome fictício"
+	assertScheduleError(t, fixture.post(t, changed), http.StatusConflict, "operation_conflict")
+	expireAvailabilityTrialAt(t, fixture.pair, time.Unix(fixture.clock.Load(), 0))
+	assertScheduleError(t, fixture.post(t, fixture.input), http.StatusForbidden, "schedule_unavailable")
+	fixture.assertPersisted(t, 1, 1, true)
+}

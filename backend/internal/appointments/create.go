@@ -24,6 +24,7 @@ var (
 	ErrOperationConflict = errors.New("public appointment operation key already used")
 	ErrTimeZoneChanged   = errors.New("public appointment time zone changed")
 	ErrSlotUnavailable   = errors.New("public appointment slot unavailable")
+	ErrNoLongerScheduled = errors.New("public appointment is no longer scheduled")
 )
 
 type BookingTerms struct {

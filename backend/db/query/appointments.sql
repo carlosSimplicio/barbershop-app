@@ -6,7 +6,7 @@ RETURNING id, starts_at, ends_at, price_cents, duration_minutes;
 
 -- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
-       appointment.duration_minutes, operation.request_digest
+       appointment.duration_minutes, appointment.state, operation.request_digest
 FROM appointment_creation_operations AS operation
 JOIN appointments AS appointment
   ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
