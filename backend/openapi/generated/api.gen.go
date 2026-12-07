@@ -468,6 +468,9 @@ type ProfessionalScheduleBlockStatus string
 type ProfessionalScheduleBlockEditConflict struct {
 	Code string `json:"code"`
 
+	// CurrentBlock Versão atual do bloqueio, presente quando o código é block_changed.
+	CurrentBlock *ProfessionalScheduleBlock `json:"current_block,omitempty"`
+
 	// CurrentEnd Fim atual em UTC, presente quando o código é block_started.
 	CurrentEnd *time.Time `json:"current_end,omitempty"`
 
@@ -698,7 +701,7 @@ type ScheduleBlockImpactConflict struct {
 	AffectedCount int                             `json:"affected_count"`
 	Code          ScheduleBlockImpactConflictCode `json:"code"`
 
-	// ImpactReference Referência opaca vinculada à operação, intervalo e conjunto de agendamentos.
+	// ImpactReference Referência opaca vinculada à operação, ao intervalo, ao conjunto de agendamentos e, na edição, à versão do bloqueio.
 	ImpactReference string `json:"impact_reference"`
 	Message         string `json:"message"`
 	RequestId       string `json:"request_id"`

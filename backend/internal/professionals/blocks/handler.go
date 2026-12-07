@@ -258,6 +258,15 @@ func writeError(httpContext *gin.Context, err error) {
 		})
 		return
 	}
+	var changed *blockChangedError
+	if errors.As(err, &changed) {
+		current := blockResponse(changed.current)
+		writeBlockResponse(httpContext, http.StatusConflict, api.ProfessionalScheduleBlockEditConflict{
+			Code: "block_changed", Message: "O bloqueio mudou. Confira os dados atuais antes de editar novamente.",
+			RequestId: httpserver.RequestID(httpContext), CurrentBlock: &current,
+		})
+		return
+	}
 	status, code, message := http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação."
 	var tooLarge *http.MaxBytesError
 	switch {
@@ -273,8 +282,6 @@ func writeError(httpContext *gin.Context, err error) {
 		status, code, message = http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Atualize a lista e tente novamente."
 	case errors.Is(err, ErrBlockReadOnly):
 		status, code, message = http.StatusConflict, "block_read_only", "Este bloqueio está disponível somente para consulta."
-	case errors.Is(err, ErrBlockChanged):
-		status, code, message = http.StatusConflict, "block_changed", "O bloqueio mudou. Confira os dados atuais antes de editar novamente."
 	case errors.Is(err, ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Recurso não encontrado."
 	default:

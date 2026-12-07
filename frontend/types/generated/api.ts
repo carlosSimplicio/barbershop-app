@@ -459,7 +459,7 @@ export interface paths {
         head?: never;
         /**
          * Edita um bloqueio e preserva a revisão anterior
-         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Em andamento, preserve o início. Uma edição efetiva sobre agendamentos exige decisão de impacto para o intervalo resultante e a versão do bloqueio. Campos omitidos preservam o valor. Repetir uma confirmação aplicada não cria revisão nem repete cancelamentos.
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Em andamento, preserve o início. Uma edição efetiva sobre agendamentos exige decisão de impacto para o intervalo resultante e a versão do bloqueio. A confirmação continua vinculada à versão se o impacto desaparecer. Campos omitidos preservam o valor. Repetir uma confirmação aplicada não cria revisão nem repete cancelamentos.
          */
         patch: operations["patchProfessionalScheduleBlock"];
         trace?: never;
@@ -661,7 +661,7 @@ export interface components {
             message: string;
             request_id: string;
             affected_count: number;
-            /** @description Referência opaca vinculada à operação, intervalo e conjunto de agendamentos. */
+            /** @description Referência opaca vinculada à operação, ao intervalo, ao conjunto de agendamentos e, na edição, à versão do bloqueio. */
             impact_reference: string;
         };
         EditProfessionalScheduleBlockRequest: {
@@ -707,6 +707,8 @@ export interface components {
             operation_key: string;
         };
         ProfessionalScheduleBlockEditConflict: components["schemas"]["ErrorResponse"] & {
+            /** @description Versão atual do bloqueio, presente quando o código é block_changed. */
+            current_block?: components["schemas"]["ProfessionalScheduleBlock"];
             /**
              * Format: date-time
              * @description Início atual em UTC, presente quando o código é block_started.

@@ -142,7 +142,7 @@ Consulta, cancelamento e reagendamento pelo cliente seguem em entregas próprias
 - **Requisitos de entrega**
   - Sob o mesmo lock usado pela reserva, identificar as reservas `scheduled` do profissional e estabelecimento que sobrepõem o intervalo. Com impacto e sem confirmação, responder conflito com a quantidade e uma referência opaca vinculada à operação, ao intervalo e ao conjunto conferido. Nenhuma escrita é feita nesse momento.
   - Oferecer apenas manter todas ou cancelar todas. Cancelar todas exige justificativa e inclui reservas ainda agendadas cujo horário já iniciou. Manter todas preserva os registros. Em ambos os casos o bloqueio impede novas reservas sobrepostas.
-  - Recalcular o impacto na confirmação. Se o conjunto mudou, mesmo com a mesma quantidade, informar a nova quantidade e pedir nova decisão antes de escrever.
+  - Recalcular o impacto na confirmação. Se o conjunto mudou e ainda houver reservas afetadas, informar a nova quantidade e pedir nova decisão antes de escrever, mesmo quando a contagem for igual. Se nenhuma reserva continuar afetada, gravar sem cancelamentos.
   - Gravar bloqueio e eventuais cancelamentos auditados em uma transação. A repetição da operação confirmada não cria novo bloqueio nem repete cancelamentos.
   - Preservar as regras atuais de criação sem impacto, direitos, horários e idempotência. Atualizar produto, arquitetura, OpenAPI e gerados.
 - **Verificação** — Testes HTTP/PostgreSQL para manter, cancelar, justificar, impacto alterado, repetição, rollback e corrida com a criação pública.
@@ -156,7 +156,7 @@ Consulta, cancelamento e reagendamento pelo cliente seguem em entregas próprias
 - **Base documental** — `docs/product.md`, “Agenda e disponibilidade” e “Estado e alteração de agendamentos”. Decisões nesta sessão sobre edição sobreposta.
 - **Requisitos de entrega**
   - Aplicar as regras de edição atuais para obter o intervalo resultante, inclusive a preservação do início de bloqueio em andamento.
-  - Exigir a mesma decisão de impacto na edição efetiva. Vincular a confirmação também à versão do bloqueio e recalcular se o bloqueio ou as reservas mudarem. Uma confirmação antiga não aplica mudanças.
+  - Exigir a mesma decisão de impacto na edição efetiva. Vincular a confirmação também à versão do bloqueio e recalcular se o bloqueio ou as reservas mudarem. Se o impacto desaparecer e a versão mudar, devolver o registro atual para revisão do rascunho. Uma confirmação antiga não aplica mudanças.
   - Efetivar edição, revisão do bloqueio e cancelamentos em uma transação. Repetir uma confirmação aplicada não insere revisão nem cancela outras reservas.
   - Preservar edição sem impacto, campos omitidos e histórico existentes. Atualizar arquitetura, OpenAPI e gerados.
 - **Verificação** — Testes HTTP/PostgreSQL para extensão de bloqueio em andamento, alteração que remove ou inclui sobreposição, manter todas, cancelar as reservas alcançadas, concorrência, repetição e falha atômica.

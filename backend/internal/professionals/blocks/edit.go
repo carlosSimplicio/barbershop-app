@@ -22,6 +22,12 @@ type blockStartedError struct {
 
 func (*blockStartedError) Error() string { return "schedule block has started" }
 
+type blockChangedError struct {
+	current Block
+}
+
+func (*blockChangedError) Error() string { return ErrBlockChanged.Error() }
+
 type EditInput struct {
 	StartsAt *string
 	EndsAt   *string
@@ -72,7 +78,7 @@ func (service *Service) Edit(ctx context.Context, principal auth.Principal, prof
 	if err := service.authorizeWrite(ctx, principal, professionalID); err != nil {
 		return Block{}, err
 	}
-	if err := validateImpactConfirmation(input.Impact); err != nil {
+	if err := validateImpactConfirmation(input.Impact, true); err != nil {
 		return Block{}, err
 	}
 	edit := func(current Block, zone string) (Block, time.Time, error) {
@@ -85,6 +91,10 @@ func (service *Service) Edit(ctx context.Context, principal auth.Principal, prof
 		return updated, now, err
 	}
 	block, err := service.store.Edit(ctx, principal, professionalID, blockID, input, edit, service.writeCheck(principal.EstablishmentID))
+	if errors.Is(err, ErrBlockChanged) {
+		block.Status = block.statusAt(service.now())
+		return Block{}, &blockChangedError{current: block}
+	}
 	if err != nil {
 		return Block{}, err
 	}

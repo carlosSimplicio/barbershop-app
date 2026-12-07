@@ -296,6 +296,49 @@ func TestScheduleBlockEditRefreshesImpactAfterARoundTripVersionChange(t *testing
 	}
 }
 
+func TestScheduleBlockEditRejectsAnOldVersionWhenNoAppointmentRemainsAffected(t *testing.T) {
+	app, pair, created := newBlockEditImpactFixture(t)
+	appointment := seedBlockImpactAppointment(t, pair, created.End.Add(time.Minute))
+	path := scheduleBlockPath(pair.professionalID, created.ID)
+	proposedEnd := created.End.Add(time.Hour)
+	change := map[string]any{"ends_at": localBlockTime(t, proposedEnd)}
+	old := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+
+	currentEnd := created.End.Add(-15 * time.Minute)
+	decodeScheduleBlock(t, app.request(t, http.MethodPatch, path, map[string]any{
+		"ends_at": localBlockTime(t, currentEnd), "reason": "Alteração em outra sessão",
+	}), http.StatusOK)
+	cancelingBlock := scheduleBlockInput(t, saoPauloScheduleZone)
+	cancelingBlock["starts_at"] = localBlockTime(t, created.End)
+	cancelingBlock["ends_at"] = localBlockTime(t, proposedEnd)
+	createPath := scheduleBlocksPath(pair.professionalID)
+	impact := readBlockImpact(t, app.request(t, http.MethodPost, createPath, cancelingBlock), 1)
+	cancelingBlock["impact_confirmation"] = blockImpactConfirmation(impact, "cancel_all", "Ajuste fictício")
+	decodeScheduleBlock(t, app.request(t, http.MethodPost, createPath, cancelingBlock), http.StatusCreated)
+
+	change["impact_confirmation"] = blockImpactConfirmation(old, "keep_all", "")
+	response := app.request(t, http.MethodPatch, path, change)
+	assertStatus(t, response, http.StatusConflict)
+	if response.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatal("conflicting block snapshot is cacheable")
+	}
+	var conflict struct {
+		Code         string               `json:"code"`
+		CurrentBlock *scheduleBlockResult `json:"current_block"`
+	}
+	decodeJSON(t, response, &conflict)
+	current := conflict.CurrentBlock
+	if conflict.Code != "block_changed" || current == nil || current.ID != created.ID ||
+		!current.Start.Equal(created.Start) || !current.End.Equal(currentEnd) ||
+		current.Reason == nil || *current.Reason != "Alteração em outra sessão" || current.Status != "upcoming" {
+		t.Fatalf("expected the current block in the conflict, got %+v", current)
+	}
+	if revisionCount(t, created.ID) != 1 {
+		t.Fatal("stale confirmation wrote a revision")
+	}
+	assertBlockImpactAppointment(t, appointment, "canceled", 1)
+}
+
 func TestScheduleBlockEditIgnoresAnAppointmentOutsideTheNewInterval(t *testing.T) {
 	app, pair, created := newBlockEditImpactFixture(t)
 	appointment := seedBlockImpactAppointment(t, pair, created.Start.Add(30*time.Minute))

@@ -282,6 +282,66 @@ test("requires a fresh confirmation for new terms and preserves the draft after 
   });
 });
 
+test("uses current terms after refreshing the catalog in the same time zone", async () => {
+  const start = "2027-11-07T14:00:00Z";
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, start))
+    .mockResolvedValueOnce(
+      bookingError("terms_changed", 409, {
+        current_terms: { price_cents: 3900, duration_minutes: 45 },
+        slot_available: true,
+      }),
+    )
+    .mockResolvedValueOnce(bookingError("not_found", 404))
+    .mockResolvedValueOnce(bookingError("not_found", 404))
+    .mockResolvedValueOnce(availability(day, start))
+    .mockResolvedValueOnce(bookingError("rate_limited", 429));
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(<PublicBooking slug="loja" catalog={catalog} />);
+  selectPair();
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  fireEvent.change(screen.getByLabelText("Nome"), {
+    target: { value: "Pessoa Fictícia" },
+  });
+  fireEvent.change(screen.getByLabelText("Telefone"), {
+    target: { value: "1100000000" },
+  });
+  const form = screen.getByRole("form", { name: "Confirmar reserva" });
+  fireEvent.submit(form);
+  expect(await screen.findByText(/39,00 · 45 min/)).toBeVisible();
+  fireEvent.submit(form);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Atualizar opções" }),
+  );
+  rerender(
+    <PublicBooking
+      slug="loja"
+      catalog={{
+        ...catalog,
+        options: {
+          ...catalog.options,
+          services: catalog.options.services.map((service) =>
+            service.id === first
+              ? { ...service, price_cents: 5100, duration_minutes: 60 }
+              : service,
+          ),
+        },
+      }}
+    />,
+  );
+  selectPair();
+  fireEvent.click(await screen.findByRole("button", { name: /09:00/ }));
+  expect(screen.getByText(/51,00 · 60 min/)).toBeVisible();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Pessoa Fictícia");
+  fireEvent.submit(form);
+  expect(await screen.findByText(/Limite de tentativas/)).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[5][1].body)).toMatchObject({
+    expected_price_cents: 5100,
+    expected_duration_minutes: 60,
+  });
+});
+
 test("starts a new booking after a retry reports that the reservation was canceled", async () => {
   const start = "2027-11-07T14:00:00Z";
   const fetch = vi

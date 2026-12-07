@@ -33,6 +33,12 @@ type DraftTime = {
   options: string[];
   timestamp: string | undefined;
 };
+type BlockDraft = {
+  initial: ScheduleBlock | undefined;
+  start?: DraftTime;
+  end?: DraftTime;
+  reason?: string;
+};
 export type ScheduleBlockSubmission =
   | { kind: "create"; values: ScheduleBlockValues }
   | { kind: "edit"; changes: EditScheduleBlock };
@@ -80,6 +86,18 @@ function confirmedTime(
   if (!recorded) return { value: "", options: [], timestamp: undefined };
   const { value, preferred } = scheduleBlockTimeDraft(recorded, formatter);
   return resolveTime(value, formatter, preferred);
+}
+
+function changedTime(draft: DraftTime, recorded: string | undefined) {
+  return recorded &&
+    draft.timestamp &&
+    Date.parse(draft.timestamp) === Date.parse(recorded)
+    ? undefined
+    : draft;
+}
+
+function normalizeReason(reason: string) {
+  return reason.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 }
 
 function BlockTimeField({
@@ -154,12 +172,16 @@ export function ScheduleBlockForm({
     () => confirmedTime(recordedStart, formatter),
     [recordedStart, formatter],
   );
-  const [draftStart, setStart] = useState<DraftTime>(confirmedStart);
-  const [startReached, setStartReached] = useState(
-    () => !!recordedStart && Date.parse(recordedStart) <= Date.now(),
+  const [draft, setDraft] = useState<BlockDraft>({ initial });
+  const [reachedStart, setReachedStart] = useState(() =>
+    recordedStart && Date.parse(recordedStart) <= Date.now()
+      ? recordedStart
+      : undefined,
   );
-  const startLocked = initial?.status === "ongoing" || startReached;
-  const start = startLocked ? confirmedStart : draftStart;
+  const startLocked =
+    initial?.status === "ongoing" ||
+    (recordedStart !== undefined && reachedStart === recordedStart);
+  const start = startLocked ? confirmedStart : (draft.start ?? confirmedStart);
 
   useEffect(() => {
     if (!recordedStart || startLocked) return;
@@ -169,7 +191,7 @@ export function ScheduleBlockForm({
       const remaining = deadline - Date.now();
       timeout = setTimeout(
         () => {
-          if (Date.now() >= deadline) setStartReached(true);
+          if (Date.now() >= deadline) setReachedStart(recordedStart);
           else schedule();
         },
         Math.max(0, Math.min(remaining, maxTimeout)),
@@ -183,16 +205,30 @@ export function ScheduleBlockForm({
     () => confirmedTime(recordedEnd, formatter),
     [recordedEnd, formatter],
   );
-  const [draftEnd, setDraftEnd] = useState<DraftTime>();
-  const end = draftEnd ?? confirmedEnd;
-  const [reason, setReason] = useState(initial?.reason ?? "");
+  const end = draft.end ?? confirmedEnd;
+  const confirmedReason = initial?.reason ?? "";
+  const reason = draft.reason ?? confirmedReason;
   const [validated, setValidated] = useState(false);
   const startsAt = start.timestamp;
   const endsAt = end.timestamp;
-  const normalizedReason = reason.replace(
-    /^\p{White_Space}+|\p{White_Space}+$/gu,
-    "",
-  );
+  const normalizedReason = normalizeReason(reason);
+
+  if (draft.initial !== initial) {
+    // Adopt confirmed values that already match the draft so later conflicts cannot revive them as edits.
+    setDraft({
+      initial,
+      start:
+        draft.start && !startLocked
+          ? changedTime(draft.start, recordedStart)
+          : undefined,
+      end: draft.end && changedTime(draft.end, recordedEnd),
+      reason:
+        normalizedReason === (draft.initial?.reason ?? "") ||
+        normalizedReason === confirmedReason
+          ? undefined
+          : draft.reason,
+    });
+  }
   const startError = startInPast
     ? "O horário de início já passou. Escolha um horário futuro."
     : !startsAt
@@ -246,8 +282,11 @@ export function ScheduleBlockForm({
         formatter={formatter}
         disabled={locked}
         readOnly={startLocked}
-        onChange={(draft) => {
-          setStart(draft);
+        onChange={(value) => {
+          setDraft((current) => ({
+            ...current,
+            start: changedTime(value, recordedStart),
+          }));
           onStartChange();
         }}
         error={validated ? startError : undefined}
@@ -257,15 +296,12 @@ export function ScheduleBlockForm({
         draft={end}
         formatter={formatter}
         disabled={locked}
-        onChange={(draft) => {
-          setDraftEnd(
-            recordedEnd &&
-              draft.timestamp &&
-              Date.parse(draft.timestamp) === Date.parse(recordedEnd)
-              ? undefined
-              : draft,
-          );
-        }}
+        onChange={(value) =>
+          setDraft((current) => ({
+            ...current,
+            end: changedTime(value, recordedEnd),
+          }))
+        }
         error={validated ? endError : undefined}
       />
       <TextareaField
@@ -274,7 +310,13 @@ export function ScheduleBlockForm({
         hint={`Opcional, até ${MAX_BLOCK_REASON_CODE_POINTS} caracteres.`}
         disabled={locked}
         rows={3}
-        onChange={(event) => setReason(event.target.value)}
+        onChange={(event) => {
+          const value = event.target.value;
+          setDraft((current) => ({
+            ...current,
+            reason: value === confirmedReason ? undefined : value,
+          }));
+        }}
         error={validated ? reasonError : undefined}
       />
       {notice}

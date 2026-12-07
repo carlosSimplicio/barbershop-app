@@ -110,9 +110,10 @@ function BookingSelector({
     revision: 0,
   });
   const [submitting, setSubmitting] = useState(false);
-  const [termsUpdates, setTermsUpdates] = useState<
-    Record<string, BookingTerms>
-  >({});
+  const [termsUpdates, setTermsUpdates] = useState<{
+    catalog: typeof catalog;
+    byService: Record<string, BookingTerms>;
+  }>();
   const [confirmation, setConfirmation] = useState<{
     booking: BookingConfirmation;
     service: string;
@@ -123,7 +124,9 @@ function BookingSelector({
   const professional = service?.professionals.find(
     ({ id }) => id === selection.professionalId,
   );
-  const terms = service ? (termsUpdates[service.id] ?? service) : undefined;
+  const currentTerms =
+    termsUpdates?.catalog === catalog ? termsUpdates.byService : undefined;
+  const terms = service ? (currentTerms?.[service.id] ?? service) : undefined;
   const invalidDate =
     selection.date !== "" &&
     (!isBookingDate(selection.date) || selection.date < catalog.today);
@@ -324,8 +327,11 @@ function BookingSelector({
         onTerms={(current) => {
           if (service)
             setTermsUpdates((updates) => ({
-              ...updates,
-              [service.id]: current,
+              catalog,
+              byService: {
+                ...(updates?.catalog === catalog ? updates.byService : {}),
+                [service.id]: current,
+              },
             }));
         }}
         onSlotConflict={() => changeSelection({})}

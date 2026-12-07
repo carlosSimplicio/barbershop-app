@@ -24,7 +24,7 @@ func (store *PostgresStore) Edit(ctx context.Context, principal auth.Principal, 
 			current := storedBlock(row.ID, row.StartsAt, row.EndsAt, row.Reason, row.CancelledAt)
 			reference, digest, replay, err := store.editConfirmation(ctx, queries, target, row.ID, input)
 			if err != nil {
-				return Block{}, err
+				return current, err
 			}
 			if replay {
 				return current, nil
@@ -35,13 +35,13 @@ func (store *PostgresStore) Edit(ctx context.Context, principal auth.Principal, 
 			}
 			if updated.StartsAt.Equal(current.StartsAt) && updated.EndsAt.Equal(current.EndsAt) && dbReason(updated.Reason) == row.Reason {
 				if input.Impact != nil {
-					return Block{}, ErrBlockChanged
+					return current, ErrBlockChanged
 				}
 				return current, nil
 			}
 			affected, err := store.checkImpact(ctx, queries, target, impactOperation{kind: "edit", id: blockID, version: strconv.FormatInt(row.RevisionNumber, 10)}, updated, input.Impact)
 			if err != nil {
-				return Block{}, err
+				return current, err
 			}
 
 			result, err := queries.UpdateScheduleBlock(ctx, db.UpdateScheduleBlockParams{
@@ -141,7 +141,7 @@ func (store *PostgresStore) withLockedBlock(ctx context.Context, principal auth.
 	}
 	block, err := apply(queries, target, row)
 	if err != nil {
-		return Block{}, err
+		return block, err
 	}
 	if err := revalidate(ctx, entitlementStore); err != nil {
 		return Block{}, err

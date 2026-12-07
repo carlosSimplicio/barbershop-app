@@ -209,6 +209,59 @@ test("uma confirmação repetida reconcilia o estado mais recente do bloqueio", 
   expect(fetch.mock.calls[2][1]?.body).toBe(fetch.mock.calls[3][1]?.body);
 });
 
+test("usa o bloqueio atual do conflito e preserva somente os campos editados", async () => {
+  const latest = {
+    ...block,
+    starts_at: "2030-04-03T14:00:00Z",
+    ends_at: "2030-04-05T21:00:00Z",
+    reason: "Alteração em outra sessão",
+  };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(impactResponse(1))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "block_changed",
+          request_id: "test",
+          message: "Bloqueio mudou",
+          current_block: latest,
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ...latest, ends_at: "2030-04-05T20:00:00Z" }),
+    );
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const form = within(screen.getByRole("dialog", { name: "Editar bloqueio" }));
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T17:00" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  fireEvent.click(impact.getByRole("button", { name: "Manter todas" }));
+
+  expect(await form.findByText(/Confira os dados atuais/)).toBeVisible();
+  expect(form.getByText(/05\/04\/2030.*18:00/)).toBeVisible();
+  expect(form.getByLabelText("Início")).toHaveValue("2030-04-03T11:00");
+  expect(form.getByLabelText("Fim")).toHaveValue("2030-04-05T17:00");
+  expect(form.getByLabelText("Motivo")).toHaveValue(latest.reason);
+  expect(fetch).toHaveBeenCalledTimes(3);
+
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  expect(JSON.parse(String(fetch.mock.calls[3][1]?.body))).toEqual({
+    ends_at: "2030-04-05T17:00:00-03:00",
+  });
+});
+
 test("mantém o editor somente para consulta ao voltar de um impacto recusado", async () => {
   vi.spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(page([block]))

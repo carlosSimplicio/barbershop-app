@@ -1092,7 +1092,7 @@ paths:
     patch:
       operationId: patchProfessionalScheduleBlock
       summary: Edita um bloqueio e preserva a revisão anterior
-      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Em andamento, preserve o início. Uma edição efetiva sobre agendamentos exige decisão de impacto para o intervalo resultante e a versão do bloqueio. Campos omitidos preservam o valor. Repetir uma confirmação aplicada não cria revisão nem repete cancelamentos.
+      description: Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Em andamento, preserve o início. Uma edição efetiva sobre agendamentos exige decisão de impacto para o intervalo resultante e a versão do bloqueio. A confirmação continua vinculada à versão se o impacto desaparecer. Campos omitidos preservam o valor. Repetir uma confirmação aplicada não cria revisão nem repete cancelamentos.
       tags: [professionals]
       security:
         - accessCookie: []
@@ -1566,7 +1566,7 @@ components:
           minimum: 1
         impact_reference:
           type: string
-          description: Referência opaca vinculada à operação, intervalo e conjunto de agendamentos.
+          description: Referência opaca vinculada à operação, ao intervalo, ao conjunto de agendamentos e, na edição, à versão do bloqueio.
     EditProfessionalScheduleBlockRequest:
       type: object
       additionalProperties: false
@@ -1642,6 +1642,10 @@ components:
         - $ref: "#/components/schemas/ErrorResponse"
         - type: object
           properties:
+            current_block:
+              allOf:
+                - $ref: "#/components/schemas/ProfessionalScheduleBlock"
+              description: Versão atual do bloqueio, presente quando o código é block_changed.
             current_start:
               type: string
               format: date-time

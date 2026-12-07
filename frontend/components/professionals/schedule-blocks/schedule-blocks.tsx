@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Feedback,
@@ -54,7 +54,7 @@ type Props = {
 type Notice = {
   title: string;
   variant: "error" | "success";
-  detail?: string;
+  detail?: ReactNode;
   startInPast?: true;
   blockReadOnly?: true;
 };
@@ -290,9 +290,49 @@ function ScheduleBlocksRequest({
         }
         if (result.error.code === "block_changed") {
           setImpactPrompt(null);
-          failure(
-            "O bloqueio mudou. Confira os dados atuais antes de editar novamente.",
-          );
+          const current =
+            "current_block" in result.error ? result.error.current_block : null;
+          if (
+            dialog?.kind !== "form" ||
+            !isScheduleBlock(current) ||
+            current.id !== dialog.original?.id
+          ) {
+            setNotice({
+              title: mutation.failure,
+              detail:
+                "Feche o formulário e atualize a lista antes de editar novamente.",
+              variant: "error",
+              blockReadOnly: true,
+            });
+            return;
+          }
+          setDialog({ ...dialog, original: current });
+          reconcile(current, mutation.needsRefresh);
+          const readOnly = isHistoryBlock(current);
+          setNotice({
+            title: "O bloqueio mudou",
+            detail: (
+              <>
+                <p>
+                  {readOnly
+                    ? "Este bloqueio está disponível somente para consulta."
+                    : "Confira os dados atuais antes de salvar seu rascunho."}
+                </p>
+                <p>
+                  {formatBlockInterval(
+                    current,
+                    blockFormatter(dialog.timeZone),
+                  )}
+                </p>
+                <p>
+                  <strong>Motivo atual</strong>{" "}
+                  {current.reason ?? "Sem motivo informado"}
+                </p>
+              </>
+            ),
+            variant: "error",
+            blockReadOnly: readOnly ? true : undefined,
+          });
           return;
         }
       }
