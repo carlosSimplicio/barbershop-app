@@ -105,7 +105,9 @@ func (store *PostgresStore) checkImpact(ctx context.Context, queries *db.Queries
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 && confirmation == nil {
+	// With nothing left to keep or cancel there is no decision to confirm, even
+	// when a confirmation was prepared for appointments that changed meanwhile.
+	if len(rows) == 0 {
 		return nil, nil
 	}
 	affected := make([]uuid.UUID, 0, len(rows))

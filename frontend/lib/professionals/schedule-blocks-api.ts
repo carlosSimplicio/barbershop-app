@@ -32,7 +32,7 @@ export function readScheduleBlockImpact(
     !("affected_count" in value) ||
     typeof value.affected_count !== "number" ||
     !Number.isSafeInteger(value.affected_count) ||
-    value.affected_count < 0 ||
+    value.affected_count < 1 ||
     !("impact_reference" in value) ||
     typeof value.impact_reference !== "string" ||
     !value.impact_reference.trim()

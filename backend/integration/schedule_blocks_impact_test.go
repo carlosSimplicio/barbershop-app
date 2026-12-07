@@ -122,6 +122,55 @@ func TestScheduleBlockCreateRequiresANewDecisionWhenAffectedSetChanges(t *testin
 	assertBlockImpactAppointment(t, second, "canceled", 1)
 }
 
+func TestScheduleBlockConfirmationAppliesWhenNoAppointmentRemainsAffected(t *testing.T) {
+	for _, decision := range []string{"keep_all", "cancel_all"} {
+		t.Run("create "+decision, func(t *testing.T) {
+			app := newTestApplication(t)
+			pair := createAvailabilityPair(t, app, defaultOwnerRegistration(), 30, true)
+			path := scheduleBlocksPath(pair.professionalID)
+			input := scheduleBlockInput(t, saoPauloScheduleZone)
+			start, err := time.Parse(time.RFC3339, input["starts_at"].(string))
+			if err != nil {
+				t.Fatal(err)
+			}
+			appointment := seedBlockImpactAppointment(t, pair, start.Add(time.Hour))
+			impact := readBlockImpact(t, app.request(t, http.MethodPost, path, input), 1)
+			if _, err := integrationPool.Exec(context.Background(), `UPDATE appointments SET state='canceled' WHERE id=$1`, appointment); err != nil {
+				t.Fatal(err)
+			}
+			input["impact_confirmation"] = blockImpactConfirmation(impact, decision, map[string]string{"cancel_all": "Ajuste fictício"}[decision])
+			created := decodeScheduleBlock(t, app.request(t, http.MethodPost, path, input), http.StatusCreated)
+			replay := decodeScheduleBlock(t, app.request(t, http.MethodPost, path, input), http.StatusCreated)
+			if created.ID != replay.ID {
+				t.Fatal("confirmation replay created another block")
+			}
+			assertBlockImpactAppointment(t, appointment, "canceled", 0)
+		})
+		t.Run("edit "+decision, func(t *testing.T) {
+			app, pair, created := newBlockEditImpactFixture(t)
+			appointment := seedBlockImpactAppointment(t, pair, created.End.Add(time.Minute))
+			path := scheduleBlockPath(pair.professionalID, created.ID)
+			end := created.End.Add(time.Hour)
+			change := map[string]any{"ends_at": localBlockTime(t, end)}
+			impact := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+			if _, err := integrationPool.Exec(context.Background(), `UPDATE appointments SET state='canceled' WHERE id=$1`, appointment); err != nil {
+				t.Fatal(err)
+			}
+			change["impact_confirmation"] = blockImpactConfirmation(impact, decision, map[string]string{"cancel_all": "Ajuste fictício"}[decision])
+			for range 2 {
+				edited := decodeScheduleBlock(t, app.request(t, http.MethodPatch, path, change), http.StatusOK)
+				if !edited.End.Equal(end) {
+					t.Fatalf("edit was not applied: %+v", edited)
+				}
+			}
+			if revisionCount(t, created.ID) != 1 {
+				t.Fatal("confirmed replay repeated the revision")
+			}
+			assertBlockImpactAppointment(t, appointment, "canceled", 0)
+		})
+	}
+}
+
 func TestScheduleBlockCreateRollsBackWhenAnAppointmentCannotBeAudited(t *testing.T) {
 	app := newTestApplication(t)
 	pair := createAvailabilityPair(t, app, defaultOwnerRegistration(), 30, true)

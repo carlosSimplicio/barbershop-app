@@ -1563,7 +1563,7 @@ components:
           type: string
         affected_count:
           type: integer
-          minimum: 0
+          minimum: 1
         impact_reference:
           type: string
           description: Referência opaca vinculada à operação, intervalo e conjunto de agendamentos.
