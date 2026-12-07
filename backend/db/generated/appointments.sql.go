@@ -11,10 +11,47 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getAppointmentCreation = `-- name: GetAppointmentCreation :one
+SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
+       appointment.duration_minutes, operation.request_digest
+FROM appointment_creation_operations AS operation
+JOIN appointments AS appointment
+  ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
+WHERE operation.establishment_id = $1 AND operation.operation_key = $2
+`
+
+type GetAppointmentCreationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+}
+
+type GetAppointmentCreationRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	RequestDigest   []byte             `json:"request_digest"`
+}
+
+func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointmentCreationParams) (GetAppointmentCreationRow, error) {
+	row := q.db.QueryRow(ctx, getAppointmentCreation, arg.EstablishmentID, arg.OperationKey)
+	var i GetAppointmentCreationRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.PriceCents,
+		&i.DurationMinutes,
+		&i.RequestDigest,
+	)
+	return i, err
+}
+
 const insertAppointment = `-- name: InsertAppointment :one
 INSERT INTO appointments (establishment_id, client_id, service_id, professional_id,
-    starts_at, ends_at, price_cents, duration_minutes)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    starts_at, ends_at, price_cents, duration_minutes, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, statement_timestamp()))
 RETURNING id, starts_at, ends_at, price_cents, duration_minutes
 `
 
@@ -27,6 +64,7 @@ type InsertAppointmentParams struct {
 	EndsAt          pgtype.Timestamptz `json:"ends_at"`
 	PriceCents      int32              `json:"price_cents"`
 	DurationMinutes int32              `json:"duration_minutes"`
+	CreatedAt       interface{}        `json:"created_at"`
 }
 
 type InsertAppointmentRow struct {
@@ -47,6 +85,7 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 		arg.EndsAt,
 		arg.PriceCents,
 		arg.DurationMinutes,
+		arg.CreatedAt,
 	)
 	var i InsertAppointmentRow
 	err := row.Scan(
@@ -57,4 +96,61 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 		&i.DurationMinutes,
 	)
 	return i, err
+}
+
+const lockPublicBookingPair = `-- name: LockPublicBookingPair :one
+SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
+FROM professional_services AS pair
+JOIN services AS service ON (service.id, service.establishment_id) = (pair.service_id, pair.establishment_id)
+JOIN establishments AS establishment ON establishment.id = pair.establishment_id
+WHERE pair.establishment_id = $1 AND pair.professional_id = $2
+  AND pair.service_id = $3 AND pair.active AND service.active
+FOR SHARE OF service, pair
+`
+
+type LockPublicBookingPairParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	ServiceID       pgtype.UUID `json:"service_id"`
+}
+
+type LockPublicBookingPairRow struct {
+	PriceCents                  int32       `json:"price_cents"`
+	DurationMinutes             int32       `json:"duration_minutes"`
+	MinimumBookingNoticeMinutes pgtype.Int4 `json:"minimum_booking_notice_minutes"`
+	BookingHorizonDays          pgtype.Int4 `json:"booking_horizon_days"`
+}
+
+func (q *Queries) LockPublicBookingPair(ctx context.Context, arg LockPublicBookingPairParams) (LockPublicBookingPairRow, error) {
+	row := q.db.QueryRow(ctx, lockPublicBookingPair, arg.EstablishmentID, arg.ProfessionalID, arg.ServiceID)
+	var i LockPublicBookingPairRow
+	err := row.Scan(
+		&i.PriceCents,
+		&i.DurationMinutes,
+		&i.MinimumBookingNoticeMinutes,
+		&i.BookingHorizonDays,
+	)
+	return i, err
+}
+
+const recordAppointmentCreation = `-- name: RecordAppointmentCreation :exec
+INSERT INTO appointment_creation_operations (establishment_id, operation_key, appointment_id, request_digest)
+VALUES ($1, $2, $3, $4)
+`
+
+type RecordAppointmentCreationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	RequestDigest   []byte      `json:"request_digest"`
+}
+
+func (q *Queries) RecordAppointmentCreation(ctx context.Context, arg RecordAppointmentCreationParams) error {
+	_, err := q.db.Exec(ctx, recordAppointmentCreation,
+		arg.EstablishmentID,
+		arg.OperationKey,
+		arg.AppointmentID,
+		arg.RequestDigest,
+	)
+	return err
 }

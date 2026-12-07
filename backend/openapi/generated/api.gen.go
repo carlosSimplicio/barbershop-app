@@ -97,6 +97,30 @@ func (e ProfessionalScheduleBlockStatus) Valid() bool {
 	}
 }
 
+// Defines values for PublicAppointmentConflictResponseCode.
+const (
+	OperationConflict PublicAppointmentConflictResponseCode = "operation_conflict"
+	SlotUnavailable   PublicAppointmentConflictResponseCode = "slot_unavailable"
+	TermsChanged      PublicAppointmentConflictResponseCode = "terms_changed"
+	TimeZoneChanged   PublicAppointmentConflictResponseCode = "time_zone_changed"
+)
+
+// Valid indicates whether the value is a known member of the PublicAppointmentConflictResponseCode enum.
+func (e PublicAppointmentConflictResponseCode) Valid() bool {
+	switch e {
+	case OperationConflict:
+		return true
+	case SlotUnavailable:
+		return true
+	case TermsChanged:
+		return true
+	case TimeZoneChanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TrialStatus.
 const (
 	Active  TrialStatus = "active"
@@ -496,6 +520,57 @@ type ProfessionalWorkPeriod struct {
 	Weekday int `json:"weekday"`
 }
 
+// PublicAppointmentConfirmation defines model for PublicAppointmentConfirmation.
+type PublicAppointmentConfirmation struct {
+	DurationMinutes int32              `json:"duration_minutes"`
+	EndsAt          time.Time          `json:"ends_at"`
+	Id              openapi_types.UUID `json:"id"`
+	PriceCents      int32              `json:"price_cents"`
+	StartsAt        time.Time          `json:"starts_at"`
+	TimeZone        string             `json:"time_zone"`
+}
+
+// PublicAppointmentConflictResponse defines model for PublicAppointmentConflictResponse.
+type PublicAppointmentConflictResponse struct {
+	Code         PublicAppointmentConflictResponseCode `json:"code"`
+	CurrentTerms *PublicAppointmentTerms               `json:"current_terms,omitempty"`
+	Message      string                                `json:"message"`
+	RequestId    string                                `json:"request_id"`
+
+	// SlotAvailable Presente quando o código é terms_changed e indica se o intervalo ainda cabe com os termos atualizados.
+	SlotAvailable *bool `json:"slot_available,omitempty"`
+}
+
+// PublicAppointmentConflictResponseCode defines model for PublicAppointmentConflictResponse.Code.
+type PublicAppointmentConflictResponseCode string
+
+// PublicAppointmentInput defines model for PublicAppointmentInput.
+type PublicAppointmentInput struct {
+	ExpectedDurationMinutes int32  `json:"expected_duration_minutes"`
+	ExpectedPriceCents      int32  `json:"expected_price_cents"`
+	Name                    string `json:"name"`
+
+	// OperationKey UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// Phone Telefone fixo ou celular brasileiro com DDD.
+	Phone          string             `json:"phone"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+	ServiceId      openapi_types.UUID `json:"service_id"`
+
+	// StartsAt Instante concreto do início escolhido, em RFC 3339.
+	StartsAt time.Time `json:"starts_at"`
+
+	// TimeZone Identificador IANA usado na seleção do horário.
+	TimeZone string `json:"time_zone"`
+}
+
+// PublicAppointmentTerms defines model for PublicAppointmentTerms.
+type PublicAppointmentTerms struct {
+	DurationMinutes int32 `json:"duration_minutes"`
+	PriceCents      int32 `json:"price_cents"`
+}
+
 // PublicAvailabilityResponse defines model for PublicAvailabilityResponse.
 type PublicAvailabilityResponse struct {
 	Date  openapi_types.Date       `json:"date"`
@@ -722,6 +797,9 @@ type PutProfessionalServiceJSONRequestBody = ProfessionalServiceRequest
 // PutProfessionalWeeklyScheduleJSONRequestBody defines body for PutProfessionalWeeklySchedule for application/json ContentType.
 type PutProfessionalWeeklyScheduleJSONRequestBody = ProfessionalWeeklyScheduleRequest
 
+// PostPublicAppointmentJSONRequestBody defines body for PostPublicAppointment for application/json ContentType.
+type PostPublicAppointmentJSONRequestBody = PublicAppointmentInput
+
 // PostServicesJSONRequestBody defines body for PostServices for application/json ContentType.
 type PostServicesJSONRequestBody = CreateServiceRequest
 
@@ -820,6 +898,9 @@ type ServerInterface interface {
 	// GetPublicEstablishment Consulta o perfil informativo de um estabelecimento publicável
 	// (GET /public/establishments/{slug})
 	GetPublicEstablishment(c *gin.Context, slug string)
+	// PostPublicAppointment Confirma um agendamento público
+	// (POST /public/establishments/{slug}/appointments)
+	PostPublicAppointment(c *gin.Context, slug string)
 	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
 	// (GET /public/establishments/{slug}/availability)
 	GetPublicEstablishmentAvailability(c *gin.Context, slug string)
@@ -1491,6 +1572,31 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishment(c *gin.Context) {
 	siw.Handler.GetPublicEstablishment(c, slug)
 }
 
+// PostPublicAppointment operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicAppointment(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicAppointment(c, slug)
+}
+
 // GetPublicEstablishmentAvailability operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Context) {
 
@@ -1769,6 +1875,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments", wrapper.PostPublicAppointment)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)

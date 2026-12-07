@@ -53,6 +53,11 @@ var publicPaths = []pathRule{
 		registeredRoute: "/api/v1/public/establishments/:slug/booking-options",
 		noStore:         true,
 	},
+	{
+		method:          http.MethodPost,
+		registeredRoute: "/api/v1/public/establishments/:slug/appointments",
+		noStore:         true,
+	},
 }
 
 var csrfProtectedPaths = []pathRule{
@@ -99,6 +104,10 @@ func NewMiddleware(users AuthUserStore, accessTokens AccessTokenVerifier, csrfTo
 func (middleware *Middleware) Handle() gin.HandlerFunc {
 	return func(httpContext *gin.Context) {
 		method, path := httpContext.Request.Method, httpContext.Request.URL.Path
+		publicPath := findPathRule(publicPaths, method, path, httpContext.FullPath())
+		if publicPath != nil && publicPath.noStore {
+			httpContext.Header("Cache-Control", "no-store")
+		}
 		if isUnsafeMethod(method) {
 			if _, allowed := middleware.trustedOrigins[httpContext.GetHeader("Origin")]; !allowed {
 				writeError(httpContext, http.StatusForbidden, "csrf_failed", "Não foi possível validar a origem da solicitação.")
@@ -110,10 +119,6 @@ func (middleware *Middleware) Handle() gin.HandlerFunc {
 			writeError(httpContext, http.StatusForbidden, "csrf_failed", "Não foi possível validar a solicitação.")
 			httpContext.Abort()
 			return
-		}
-		publicPath := findPathRule(publicPaths, method, path, httpContext.FullPath())
-		if publicPath != nil && publicPath.noStore {
-			httpContext.Header("Cache-Control", "no-store")
 		}
 		if publicPath == nil && strings.HasPrefix(path, "/api/v1/") {
 			principal, ok := middleware.authenticate(httpContext)

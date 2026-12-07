@@ -417,6 +417,103 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /public/establishments/{slug}/appointments:
+    post:
+      operationId: postPublicAppointment
+      summary: Confirma um agendamento público
+      description: Exige origem confiável. A mesma operação confirmada devolve a reserva persistida. Cada IP pode enviar até 10 solicitações válidas por minuto, compartilhadas entre estabelecimentos.
+      tags: [public-establishment]
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicAppointmentInput"
+      responses:
+        "201":
+          description: Reserva confirmada ou confirmação persistida de uma operação repetida
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointmentConfirmation"
+        "400":
+          description: Corpo da solicitação inválido
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Agenda indisponível ou origem não confiável. Código schedule_unavailable ou csrf_failed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Estabelecimento ausente ou não publicável, ou par inelegível. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Alteração de termos ou fuso, horário indisponível ou reutilização da chave com outros dados
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointmentConflictResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Cota do IP esgotada. Código rate_limited.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Falha interna ao confirmar a reserva
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/establishments/{slug}/booking-options:
     get:
       operationId: getPublicBookingOptions
@@ -1975,6 +2072,92 @@ components:
         url:
           type: string
           format: uri
+    PublicAppointmentInput:
+      type: object
+      additionalProperties: false
+      required: [operation_key, service_id, professional_id, starts_at, time_zone, expected_price_cents, expected_duration_minutes, name, phone]
+      properties:
+        operation_key:
+          type: string
+          format: uuid
+          description: UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+        service_id:
+          type: string
+          format: uuid
+        professional_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+          description: Instante concreto do início escolhido, em RFC 3339.
+        time_zone:
+          type: string
+          description: Identificador IANA usado na seleção do horário.
+        expected_price_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 9999999
+        expected_duration_minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
+        name:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+          description: Telefone fixo ou celular brasileiro com DDD.
+    PublicAppointmentTerms:
+      type: object
+      required: [price_cents, duration_minutes]
+      properties:
+        price_cents:
+          type: integer
+          format: int32
+        duration_minutes:
+          type: integer
+          format: int32
+    PublicAppointmentConfirmation:
+      type: object
+      required: [id, starts_at, ends_at, time_zone, price_cents, duration_minutes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        time_zone:
+          type: string
+        price_cents:
+          type: integer
+          format: int32
+        duration_minutes:
+          type: integer
+          format: int32
+    PublicAppointmentConflictResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          enum: [terms_changed, time_zone_changed, slot_unavailable, operation_conflict]
+        message:
+          type: string
+        request_id:
+          type: string
+        current_terms:
+          description: Termos vigentes, presentes quando o código é terms_changed.
+          $ref: "#/components/schemas/PublicAppointmentTerms"
+        slot_available:
+          type: boolean
+          description: Presente quando o código é terms_changed e indica se o intervalo ainda cabe com os termos atualizados.
     PublicBookingOptionsResponse:
       type: object
       required: [time_zone, services]

@@ -22,6 +22,13 @@ type Appointment struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
+type AppointmentCreationOperation struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	RequestDigest   []byte      `json:"request_digest"`
+}
+
 type AuthLoginAttempt struct {
 	ID          int64              `json:"id"`
 	Dimension   string             `json:"dimension"`

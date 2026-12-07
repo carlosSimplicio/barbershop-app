@@ -246,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/establishments/{slug}/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirma um agendamento público
+         * @description Exige origem confiável. A mesma operação confirmada devolve a reserva persistida. Cada IP pode enviar até 10 solicitações válidas por minuto, compartilhadas entre estabelecimentos.
+         */
+        post: operations["postPublicAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/establishments/{slug}/booking-options": {
         parameters: {
             query?: never;
@@ -892,6 +912,60 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        PublicAppointmentInput: {
+            /**
+             * Format: uuid
+             * @description UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+             */
+            operation_key: string;
+            /** Format: uuid */
+            service_id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /**
+             * Format: date-time
+             * @description Instante concreto do início escolhido, em RFC 3339.
+             */
+            starts_at: string;
+            /** @description Identificador IANA usado na seleção do horário. */
+            time_zone: string;
+            /** Format: int32 */
+            expected_price_cents: number;
+            /** Format: int32 */
+            expected_duration_minutes: number;
+            name: string;
+            /** @description Telefone fixo ou celular brasileiro com DDD. */
+            phone: string;
+        };
+        PublicAppointmentTerms: {
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+        };
+        PublicAppointmentConfirmation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            time_zone: string;
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+        };
+        PublicAppointmentConflictResponse: {
+            /** @enum {string} */
+            code: "terms_changed" | "time_zone_changed" | "slot_unavailable" | "operation_conflict";
+            message: string;
+            request_id: string;
+            /** @description Termos vigentes, presentes quando o código é terms_changed. */
+            current_terms?: components["schemas"]["PublicAppointmentTerms"];
+            /** @description Presente quando o código é terms_changed e indica se o intervalo ainda cabe com os termos atualizados. */
+            slot_available?: boolean;
+        };
         PublicBookingOptionsResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
             time_zone: string;
@@ -1474,6 +1548,104 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    postPublicAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAppointmentInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva confirmada ou confirmação persistida de uma operação repetida */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentConfirmation"];
+                };
+            };
+            /** @description Corpo da solicitação inválido */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Agenda indisponível ou origem não confiável. Código schedule_unavailable ou csrf_failed. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento ausente ou não publicável, ou par inelegível. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alteração de termos ou fuso, horário indisponível ou reutilização da chave com outros dados */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna ao confirmar a reserva */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getPublicBookingOptions: {

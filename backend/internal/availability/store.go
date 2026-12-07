@@ -93,8 +93,14 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 		return result, nil
 	}
 
-	ranges := make([]pgtype.Range[pgtype.Timestamptz], len(workingSlots))
-	for index, slot := range workingSlots {
+	result.Slots, err = FilterFreeSlots(ctx, queries, ids.EstablishmentID, ids.ProfessionalID, workingSlots)
+	return result, err
+}
+
+// FilterFreeSlots uses the caller's transaction to check the same occupancy for reads and bookings.
+func FilterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, slots []Slot) ([]Slot, error) {
+	ranges := make([]pgtype.Range[pgtype.Timestamptz], len(slots))
+	for index, slot := range slots {
 		ranges[index] = pgtype.Range[pgtype.Timestamptz]{
 			Lower:     pgtype.Timestamptz{Time: slot.StartsAt, Valid: true},
 			Upper:     pgtype.Timestamptz{Time: slot.EndsAt, Valid: true},
@@ -102,17 +108,17 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 		}
 	}
 	freeCandidates, err := queries.ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
-		EstablishmentID: ids.EstablishmentID, ProfessionalID: ids.ProfessionalID,
+		EstablishmentID: establishmentID, ProfessionalID: professionalID,
 		CandidateRanges: ranges,
 	})
 	if err != nil {
-		return Day{}, fmt.Errorf("filter public availability candidates by blocks and appointments: %w", err)
+		return nil, fmt.Errorf("filter public availability candidates by blocks and appointments: %w", err)
 	}
-	result.Slots = make([]Slot, 0, len(freeCandidates))
+	free := make([]Slot, 0, len(freeCandidates))
 	for _, candidateNumber := range freeCandidates {
-		result.Slots = append(result.Slots, workingSlots[candidateNumber-1])
+		free = append(free, slots[candidateNumber-1])
 	}
-	return result, nil
+	return free, nil
 }
 
 func optionalInt32(value pgtype.Int4) *int32 {

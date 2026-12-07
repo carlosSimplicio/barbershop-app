@@ -19,11 +19,12 @@ type bookingOptionsFinder interface {
 }
 
 type Handler struct {
-	options bookingOptionsFinder
+	options  bookingOptionsFinder
+	creation appointmentCreator
 }
 
-func NewHandler(options bookingOptionsFinder) *Handler {
-	return &Handler{options: options}
+func NewHandler(options bookingOptionsFinder, creation appointmentCreator) *Handler {
+	return &Handler{options: options, creation: creation}
 }
 
 func (handler *Handler) GetOptions(httpContext *gin.Context, slug string) {

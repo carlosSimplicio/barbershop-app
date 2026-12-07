@@ -179,9 +179,9 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Usar UUIDs aleatórios e não sequenciais para identificadores expostos.
 - [ ] Modelar todos os dados pertencentes a estabelecimento com isolamento explícito de tenant.
 - [x] Criar persistência base para estabelecimentos, usuários, credenciais, sessões e tokens de autenticação.
-- [x] Persistir descrição, endereço, telefone de contato, links sociais ordenados e limites opcionais de agenda por estabelecimento; aplicação das configurações aos fluxos de agenda permanece pendente no escopo 7.
+- [x] Persistir descrição, endereço, telefone de contato, links sociais ordenados e limites opcionais de agenda por estabelecimento.
 - [x] Consultar perfil, logo e links das configurações no mesmo snapshot SQL, com regressão HTTP sob atualização concorrente.
-- [x] Persistir o marcador imutável de início operacional e compartilhar o bloqueio da linha do estabelecimento entre a alteração de fuso e a criação de bloqueios. Agendamentos e lançamentos usarão o mecanismo do escopo 7.
+- [x] Persistir o marcador imutável de início operacional e compartilhar o bloqueio da linha do estabelecimento entre a alteração de fuso e a criação de bloqueios e agendamentos.
 - [x] Criar persistência para clientes.
 - [x] Criar persistência para serviços, com preço exato em centavos, tenant e queries de catálogo; integração com API e painel consta no escopo 10.
 - [x] Criar perfil persistido de profissionais com vínculo ao estabelecimento e queries de criação e listagem, integradas aos fluxos entregues da API.
@@ -294,9 +294,11 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Consultar sem sessão o perfil informativo de estabelecimento publicável por `GET /api/v1/public/establishments/{slug}`, expondo apenas nome, slug, URL pública do logo e dados opcionais preenchidos; manter a resposta após expiração do trial e recusar estabelecimentos incompletos ou com slug reservado.
 - [x] Informar elegibilidade de escrita pelo componente central de direitos e permitir alteração futura do fuso somente antes do primeiro dado operacional.
 - [x] Permitir alteração do fuso enquanto o marcador operacional estiver ausente; a primeira criação de bloqueio fixa o fuso na mesma transação.
-- [ ] Integrar o marcador operacional à primeira criação de agendamento ou lançamento financeiro.
+- [x] Integrar o marcador operacional à primeira criação de agendamento público.
+- [ ] Integrar o marcador operacional ao primeiro lançamento financeiro.
 - [x] Configurar pela API antecedência mínima e prazo de alteração em minutos não negativos, horizonte futuro em dias positivos e ausência/`null` como ausência de restrição.
-- [ ] Aplicar os limites configurados nas validações de criação, cancelamento e reagendamento de clientes.
+- [x] Aplicar os limites de antecedência e horizonte na criação pública.
+- [ ] Aplicar os limites configurados no cancelamento e reagendamento de clientes.
 - [x] Criar painel de configurações do estabelecimento para editar dados da página pública e limites opcionais de agenda, preservando links legados incompatíveis com o editor e mantendo a edição disponível quando a consulta falha após salvamento confirmado.
 - [x] Permitir ao proprietário pré-visualizar no lugar da imagem publicada, limpar a seleção antes do envio, enviar e substituir o logo em Configurações com multipart e CSRF, atualizar o perfil após sucesso, restaurar o logo e limpar a seleção após recusa `4xx`, preservar a seleção e permitir nova tentativa explícita após erro de rede ou `5xx`, e bloquear alterações quando o trial expirar; não oferecer remoção do logo.
 - [ ] Não criar perfil ou painel de administrador da plataforma no MVP.
@@ -361,10 +363,10 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 11. Clientes
 
-- [ ] Criar cliente implicitamente no primeiro agendamento público usando somente nome e telefone.
+- [x] Criar cliente implicitamente no primeiro agendamento público usando somente nome e telefone.
 - [x] Normalizar telefone brasileiro e garantir unicidade por estabelecimento.
-- [ ] Reutilizar cliente existente por telefone sem sobrescrever seu nome pelo fluxo público.
-- [ ] Não revelar divergência entre o nome informado e o cadastro existente.
+- [x] Reutilizar cliente existente por telefone sem sobrescrever seu nome pelo fluxo público.
+- [x] Preservar a privacidade do cadastro existente, inclusive quando o nome informado diverge.
 - [ ] Permitir ao proprietário corrigir nome e telefone de qualquer cliente do estabelecimento.
 - [ ] Permitir ao profissional corrigir somente o nome de cliente relacionado à própria agenda.
 - [ ] Rejeitar troca para telefone já usado no estabelecimento e não mesclar históricos automaticamente.
@@ -380,15 +382,16 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Descontar bloqueios sobrepostos no cálculo de disponibilidade.
 - [x] Descontar agendamentos `scheduled` sobrepostos no cálculo de disponibilidade.
 - [x] Exigir profissional, serviço e vínculo ativos no mesmo estabelecimento para a consulta de disponibilidade.
-- [ ] Revalidar a elegibilidade do profissional, serviço e vínculo ao reservar.
+- [x] Revalidar a elegibilidade do profissional, serviço e vínculo ao reservar.
 - [x] Considerar indisponível qualquer intervalo com sobreposição total ou parcial a bloqueio não cancelado na consulta.
-- [ ] Proteger a gravação de reservas contra sobreposição com bloqueios e agendamentos.
-- [ ] Permitir ao mesmo cliente manter agendamentos sobrepostos, inclusive com profissionais diferentes.
+- [x] Proteger a gravação de reservas contra sobreposição com bloqueios e agendamentos.
+- [x] Permitir ao cliente manter agendamentos sobrepostos com profissionais diferentes.
 - [x] Calcular a janela de início por antecedência mínima e horizonte de datas no fuso do estabelecimento.
 - [x] Aplicar a janela de início na consulta pública.
-- [ ] Aplicar a janela de início na gravação de agendamentos.
-- [ ] Revalidar disponibilidade no backend durante criação e reagendamento.
-- [ ] Impedir dupla ocupação do profissional sob concorrência.
+- [x] Aplicar a janela de início na gravação de agendamentos públicos.
+- [x] Revalidar disponibilidade no backend durante a criação pública.
+- [ ] Revalidar disponibilidade no backend durante o reagendamento.
+- [x] Impedir dupla ocupação do profissional sob concorrência.
 - [x] Cobrir cálculo de slots, limites e fronteiras de data com testes unitários.
 - [x] Cobrir sobreposições com bloqueios e fronteiras dos intervalos com testes HTTP e PostgreSQL.
 
@@ -401,13 +404,14 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Expor catálogo anônimo de serviços e profissionais elegíveis com fuso, preço e duração para estabelecimentos publicáveis com acesso ativo à agenda.
 - [ ] Criar fluxo interativo para escolher serviço, profissional associado, dia e horário.
 - [ ] Coletar somente nome e telefone para criar o agendamento.
-- [ ] Criar agendamento com exatamente um serviço e um profissional.
-- [ ] Copiar snapshots de preço e duração do serviço para o agendamento.
-- [ ] Proteger criação contra submissões duplicadas e condições de corrida.
+- [x] Criar agendamento com exatamente um serviço e um profissional.
+- [x] Copiar snapshots de preço e duração do serviço para o agendamento.
+- [x] Proteger criação contra submissões duplicadas e condições de corrida.
 - [ ] Permitir consulta dos próprios agendamentos mediante telefone, sem conta, OTP, SMS ou WhatsApp.
 - [ ] Na consulta pública, retornar somente agendamentos futuros `scheduled` e dados mínimos para identificação e ação.
 - [x] Limitar a consulta de horários por IP e uniformizar a resposta para estabelecimento ausente, não publicável ou par inelegível.
-- [ ] Aplicar rate limiting, identificadores não previsíveis e respostas resistentes a enumeração nos fluxos públicos de agendamento.
+- [x] Aplicar rate limiting por IP, identificadores não previsíveis e respostas resistentes a enumeração na criação pública.
+- [ ] Aplicar a proteção contra abuso e enumeração na consulta e nas alterações públicas de agendamentos.
 - [ ] Permitir cancelamento do cliente sem exigir motivo, antes do início e dentro do prazo configurado.
 - [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.
 - [ ] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
@@ -415,7 +419,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Não expor histórico concluído, cancelado, `no_show` ou passado pela consulta pública.
 - [x] Manter a página informativa identificável após expiração do trial, sem controles de agendamento nesta entrega.
 - [x] Bloquear a consulta de disponibilidade sem direito ativo à agenda e preservar o perfil público informativo.
-- [ ] Bloquear criação e mutação de agendamentos sem direito ativo à agenda.
+- [x] Bloquear a criação pública de agendamentos sem direito ativo à agenda.
+- [ ] Bloquear cancelamento e reagendamento públicos sem direito ativo à agenda.
 
 ## 14. Agenda autenticada
 
