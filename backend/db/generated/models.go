@@ -8,6 +8,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Appointment struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ClientID        pgtype.UUID        `json:"client_id"`
+	ServiceID       pgtype.UUID        `json:"service_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	State           string             `json:"state"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
 type AuthLoginAttempt struct {
 	ID          int64              `json:"id"`
 	Dimension   string             `json:"dimension"`

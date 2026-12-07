@@ -188,7 +188,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar persistência para associações profissional-serviço com unicidade, FKs de tenant e queries de consulta e mutação idempotente integradas à API; painel consta no escopo 9.
 - [x] Persistir períodos da jornada semanal recorrente, com isolamento de tenant e consulta ordenada.
 - [x] Criar tabelas para bloqueios pontuais e suas revisões com referências restritas ao estabelecimento e rollback protegido.
-- [ ] Criar persistência para agendamentos e seu histórico de alterações.
+- [x] Criar persistência para agendamentos com snapshots, referências do mesmo estabelecimento e exclusão de sobreposição de reservas `scheduled` do mesmo profissional.
+- [ ] Criar persistência para o histórico de alterações dos agendamentos.
 - [ ] Criar persistência para atendimentos, receitas, comissões, despesas, categorias e auditoria financeira.
 - [ ] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
 - [ ] Usar tipos monetários exatos e nunca ponto flutuante binário para valores financeiros.
