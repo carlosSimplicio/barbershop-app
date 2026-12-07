@@ -113,7 +113,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 
 - Execute `cd backend && go test -tags=integration ./integration -run '^TestPublicAvailability'` para verificar a rota anônima com PostgreSQL descartável. Os cenários cobrem o contrato HTTP, fuso e limites locais, bloqueios, agendamentos `scheduled`, elegibilidade, expiração, leitura concorrente e cota por IP, inclusive quando uma vaga abre durante a leitura dos eventos. A suíte também verifica que uma espera pela escrita preserva o instante da decisão e que uma espera pelo lock da chave antecede sua captura.
 - A mesma suíte força um plano genérico para as buscas de bloqueios e agendamentos, com dados sintéticos e histórico concentrado em um profissional. A regressão mede quantas linhas cada busca lê em relação ao número de horários candidatos.
-- A página pública continua informativa. A rota `GET /api/v1/public/establishments/{slug}/availability` pode ser consultada diretamente com os UUIDs de serviço e profissional associados e uma data civil em `YYYY-MM-DD`.
+- A página pública permite consultar horários após selecionar serviço, profissional e data. A rota `GET /api/v1/public/establishments/{slug}/availability` também aceita consulta direta com os UUIDs de serviço e profissional associados e uma data civil em `YYYY-MM-DD`.
 - Cada instância da API processa simultaneamente até metade das conexões configuradas no pool PostgreSQL para esta rota, com mínimo de uma consulta. A fila comporta até o mesmo número de consultas em espera, antes da reserva de cota. Fila cheia ou prazo total de cinco segundos esgotado resulta em `503 availability_busy`. O prazo inclui fila, reserva da cota e leitura no PostgreSQL.
 
 ### Validação local do onboarding pela API

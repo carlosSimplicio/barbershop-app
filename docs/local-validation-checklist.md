@@ -335,6 +335,10 @@ Use um profissional fictício do estabelecimento A com a troca obrigatória de s
 - [ ] Com mais de 20 períodos em um dia, altere um horário, troque de página e volte para confirmar o rascunho. Adicione um período e confira o foco em “Início”, inclusive se for criada uma nova página. Tente salvar com um campo inválido em outra página e confira a abertura da página e o foco no campo. Corrija e salve a semana inteira. Após confirmar, confira que “Salvar” fica desabilitado até uma nova edição.
 - [ ] Após a expiração simulada do trial, confira a consulta nos dois acessos e o salvamento desabilitado. O proprietário também deve conseguir abrir a jornada de um profissional inativo.
 
+## Fluxo 16 — Seleção de horário na página pública
+
+- [ ] Com um serviço associado a um profissional ativo com jornada, abrir a página pública em 320 px e 375 px. Percorrer serviço, profissional, data e horário com Tab, Shift+Tab e as teclas nativas de cada controle. Conferir foco visível, seleção de horário por teclado e ausência de rolagem horizontal.
+
 ## Registro da rodada
 
 | Campo                          | Preencher |

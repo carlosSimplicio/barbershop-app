@@ -1,9 +1,17 @@
+import type { ReactNode } from "react";
+
 import type { components } from "@/types/generated/api";
 import styles from "./public-establishment-profile.module.css";
 
 type Profile = components["schemas"]["PublicEstablishmentProfileResponse"];
 
-export function PublicEstablishmentProfile({ profile }: { profile: Profile }) {
+export function PublicEstablishmentProfile({
+  profile,
+  children,
+}: {
+  profile: Profile;
+  children?: ReactNode;
+}) {
   return (
     <main className={styles.page}>
       <article className={styles.profile}>
@@ -50,6 +58,7 @@ export function PublicEstablishmentProfile({ profile }: { profile: Profile }) {
             </ul>
           </nav>
         ) : null}
+        {children}
       </article>
     </main>
   );

@@ -13,6 +13,7 @@ export async function sendRequest<T>(
   path: `/api/v1/${string}`,
   init: RequestInit,
   csrf: boolean,
+  credentials: RequestCredentials = "include",
 ): Promise<ApiResult<T>> {
   const headers = new Headers(init.headers);
   if (!headers.has("Accept")) {
@@ -29,7 +30,7 @@ export async function sendRequest<T>(
 
   const response = await fetch(path, {
     ...init,
-    credentials: "include",
+    credentials,
     headers,
   });
 
@@ -63,6 +64,13 @@ export async function sendRequest<T>(
       status: response.status,
     };
   }
+}
+
+export function publicApiFetch<T>(
+  path: `/api/v1/${string}`,
+  init: RequestInit = {},
+): Promise<ApiResult<T>> {
+  return sendRequest<T>(path, { ...init, redirect: "error" }, false, "omit");
 }
 
 const fallbackError = (status: number): ApiError => ({
