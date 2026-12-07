@@ -182,7 +182,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Persistir descrição, endereço, telefone de contato, links sociais ordenados e limites opcionais de agenda por estabelecimento; aplicação das configurações aos fluxos de agenda permanece pendente no escopo 7.
 - [x] Consultar perfil, logo e links das configurações no mesmo snapshot SQL, com regressão HTTP sob atualização concorrente.
 - [x] Persistir o marcador imutável de início operacional e compartilhar o bloqueio da linha do estabelecimento entre a alteração de fuso e a criação de bloqueios. Agendamentos e lançamentos usarão o mecanismo do escopo 7.
-- [ ] Criar persistência para clientes.
+- [x] Criar persistência para clientes.
 - [x] Criar persistência para serviços, com preço exato em centavos, tenant e queries de catálogo; integração com API e painel consta no escopo 10.
 - [x] Criar perfil persistido de profissionais com vínculo ao estabelecimento e queries de criação e listagem, integradas aos fluxos entregues da API.
 - [x] Criar persistência para associações profissional-serviço com unicidade, FKs de tenant e queries de consulta e mutação idempotente integradas à API; painel consta no escopo 9.
@@ -361,7 +361,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 ## 11. Clientes
 
 - [ ] Criar cliente implicitamente no primeiro agendamento público usando somente nome e telefone.
-- [ ] Normalizar telefone brasileiro e garantir unicidade por estabelecimento.
+- [x] Normalizar telefone brasileiro e garantir unicidade por estabelecimento.
 - [ ] Reutilizar cliente existente por telefone sem sobrescrever seu nome pelo fluxo público.
 - [ ] Não revelar divergência entre o nome informado e o cadastro existente.
 - [ ] Permitir ao proprietário corrigir nome e telefone de qualquer cliente do estabelecimento.

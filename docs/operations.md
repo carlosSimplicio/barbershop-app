@@ -156,6 +156,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 - A migration `00013_schedule_blocks_upcoming_by_end.sql` acrescenta um índice parcial. O PostgreSQL permite leituras e serializa escritas na tabela de bloqueios enquanto constrói o índice. O rollback remove apenas o índice novo.
 - A migration `00014_schedule_blocks_history_indexes.sql` troca dois índices em uma transação e preserva bloqueios e revisões. A construção e a remoção de índices adquirem bloqueios na tabela. Em bases grandes, reserve uma janela para a troca. O rollback restaura os dois índices anteriores.
 - A migration `00015_schedule_blocks_ongoing_index.sql` cria um índice parcial GiST para intervalos vigentes. A extensão `btree_gist` acompanha a imagem PostgreSQL usada pelo projeto. Se ainda precisar ser instalada, o usuário da migration precisa de permissão `CREATE` no banco. A construção do índice permite leituras e bloqueia escritas na tabela até o commit. O rollback remove apenas o índice.
+- A migration `00016_clients.sql` acrescenta uma tabela de clientes inicialmente vazia. O rollback bloqueia a tabela e recusa a reversão enquanto houver cadastros.
 
 ### Diagnóstico de slugs legados em conflito
 

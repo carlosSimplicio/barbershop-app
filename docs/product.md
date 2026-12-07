@@ -71,6 +71,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Não solicite e-mail, documento, endereço, observações ou outros dados pessoais no MVP.
 - O telefone não é verificado por SMS, WhatsApp ou código temporário.
 - Dentro de um estabelecimento, o telefone normalizado identifica um cliente e reúne seu histórico.
+- A persistência de clientes aceita telefone brasileiro fixo ou celular com DDD e usa a forma canônica com `+55`. Ao localizar ou criar um cadastro, o backend exige nome com conteúdo após retirar os espaços das extremidades e rejeita o caractere nulo.
 - Garanta unicidade por `(establishment_id, normalized_phone)`, nunca pelo telefone globalmente.
 - O mesmo telefone pode representar clientes independentes em estabelecimentos diferentes.
 - Alterar o nome não pode quebrar ou duplicar o histórico.

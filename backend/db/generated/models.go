@@ -25,6 +25,13 @@ type AuthSession struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type Client struct {
+	ID              pgtype.UUID `json:"id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	Name            string      `json:"name"`
+	NormalizedPhone string      `json:"normalized_phone"`
+}
+
 type EmailConfirmation struct {
 	ID            pgtype.UUID        `json:"id"`
 	UserID        pgtype.UUID        `json:"user_id"`
