@@ -459,7 +459,7 @@ export interface paths {
         head?: never;
         /**
          * Edita um bloqueio e preserva a revisão anterior
-         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Antes do início, os dois horários podem mudar. Em andamento, preserve o início e informe um fim futuro se quiser alterá-lo. Bloqueios encerrados ou cancelados são somente leitura. Campos omitidos preservam o valor. Repetir os valores atuais não cria revisão.
+         * @description Exige origem confiável, CSRF e direito de escrita para os mesmos profissionais permitidos na consulta. Em andamento, preserve o início. Uma edição efetiva sobre agendamentos exige decisão de impacto para o intervalo resultante e a versão do bloqueio. Campos omitidos preservam o valor. Repetir uma confirmação aplicada não cria revisão nem repete cancelamentos.
          */
         patch: operations["patchProfessionalScheduleBlock"];
         trace?: never;
@@ -669,6 +669,7 @@ export interface components {
             ends_at?: components["schemas"]["ProfessionalScheduleBlockLocalTime"];
             /** @description Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual. */
             reason?: string | null;
+            impact_confirmation?: components["schemas"]["ScheduleBlockImpactConfirmation"];
         };
         ProfessionalScheduleBlock: {
             /** Format: uuid */
@@ -2179,13 +2180,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Bloqueio já iniciou e o início foi alterado (block_started), ou está disponível somente para consulta (block_read_only). */
+            /** @description Bloqueio iniciado, somente para consulta ou alterado desde a decisão, ou impacto sobre agendamentos que exige confirmação. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProfessionalScheduleBlockEditConflict"];
+                    "application/json": components["schemas"]["ProfessionalScheduleBlockEditConflict"] | components["schemas"]["ScheduleBlockImpactConflict"];
                 };
             };
             /** @description Corpo acima de 8192 bytes. Código request_too_large. */

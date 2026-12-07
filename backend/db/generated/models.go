@@ -149,20 +149,23 @@ type ProfessionalScheduleBlock struct {
 	CreatedBy       pgtype.UUID        `json:"created_by"`
 	CancelledAt     pgtype.Timestamptz `json:"cancelled_at"`
 	CancelledBy     pgtype.UUID        `json:"cancelled_by"`
+	RevisionNumber  int64              `json:"revision_number"`
 }
 
 type ProfessionalScheduleBlockRevision struct {
-	ID               pgtype.UUID        `json:"id"`
-	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
-	BlockID          pgtype.UUID        `json:"block_id"`
-	ChangedBy        pgtype.UUID        `json:"changed_by"`
-	ChangedAt        pgtype.Timestamptz `json:"changed_at"`
-	PreviousStartsAt pgtype.Timestamptz `json:"previous_starts_at"`
-	PreviousEndsAt   pgtype.Timestamptz `json:"previous_ends_at"`
-	PreviousReason   pgtype.Text        `json:"previous_reason"`
-	StartsAt         pgtype.Timestamptz `json:"starts_at"`
-	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	Reason           pgtype.Text        `json:"reason"`
+	ID                  pgtype.UUID        `json:"id"`
+	EstablishmentID     pgtype.UUID        `json:"establishment_id"`
+	BlockID             pgtype.UUID        `json:"block_id"`
+	ChangedBy           pgtype.UUID        `json:"changed_by"`
+	ChangedAt           pgtype.Timestamptz `json:"changed_at"`
+	PreviousStartsAt    pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt      pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousReason      pgtype.Text        `json:"previous_reason"`
+	StartsAt            pgtype.Timestamptz `json:"starts_at"`
+	EndsAt              pgtype.Timestamptz `json:"ends_at"`
+	Reason              pgtype.Text        `json:"reason"`
+	ImpactReference     pgtype.Text        `json:"impact_reference"`
+	ImpactRequestDigest []byte             `json:"impact_request_digest"`
 }
 
 type ProfessionalService struct {

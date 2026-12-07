@@ -186,3 +186,143 @@ func TestScheduleBlockCreateFindsPublicAppointmentCommittedWhileWaiting(t *testi
 		t.Fatal("impact preview persisted the block")
 	}
 }
+
+func TestScheduleBlockEditConfirmsImpactForTheEffectiveInterval(t *testing.T) {
+	for _, test := range []struct {
+		decision, state string
+		history         int
+	}{{"keep_all", "scheduled", 0}, {"cancel_all", "canceled", 1}} {
+		t.Run(test.decision, func(t *testing.T) {
+			app, pair, created := newBlockEditImpactFixture(t)
+			start := time.Now().UTC().Truncate(time.Minute).Add(-time.Hour)
+			if _, err := integrationPool.Exec(context.Background(), `UPDATE professional_schedule_blocks SET starts_at=$2 WHERE id=$1`, created.ID, start); err != nil {
+				t.Fatal(err)
+			}
+			appointment := seedBlockImpactAppointment(t, pair, created.End.Add(time.Minute))
+			end := created.End.Add(time.Hour)
+			path := scheduleBlockPath(pair.professionalID, created.ID)
+			change := map[string]any{"ends_at": localBlockTime(t, end)}
+			impact := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+			if revisionCount(t, created.ID) != 0 {
+				t.Fatal("impact preview wrote a revision")
+			}
+			justification := ""
+			if test.decision == "cancel_all" {
+				justification = "Ajuste fictício"
+			}
+			change["impact_confirmation"] = blockImpactConfirmation(impact, test.decision, justification)
+			for range 2 {
+				edited := decodeScheduleBlock(t, app.request(t, http.MethodPatch, path, change), http.StatusOK)
+				if !edited.Start.Equal(start) || !edited.End.Equal(end) || edited.Status != "ongoing" {
+					t.Fatalf("invalid ongoing edit: %+v", edited)
+				}
+			}
+			assertBlockImpactAppointment(t, appointment, test.state, test.history)
+			if revisionCount(t, created.ID) != 1 {
+				t.Fatal("confirmed replay repeated the revision")
+			}
+		})
+	}
+}
+
+func TestScheduleBlockEditRefreshesImpactAfterARoundTripVersionChange(t *testing.T) {
+	app, pair, created := newBlockEditImpactFixture(t)
+	appointment := seedBlockImpactAppointment(t, pair, created.End.Add(time.Minute))
+	path := scheduleBlockPath(pair.professionalID, created.ID)
+	change := map[string]any{"ends_at": localBlockTime(t, created.End.Add(time.Hour))}
+	old := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+	decodeScheduleBlock(t, app.request(t, http.MethodPatch, path, map[string]any{"reason": "Ajuste fictício"}), http.StatusOK)
+	decodeScheduleBlock(t, app.request(t, http.MethodPatch, path, map[string]any{"reason": nil}), http.StatusOK)
+	change["impact_confirmation"] = blockImpactConfirmation(old, "cancel_all", "Ajuste fictício")
+	fresh := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+	if fresh.Reference == old.Reference || revisionCount(t, created.ID) != 2 {
+		t.Fatal("old decision survived a change in block version")
+	}
+	assertBlockImpactAppointment(t, appointment, "scheduled", 0)
+	change["impact_confirmation"] = blockImpactConfirmation(fresh, "cancel_all", "Ajuste fictício")
+	decodeScheduleBlock(t, app.request(t, http.MethodPatch, path, change), http.StatusOK)
+	assertBlockImpactAppointment(t, appointment, "canceled", 1)
+	if revisionCount(t, created.ID) != 3 {
+		t.Fatal("expected only one confirmed edit")
+	}
+}
+
+func TestScheduleBlockEditIgnoresAnAppointmentOutsideTheNewInterval(t *testing.T) {
+	app, pair, created := newBlockEditImpactFixture(t)
+	appointment := seedBlockImpactAppointment(t, pair, created.Start.Add(30*time.Minute))
+	end := created.Start.Add(30 * time.Minute)
+	updated := decodeScheduleBlock(t, app.request(t, http.MethodPatch, scheduleBlockPath(pair.professionalID, created.ID), map[string]any{"ends_at": localBlockTime(t, end)}), http.StatusOK)
+	if !updated.End.Equal(end) || revisionCount(t, created.ID) != 1 {
+		t.Fatal("valid shortening was not applied")
+	}
+	assertBlockImpactAppointment(t, appointment, "scheduled", 0)
+}
+
+func TestScheduleBlockEditRollsBackImpactAndRevisionIfAuditFails(t *testing.T) {
+	app, pair, created := newBlockEditImpactFixture(t)
+	appointment := seedBlockImpactAppointment(t, pair, created.End.Add(time.Minute))
+	path := scheduleBlockPath(pair.professionalID, created.ID)
+	change := map[string]any{"ends_at": localBlockTime(t, created.End.Add(time.Hour))}
+	impact := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+	ctx := context.Background()
+	if _, err := integrationPool.Exec(ctx, `ALTER TABLE appointment_state_changes ADD CONSTRAINT reject_test_edit_impact CHECK (false)`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := integrationPool.Exec(ctx, `ALTER TABLE appointment_state_changes DROP CONSTRAINT reject_test_edit_impact`); err != nil {
+			t.Error(err)
+		}
+	})
+	change["impact_confirmation"] = blockImpactConfirmation(impact, "cancel_all", "Ajuste fictício")
+	assertScheduleError(t, app.request(t, http.MethodPatch, path, change), http.StatusInternalServerError, "internal_error")
+	page := readScheduleBlocks(t, app, pair.professionalID, "")
+	if revisionCount(t, created.ID) != 0 || len(page.Items) != 1 || !page.Items[0].End.Equal(created.End) {
+		t.Fatal("failed edit persisted a revision or interval")
+	}
+	assertBlockImpactAppointment(t, appointment, "scheduled", 0)
+}
+
+func TestScheduleBlockEditSerializesConcurrentConfirmations(t *testing.T) {
+	app, pair, created := newBlockEditImpactFixture(t)
+	appointment := seedBlockImpactAppointment(t, pair, created.End.Add(time.Minute))
+	path := scheduleBlockPath(pair.professionalID, created.ID)
+	change := map[string]any{"ends_at": localBlockTime(t, created.End.Add(time.Hour))}
+	impact := readBlockImpact(t, app.request(t, http.MethodPatch, path, change), 1)
+	change["impact_confirmation"] = blockImpactConfirmation(impact, "cancel_all", "Ajuste fictício")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	gate, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Rollback(context.Background())
+	if _, err := gate.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, pair.professionalID); err != nil {
+		t.Fatal(err)
+	}
+	first := startScheduleRequest(app.client, scheduleBlockRequest(t, ctx, app, http.MethodPatch, path, change))
+	second := startScheduleRequest(app.client, scheduleBlockRequest(t, ctx, app, http.MethodPatch, path, change))
+	waitForBlockedDatabaseQueryCount(t, ctx, "LockProfessionalUser", 2)
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	one := decodeScheduleBlock(t, finishScheduleRequest(t, ctx, first), http.StatusOK)
+	two := decodeScheduleBlock(t, finishScheduleRequest(t, ctx, second), http.StatusOK)
+	if one.ID != two.ID || !one.End.Equal(two.End) || revisionCount(t, created.ID) != 1 {
+		t.Fatal("concurrent edit confirmed more than one revision")
+	}
+	assertBlockImpactAppointment(t, appointment, "canceled", 1)
+}
+
+func newBlockEditImpactFixture(t *testing.T) (*testApplication, availabilityPair, scheduleBlockResult) {
+	t.Helper()
+	app := newTestApplication(t)
+	pair := createAvailabilityPair(t, app, defaultOwnerRegistration(), 30, true)
+	input := scheduleBlockInput(t, saoPauloScheduleZone)
+	start, err := time.Parse(time.RFC3339, input["starts_at"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input["ends_at"] = localBlockTime(t, start.Add(time.Hour))
+	created := decodeScheduleBlock(t, app.request(t, http.MethodPost, scheduleBlocksPath(pair.professionalID), input), http.StatusCreated)
+	return app, pair, created
+}

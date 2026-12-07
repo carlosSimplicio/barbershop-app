@@ -160,6 +160,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 - A migration `00017_appointments.sql` acrescenta uma tabela de agendamentos inicialmente vazia e reutiliza a extensão `btree_gist` para a exclusão de sobreposições. O rollback bloqueia a tabela e recusa a reversão enquanto houver agendamentos em qualquer estado.
 - A migration `00018_appointment_creation_operations.sql` acrescenta o registro de operações usadas para recuperar confirmações públicas. O rollback bloqueia a tabela e preserva operações confirmadas ao recusar a reversão quando houver chaves gravadas.
 - A migration `00019_appointment_state_changes.sql` acrescenta o histórico de cancelamentos por bloqueio. Seu rollback bloqueia a tabela e recusa a reversão enquanto houver histórico.
+- A migration `00020_schedule_block_edit_confirmations.sql` preserva os bloqueios e revisões existentes e inicializa cada versão a partir das revisões gravadas. O rollback recusa remover os dados de confirmações de edição já aplicadas.
 
 ### Diagnóstico de slugs legados em conflito
 

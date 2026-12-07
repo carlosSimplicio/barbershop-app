@@ -201,6 +201,12 @@ func readEditFields(fields map[string]json.RawMessage) (EditInput, error) {
 				return EditInput{}, err
 			}
 			input.Reason = &value
+		case "impact_confirmation":
+			var err error
+			input.Impact, err = readImpactConfirmation(raw)
+			if err != nil {
+				return EditInput{}, err
+			}
 		default:
 			return EditInput{}, errInvalidRequest
 		}
@@ -267,6 +273,8 @@ func writeError(httpContext *gin.Context, err error) {
 		status, code, message = http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Atualize a lista e tente novamente."
 	case errors.Is(err, ErrBlockReadOnly):
 		status, code, message = http.StatusConflict, "block_read_only", "Este bloqueio está disponível somente para consulta."
+	case errors.Is(err, ErrBlockChanged):
+		status, code, message = http.StatusConflict, "block_changed", "O bloqueio mudou. Confira os dados atuais antes de editar novamente."
 	case errors.Is(err, ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Recurso não encontrado."
 	default:

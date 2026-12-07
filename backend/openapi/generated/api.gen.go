@@ -284,7 +284,8 @@ type CreateServiceRequest struct {
 // EditProfessionalScheduleBlockRequest defines model for EditProfessionalScheduleBlockRequest.
 type EditProfessionalScheduleBlockRequest struct {
 	// EndsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
-	EndsAt *ProfessionalScheduleBlockLocalTime `json:"ends_at,omitempty"`
+	EndsAt             *ProfessionalScheduleBlockLocalTime `json:"ends_at,omitempty"`
+	ImpactConfirmation *ScheduleBlockImpactConfirmation    `json:"impact_confirmation,omitempty"`
 
 	// Reason Motivo interno de até 250 pontos de código Unicode após remover espaços nas extremidades. Null ou texto vazio limpa o motivo. Omitir preserva o valor atual.
 	Reason *string `json:"reason,omitempty"`
@@ -799,6 +800,11 @@ type PostProfessionalScheduleBlock409JSONResponseBody struct {
 	union json.RawMessage
 }
 
+// PatchProfessionalScheduleBlock409JSONResponseBody defines parameters for PatchProfessionalScheduleBlock.
+type PatchProfessionalScheduleBlock409JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetProfessionalServicesParams defines parameters for GetProfessionalServices.
 type GetProfessionalServicesParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -935,6 +941,68 @@ func (t PostProfessionalScheduleBlock409JSONResponseBody) MarshalJSON() ([]byte,
 }
 
 func (t *PostProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsProfessionalScheduleBlockEditConflict returns the union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as a ProfessionalScheduleBlockEditConflict
+func (t PatchProfessionalScheduleBlock409JSONResponseBody) AsProfessionalScheduleBlockEditConflict() (ProfessionalScheduleBlockEditConflict, error) {
+	var body ProfessionalScheduleBlockEditConflict
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromProfessionalScheduleBlockEditConflict overwrites any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as the provided ProfessionalScheduleBlockEditConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) FromProfessionalScheduleBlockEditConflict(v ProfessionalScheduleBlockEditConflict) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeProfessionalScheduleBlockEditConflict performs a merge with any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody, using the provided ProfessionalScheduleBlockEditConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) MergeProfessionalScheduleBlockEditConflict(v ProfessionalScheduleBlockEditConflict) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsScheduleBlockImpactConflict returns the union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as a ScheduleBlockImpactConflict
+func (t PatchProfessionalScheduleBlock409JSONResponseBody) AsScheduleBlockImpactConflict() (ScheduleBlockImpactConflict, error) {
+	var body ScheduleBlockImpactConflict
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromScheduleBlockImpactConflict overwrites any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody as the provided ScheduleBlockImpactConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) FromScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeScheduleBlockImpactConflict performs a merge with any union data inside the PatchProfessionalScheduleBlock409JSONResponseBody, using the provided ScheduleBlockImpactConflict
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) MergeScheduleBlockImpactConflict(v ScheduleBlockImpactConflict) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PatchProfessionalScheduleBlock409JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PatchProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

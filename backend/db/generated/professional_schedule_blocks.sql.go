@@ -92,6 +92,31 @@ func (q *Queries) FindScheduleBlockByOperation(ctx context.Context, arg FindSche
 	return i, err
 }
 
+const getScheduleBlockEditConfirmation = `-- name: GetScheduleBlockEditConfirmation :one
+SELECT impact_request_digest
+FROM professional_schedule_block_revisions
+WHERE establishment_id = $1 AND block_id = $2 AND changed_by = $3 AND impact_reference = $4
+`
+
+type GetScheduleBlockEditConfirmationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	BlockID         pgtype.UUID `json:"block_id"`
+	ChangedBy       pgtype.UUID `json:"changed_by"`
+	ImpactReference pgtype.Text `json:"impact_reference"`
+}
+
+func (q *Queries) GetScheduleBlockEditConfirmation(ctx context.Context, arg GetScheduleBlockEditConfirmationParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getScheduleBlockEditConfirmation,
+		arg.EstablishmentID,
+		arg.BlockID,
+		arg.ChangedBy,
+		arg.ImpactReference,
+	)
+	var impact_request_digest []byte
+	err := row.Scan(&impact_request_digest)
+	return impact_request_digest, err
+}
+
 const insertScheduleBlock = `-- name: InsertScheduleBlock :one
 INSERT INTO professional_schedule_blocks (
     establishment_id, professional_id, starts_at, ends_at, reason, operation_key, created_by, created_at
@@ -143,21 +168,24 @@ func (q *Queries) InsertScheduleBlock(ctx context.Context, arg InsertScheduleBlo
 const insertScheduleBlockRevision = `-- name: InsertScheduleBlockRevision :exec
 INSERT INTO professional_schedule_block_revisions (
     establishment_id, block_id, changed_by, changed_at,
-    previous_starts_at, previous_ends_at, previous_reason, starts_at, ends_at, reason
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    previous_starts_at, previous_ends_at, previous_reason, starts_at, ends_at, reason,
+    impact_reference, impact_request_digest
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type InsertScheduleBlockRevisionParams struct {
-	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
-	BlockID          pgtype.UUID        `json:"block_id"`
-	ChangedBy        pgtype.UUID        `json:"changed_by"`
-	ChangedAt        pgtype.Timestamptz `json:"changed_at"`
-	PreviousStartsAt pgtype.Timestamptz `json:"previous_starts_at"`
-	PreviousEndsAt   pgtype.Timestamptz `json:"previous_ends_at"`
-	PreviousReason   pgtype.Text        `json:"previous_reason"`
-	StartsAt         pgtype.Timestamptz `json:"starts_at"`
-	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	Reason           pgtype.Text        `json:"reason"`
+	EstablishmentID     pgtype.UUID        `json:"establishment_id"`
+	BlockID             pgtype.UUID        `json:"block_id"`
+	ChangedBy           pgtype.UUID        `json:"changed_by"`
+	ChangedAt           pgtype.Timestamptz `json:"changed_at"`
+	PreviousStartsAt    pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt      pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousReason      pgtype.Text        `json:"previous_reason"`
+	StartsAt            pgtype.Timestamptz `json:"starts_at"`
+	EndsAt              pgtype.Timestamptz `json:"ends_at"`
+	Reason              pgtype.Text        `json:"reason"`
+	ImpactReference     pgtype.Text        `json:"impact_reference"`
+	ImpactRequestDigest []byte             `json:"impact_request_digest"`
 }
 
 func (q *Queries) InsertScheduleBlockRevision(ctx context.Context, arg InsertScheduleBlockRevisionParams) error {
@@ -172,6 +200,8 @@ func (q *Queries) InsertScheduleBlockRevision(ctx context.Context, arg InsertSch
 		arg.StartsAt,
 		arg.EndsAt,
 		arg.Reason,
+		arg.ImpactReference,
+		arg.ImpactRequestDigest,
 	)
 	return err
 }
@@ -314,7 +344,7 @@ func (q *Queries) ListProfessionalScheduleBlocks(ctx context.Context, arg ListPr
 }
 
 const lockScheduleBlock = `-- name: LockScheduleBlock :one
-SELECT b.id, b.starts_at, b.ends_at, b.reason, b.cancelled_at, e.time_zone
+SELECT b.id, b.starts_at, b.ends_at, b.reason, b.cancelled_at, b.revision_number, e.time_zone
 FROM professional_schedule_blocks AS b
 JOIN establishments AS e ON e.id = b.establishment_id
 WHERE b.establishment_id = $1 AND b.professional_id = $2 AND b.id = $3
@@ -328,12 +358,13 @@ type LockScheduleBlockParams struct {
 }
 
 type LockScheduleBlockRow struct {
-	ID          pgtype.UUID        `json:"id"`
-	StartsAt    pgtype.Timestamptz `json:"starts_at"`
-	EndsAt      pgtype.Timestamptz `json:"ends_at"`
-	Reason      pgtype.Text        `json:"reason"`
-	CancelledAt pgtype.Timestamptz `json:"cancelled_at"`
-	TimeZone    string             `json:"time_zone"`
+	ID             pgtype.UUID        `json:"id"`
+	StartsAt       pgtype.Timestamptz `json:"starts_at"`
+	EndsAt         pgtype.Timestamptz `json:"ends_at"`
+	Reason         pgtype.Text        `json:"reason"`
+	CancelledAt    pgtype.Timestamptz `json:"cancelled_at"`
+	RevisionNumber int64              `json:"revision_number"`
+	TimeZone       string             `json:"time_zone"`
 }
 
 func (q *Queries) LockScheduleBlock(ctx context.Context, arg LockScheduleBlockParams) (LockScheduleBlockRow, error) {
@@ -345,6 +376,7 @@ func (q *Queries) LockScheduleBlock(ctx context.Context, arg LockScheduleBlockPa
 		&i.EndsAt,
 		&i.Reason,
 		&i.CancelledAt,
+		&i.RevisionNumber,
 		&i.TimeZone,
 	)
 	return i, err
@@ -352,7 +384,7 @@ func (q *Queries) LockScheduleBlock(ctx context.Context, arg LockScheduleBlockPa
 
 const updateScheduleBlock = `-- name: UpdateScheduleBlock :one
 UPDATE professional_schedule_blocks
-SET starts_at = $4, ends_at = $5, reason = $6
+SET starts_at = $4, ends_at = $5, reason = $6, revision_number = revision_number + 1
 WHERE establishment_id = $1 AND professional_id = $2 AND id = $3
 RETURNING id, starts_at, ends_at, reason, cancelled_at
 `

@@ -183,4 +183,19 @@ func TestScheduleBlocksMigrationPreservesHistory(t *testing.T) {
 		WHERE establishment_id = $1 AND block_id = $2`, tenant, block).Scan(&previousEnd, &revisedEnd); err != nil || revisedEnd.Sub(previousEnd) != time.Hour {
 		t.Fatalf("revision was lost or changed after failed rollback: %v, %v, %v", previousEnd, revisedEnd, err)
 	}
+
+	// These migrations run only against the dedicated schema created by this test.
+	const beforeEditConfirmations, editConfirmations = 19, 20
+	for range 2 {
+		if err := goose.UpToContext(ctx, database, directory, editConfirmations); err != nil {
+			t.Fatal(err)
+		}
+		var revision int64
+		if err := pool.QueryRow(ctx, `SELECT revision_number FROM professional_schedule_blocks WHERE establishment_id = $1 AND id = $2`, tenant, block).Scan(&revision); err != nil || revision != 1 {
+			t.Fatalf("revision = %d, want the count of preserved edits (1): %v", revision, err)
+		}
+		if err := goose.DownToContext(ctx, database, directory, beforeEditConfirmations); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
