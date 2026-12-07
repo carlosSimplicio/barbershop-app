@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { ScheduleBlockImpactDialog } from "@/components/professionals/schedule-blocks/schedule-block-impact-dialog";
 import {
   ActionLink,
   AffixedInput,
@@ -516,6 +517,13 @@ export function DesignSystemShowcase() {
             </ModalActions>
           </Modal>
         </Showcase>
+        <Showcase title="Impacto de um bloqueio">
+          <p>
+            A confirmação mostra a quantidade de reservas afetadas. Voltar
+            preserva o editor e devolve o foco à ação que abriu a confirmação.
+          </p>
+          <ScheduleBlockImpactExample />
+        </Showcase>
       </section>
 
       <section className={styles.section} id="accessibility">
@@ -543,6 +551,44 @@ export function DesignSystemShowcase() {
         React disponível somente em desenvolvimento
       </footer>
     </main>
+  );
+}
+
+function ScheduleBlockImpactExample() {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [collectingReason, setCollectingReason] = useState(false);
+  const [justification, setJustification] = useState("");
+  const close = () => setOpen(false);
+  return (
+    <>
+      <Button
+        ref={trigger}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setCollectingReason(false);
+          setJustification("");
+          setOpen(true);
+        }}
+      >
+        Conferir impacto
+      </Button>
+      {open ? (
+        <ScheduleBlockImpactDialog
+          impact={{ count: 2, reference: "exemplo" }}
+          collectingReason={collectingReason}
+          justification={justification}
+          disabled={false}
+          submitting={false}
+          notice={null}
+          returnFocusRef={trigger}
+          onClose={close}
+          onRequestReason={() => setCollectingReason(true)}
+          onJustificationChange={setJustification}
+          onConfirm={close}
+        />
+      ) : null}
+    </>
   );
 }
 

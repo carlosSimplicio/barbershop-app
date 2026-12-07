@@ -46,6 +46,8 @@ type Props = {
   onStartChange: () => void;
   onSave: (submission: ScheduleBlockSubmission) => void;
   onCancel: () => void;
+  saveRef: React.RefObject<HTMLButtonElement | null>;
+  formRef: React.RefObject<HTMLFormElement | null>;
 };
 
 type TimeFieldProps = {
@@ -140,6 +142,8 @@ export function ScheduleBlockForm({
   onStartChange,
   onSave,
   onCancel,
+  saveRef,
+  formRef,
 }: Props) {
   const formatter = useMemo(
     () => scheduleBlockTimeFormatter(timeZone),
@@ -226,6 +230,8 @@ export function ScheduleBlockForm({
 
   return (
     <form
+      ref={formRef}
+      tabIndex={-1}
       className={styles.panel}
       aria-label="Dados do bloqueio"
       noValidate
@@ -281,7 +287,7 @@ export function ScheduleBlockForm({
         >
           Cancelar
         </Button>
-        <Button type="submit" disabled={locked || !!unchanged}>
+        <Button ref={saveRef} type="submit" disabled={locked || !!unchanged}>
           {submitting ? "Salvando…" : "Salvar"}
         </Button>
       </ModalActions>

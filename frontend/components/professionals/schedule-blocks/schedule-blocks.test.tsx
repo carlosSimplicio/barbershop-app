@@ -40,6 +40,210 @@ afterEach(() => {
   document.cookie = "__Secure-barbershop_csrf=; Max-Age=0; Path=/";
 });
 
+function impactResponse(count: number, reference = "referencia-ficticia") {
+  return Response.json(
+    {
+      code: "appointment_impact",
+      request_id: "test",
+      message: "Confira o impacto",
+      affected_count: count,
+      impact_reference: reference,
+    },
+    { status: 409 },
+  );
+}
+
+async function fillBlockForImpact() {
+  fireEvent.click(await screen.findByRole("button", { name: "Novo bloqueio" }));
+  const form = within(screen.getByRole("dialog", { name: "Novo bloqueio" }));
+  fireEvent.change(form.getByLabelText("Início"), {
+    target: { value: "2030-04-03T10:00" },
+  });
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T16:00" },
+  });
+  fireEvent.change(form.getByLabelText("Motivo"), {
+    target: { value: "Rascunho fictício" },
+  });
+  return form;
+}
+
+test("permite manter as reservas afetadas e confirma o bloqueio pela mesma chave", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(impactResponse(2))
+    .mockImplementationOnce(async (_path, init) => {
+      const { operation_key } = JSON.parse(String(init?.body));
+      return Response.json({ ...block, operation_key }, { status: 201 });
+    })
+    .mockResolvedValueOnce(page([block]));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  const form = await fillBlockForImpact();
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  expect(impact.getByText(/2 agendamentos/)).toBeVisible();
+  fireEvent.click(impact.getByRole("button", { name: "Manter todas" }));
+  expect(await screen.findByText("Bloqueio criado")).toBeVisible();
+  const initial = JSON.parse(String(fetch.mock.calls[1][1]?.body));
+  const confirmed = JSON.parse(String(fetch.mock.calls[2][1]?.body));
+  expect(confirmed).toEqual({
+    ...initial,
+    impact_confirmation: {
+      reference: "referencia-ficticia",
+      decision: "keep_all",
+    },
+  });
+});
+
+test("exige justificativa, mostra o novo impacto e permite repetir uma edição após falha", async () => {
+  const edited = { ...block, ends_at: "2030-04-05T20:00:00Z" };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(impactResponse(1, "primeira-referencia"))
+    .mockResolvedValueOnce(impactResponse(3, "referencia-atualizada"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(edited));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const form = within(screen.getByRole("dialog", { name: "Editar bloqueio" }));
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T17:00" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  expect(dialog.getByText(/1 agendamento/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar todas" }));
+  expect(dialog.getByRole("button", { name: "Cancelar todas" })).toBeDisabled();
+  expect(dialog.getByLabelText("Justificativa")).toHaveFocus();
+  fireEvent.change(dialog.getByLabelText("Justificativa"), {
+    target: { value: "  Ajuste fictício  " },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar todas" }));
+  expect(await dialog.findByText(/3 agendamentos/)).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Manter todas" })).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar todas" }));
+  expect(dialog.getByLabelText("Justificativa")).toHaveValue(
+    "  Ajuste fictício  ",
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar todas" }));
+  expect(
+    await dialog.findByText("Não foi possível editar o bloqueio"),
+  ).toBeVisible();
+  expect(dialog.getByLabelText("Justificativa")).toHaveValue(
+    "  Ajuste fictício  ",
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar todas" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  expect(JSON.parse(String(fetch.mock.calls[4][1]?.body))).toEqual({
+    ends_at: "2030-04-05T17:00:00-03:00",
+    impact_confirmation: {
+      reference: "referencia-atualizada",
+      decision: "cancel_all",
+      justification: "Ajuste fictício",
+    },
+  });
+  expect(fetch.mock.calls[3][1]?.body).toBe(fetch.mock.calls[4][1]?.body);
+});
+
+test("volta do impacto ao rascunho com foco no botão Salvar e sem gravar", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(impactResponse(2));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  const form = await fillBlockForImpact();
+  const save = form.getByRole("button", { name: "Salvar" });
+  save.focus();
+  fireEvent.click(save);
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  fireEvent.click(impact.getByRole("button", { name: "Voltar" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Agendamentos afetados" }),
+  ).not.toBeInTheDocument();
+  expect(form.getByLabelText("Motivo")).toHaveValue("Rascunho fictício");
+  expect(save).toHaveFocus();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("uma confirmação repetida reconcilia o estado mais recente do bloqueio", async () => {
+  const latest = {
+    ...block,
+    ends_at: "2030-04-05T21:00:00Z",
+    reason: "Alteração em outra sessão",
+  };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(impactResponse(2))
+    .mockRejectedValueOnce(new Error("resposta perdida"))
+    .mockResolvedValueOnce(Response.json(latest));
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const form = within(screen.getByRole("dialog", { name: "Editar bloqueio" }));
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-05T17:00" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  fireEvent.click(impact.getByRole("button", { name: "Manter todas" }));
+  expect(
+    await impact.findByText("Não foi possível editar o bloqueio"),
+  ).toBeVisible();
+  fireEvent.click(impact.getByRole("button", { name: "Manter todas" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  expect(screen.getByText(latest.reason)).toBeVisible();
+  expect(fetch.mock.calls[2][1]?.body).toBe(fetch.mock.calls[3][1]?.body);
+});
+
+test("mantém o editor somente para consulta ao voltar de um impacto recusado", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(page([block]))
+    .mockResolvedValueOnce(impactResponse(2))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "block_read_only",
+          message: "Somente leitura",
+          request_id: "test",
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(page());
+  render(<ScheduleBlocks professionalId={professionalId} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const form = within(screen.getByRole("dialog", { name: "Editar bloqueio" }));
+  fireEvent.change(form.getByLabelText("Motivo"), {
+    target: { value: "Rascunho de edição" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  fireEvent.click(impact.getByRole("button", { name: "Manter todas" }));
+  expect(await impact.findByText(/somente para consulta/)).toBeVisible();
+  fireEvent.click(impact.getByRole("button", { name: "Voltar" }));
+  expect(form.getByText(/somente para consulta/)).toBeVisible();
+  expect(form.getByLabelText("Motivo")).toHaveValue("Rascunho de edição");
+  expect(form.getByRole("button", { name: "Salvar" })).toBeDisabled();
+});
+
 test("preserva o início quando o bloqueio começa com o editor aberto", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(page([block]));
   render(<ScheduleBlocks professionalId={professionalId} />);

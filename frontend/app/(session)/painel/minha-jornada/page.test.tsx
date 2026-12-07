@@ -112,6 +112,63 @@ test("consulta e grava a própria jornada usando a identidade da sessão", async
   expect(replace).not.toHaveBeenCalled();
 });
 
+test("confirma o cancelamento das reservas afetadas na edição de um bloqueio próprio", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(session("professional"))
+    .mockResolvedValueOnce(blocks(true))
+    .mockResolvedValueOnce(schedule(true))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "appointment_impact",
+          message: "Confira o impacto",
+          request_id: "test",
+          affected_count: 1,
+          impact_reference: "test",
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        id: "6fd4d68a-7385-4e71-8cf7-38e901c3df69",
+        starts_at: "2030-04-03T13:00:00Z",
+        ends_at: "2030-04-03T16:00:00Z",
+        status: "upcoming",
+        reason: "Folga fictícia",
+      }),
+    );
+  renderPage();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Editar bloqueio/ }),
+  );
+  const form = within(screen.getByRole("dialog", { name: "Editar bloqueio" }));
+  fireEvent.change(form.getByLabelText("Fim"), {
+    target: { value: "2030-04-03T13:00" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Salvar" }));
+  const impact = within(
+    await screen.findByRole("dialog", { name: "Agendamentos afetados" }),
+  );
+  fireEvent.click(impact.getByRole("button", { name: "Cancelar todas" }));
+  fireEvent.change(impact.getByLabelText("Justificativa"), {
+    target: { value: "Ajuste fictício" },
+  });
+  fireEvent.click(impact.getByRole("button", { name: "Cancelar todas" }));
+  expect(await screen.findByText("Bloqueio atualizado")).toBeVisible();
+  const edits = fetch.mock.calls.filter(([, init]) => init?.method === "PATCH");
+  expect(edits).toHaveLength(2);
+  expect(edits[1][0]).toBe(
+    blocksPath + "/6fd4d68a-7385-4e71-8cf7-38e901c3df69",
+  );
+  expect(JSON.parse(String(edits[1][1]?.body)).impact_confirmation).toEqual({
+    reference: "test",
+    decision: "cancel_all",
+    justification: "Ajuste fictício",
+  });
+});
+
 test("consulta a própria jornada em modo somente leitura", async () => {
   const fetch = vi
     .spyOn(globalThis, "fetch")
