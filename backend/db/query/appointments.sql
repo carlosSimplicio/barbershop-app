@@ -24,3 +24,24 @@ JOIN establishments AS establishment ON establishment.id = pair.establishment_id
 WHERE pair.establishment_id = sqlc.arg(establishment_id) AND pair.professional_id = sqlc.arg(professional_id)
   AND pair.service_id = sqlc.arg(service_id) AND pair.active AND service.active
 FOR SHARE OF service, pair;
+
+-- name: CancelAppointmentsForBlock :execrows
+WITH canceled AS (
+    UPDATE appointments AS appointment
+    SET state = 'canceled'
+    FROM professional_schedule_blocks AS block
+    WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+      AND appointment.professional_id = sqlc.arg(professional_id)
+      AND appointment.id = ANY(sqlc.arg(appointment_ids)::uuid[])
+      AND appointment.state = 'scheduled'
+      AND block.establishment_id = appointment.establishment_id
+      AND block.professional_id = appointment.professional_id
+      AND block.id = sqlc.arg(block_id) AND block.cancelled_at IS NULL
+      AND tstzrange(appointment.starts_at, appointment.ends_at, '[)') && tstzrange(block.starts_at, block.ends_at, '[)')
+    RETURNING appointment.id, appointment.establishment_id
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, block_id,
+    changed_by, changed_at, reason, previous_state, new_state)
+SELECT establishment_id, id, sqlc.arg(block_id), sqlc.arg(changed_by), sqlc.arg(changed_at),
+    sqlc.arg(reason), 'scheduled', 'canceled'
+FROM canceled;

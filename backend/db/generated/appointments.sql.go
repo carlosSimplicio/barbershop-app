@@ -11,6 +11,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelAppointmentsForBlock = `-- name: CancelAppointmentsForBlock :execrows
+WITH canceled AS (
+    UPDATE appointments AS appointment
+    SET state = 'canceled'
+    FROM professional_schedule_blocks AS block
+    WHERE appointment.establishment_id = $5
+      AND appointment.professional_id = $6
+      AND appointment.id = ANY($7::uuid[])
+      AND appointment.state = 'scheduled'
+      AND block.establishment_id = appointment.establishment_id
+      AND block.professional_id = appointment.professional_id
+      AND block.id = $1 AND block.cancelled_at IS NULL
+      AND tstzrange(appointment.starts_at, appointment.ends_at, '[)') && tstzrange(block.starts_at, block.ends_at, '[)')
+    RETURNING appointment.id, appointment.establishment_id
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, block_id,
+    changed_by, changed_at, reason, previous_state, new_state)
+SELECT establishment_id, id, $1, $2, $3,
+    $4, 'scheduled', 'canceled'
+FROM canceled
+`
+
+type CancelAppointmentsForBlockParams struct {
+	BlockID         pgtype.UUID        `json:"block_id"`
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	Reason          string             `json:"reason"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	AppointmentIds  []pgtype.UUID      `json:"appointment_ids"`
+}
+
+func (q *Queries) CancelAppointmentsForBlock(ctx context.Context, arg CancelAppointmentsForBlockParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelAppointmentsForBlock,
+		arg.BlockID,
+		arg.ChangedBy,
+		arg.ChangedAt,
+		arg.Reason,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.AppointmentIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAppointmentCreation = `-- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
        appointment.duration_minutes, operation.request_digest

@@ -29,6 +29,18 @@ type AppointmentCreationOperation struct {
 	RequestDigest   []byte      `json:"request_digest"`
 }
 
+type AppointmentStateChange struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+	BlockID         pgtype.UUID        `json:"block_id"`
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	Reason          string             `json:"reason"`
+	PreviousState   string             `json:"previous_state"`
+	NewState        string             `json:"new_state"`
+}
+
 type AuthLoginAttempt struct {
 	ID          int64              `json:"id"`
 	Dimension   string             `json:"dimension"`

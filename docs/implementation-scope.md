@@ -190,6 +190,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar tabelas para bloqueios pontuais e suas revisões com referências restritas ao estabelecimento e rollback protegido.
 - [x] Criar persistência para agendamentos com snapshots, referências do mesmo estabelecimento e exclusão de sobreposição de reservas `scheduled` do mesmo profissional.
 - [ ] Criar persistência para o histórico de alterações dos agendamentos.
+- [x] Persistir o histórico das transições de `scheduled` para `canceled` usadas pelo fluxo de bloqueios.
 - [ ] Criar persistência para atendimentos, receitas, comissões, despesas, categorias e auditoria financeira.
 - [ ] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
 - [ ] Usar tipos monetários exatos e nunca ponto flutuante binário para valores financeiros.
