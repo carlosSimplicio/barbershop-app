@@ -37,7 +37,7 @@ type CancelAppointmentsForBlockParams struct {
 	BlockID         pgtype.UUID        `json:"block_id"`
 	ChangedBy       pgtype.UUID        `json:"changed_by"`
 	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
-	Reason          string             `json:"reason"`
+	Reason          pgtype.Text        `json:"reason"`
 	EstablishmentID pgtype.UUID        `json:"establishment_id"`
 	ProfessionalID  pgtype.UUID        `json:"professional_id"`
 	AppointmentIds  []pgtype.UUID      `json:"appointment_ids"`

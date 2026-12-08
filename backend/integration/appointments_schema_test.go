@@ -22,8 +22,8 @@ type appointmentSchemaFixture struct {
 func TestAppointmentSchemaProtectsTenantReferencesAndPreservesSnapshots(t *testing.T) {
 	resetDatabase(t)
 	ctx := context.Background()
-	fixture := createAppointmentSchemaFixture(t, ctx)
-	other := createAppointmentSchemaFixture(t, ctx)
+	fixture := createAppointmentSchemaFixture(t, ctx, integrationPool)
+	other := createAppointmentSchemaFixture(t, ctx, integrationPool)
 	start := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
 	end := start.Add(30 * time.Minute)
 	queries := db.New(integrationPool)
@@ -67,8 +67,8 @@ func TestAppointmentSchemaSerializesOccupationAndAllowsAdjacentBookings(t *testi
 	resetDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	fixture := createAppointmentSchemaFixture(t, ctx)
-	otherProfessional := createAppointmentSchemaProfessional(t, ctx, fixture.tenant)
+	fixture := createAppointmentSchemaFixture(t, ctx, integrationPool)
+	otherProfessional := createAppointmentSchemaProfessional(t, ctx, integrationPool, fixture.tenant)
 	start := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
 	end := start.Add(30 * time.Minute)
 	overlap := start.Add(15 * time.Minute)
@@ -127,29 +127,29 @@ func (fixture appointmentSchemaFixture) insert(ctx context.Context, queries *db.
 	return row.ID, err
 }
 
-func createAppointmentSchemaFixture(t *testing.T, ctx context.Context) appointmentSchemaFixture {
+func createAppointmentSchemaFixture(t *testing.T, ctx context.Context, database db.DBTX) appointmentSchemaFixture {
 	t.Helper()
 	fixture := appointmentSchemaFixture{tenant: uuid.New(), client: uuid.New(), service: uuid.New()}
-	if _, err := integrationPool.Exec(ctx, `INSERT INTO establishments (id, name, slug, time_zone) VALUES ($1, 'Loja de teste', $2, 'America/Sao_Paulo')`, fixture.tenant, fixture.tenant.String()); err != nil {
+	if _, err := database.Exec(ctx, `INSERT INTO establishments (id, name, slug, time_zone) VALUES ($1, 'Loja de teste', $2, 'America/Sao_Paulo')`, fixture.tenant, fixture.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
-	fixture.professional = createAppointmentSchemaProfessional(t, ctx, fixture.tenant)
-	if _, err := integrationPool.Exec(ctx, `INSERT INTO clients (id, establishment_id, name, normalized_phone) VALUES ($1, $2, 'Cliente fictício', '+551100000000')`, fixture.client, fixture.tenant); err != nil {
+	fixture.professional = createAppointmentSchemaProfessional(t, ctx, database, fixture.tenant)
+	if _, err := database.Exec(ctx, `INSERT INTO clients (id, establishment_id, name, normalized_phone) VALUES ($1, $2, 'Cliente fictício', '+551100000000')`, fixture.client, fixture.tenant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := integrationPool.Exec(ctx, `INSERT INTO services (id, establishment_id, name, price_cents, duration_minutes) VALUES ($1, $2, 'Corte', 1250, 30)`, fixture.service, fixture.tenant); err != nil {
+	if _, err := database.Exec(ctx, `INSERT INTO services (id, establishment_id, name, price_cents, duration_minutes) VALUES ($1, $2, 'Corte', 1250, 30)`, fixture.service, fixture.tenant); err != nil {
 		t.Fatal(err)
 	}
 	return fixture
 }
 
-func createAppointmentSchemaProfessional(t *testing.T, ctx context.Context, tenant uuid.UUID) uuid.UUID {
+func createAppointmentSchemaProfessional(t *testing.T, ctx context.Context, database db.DBTX, tenant uuid.UUID) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	if _, err := integrationPool.Exec(ctx, `INSERT INTO users (id, establishment_id, email, normalized_email, role) VALUES ($1, $2, $3, $3, 'professional')`, id, tenant, id.String()+"@example.test"); err != nil {
+	if _, err := database.Exec(ctx, `INSERT INTO users (id, establishment_id, email, normalized_email, role) VALUES ($1, $2, $3, $3, 'professional')`, id, tenant, id.String()+"@example.test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := integrationPool.Exec(ctx, `INSERT INTO professionals (user_id, establishment_id, name) VALUES ($1, $2, 'Profissional fictício')`, id, tenant); err != nil {
+	if _, err := database.Exec(ctx, `INSERT INTO professionals (user_id, establishment_id, name) VALUES ($1, $2, 'Profissional fictício')`, id, tenant); err != nil {
 		t.Fatal(err)
 	}
 	return id
