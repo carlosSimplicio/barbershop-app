@@ -7,7 +7,7 @@ barbearias e estabelecimentos semelhantes.
 
 - Go 1.27.2, Gin 1.12.0, pgx 5.11.0, sqlc 1.31.1, Goose 3.29.0 e
   oapi-codegen 2.8.0.
-- Node.js 24.21.0 LTS, Next.js 16.4.2, React 19.3.1, TypeScript 5.9.3 e
+- Node.js 24.21.0 LTS, Next.js 16.5.1, React 19.3.1, TypeScript 5.9.3 e
   Vitest 5.0.5.
 - PostgreSQL 18.6, Caddy 2.11.7 e Mailpit 1.31.5.
 
