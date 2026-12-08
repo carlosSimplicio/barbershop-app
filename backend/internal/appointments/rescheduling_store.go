@@ -6,6 +6,7 @@ import (
 	"time"
 
 	db "barbershop-app/backend/db/generated"
+	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/establishment"
 	"github.com/google/uuid"
@@ -35,6 +36,50 @@ func (store *PostgresStore) readReschedulingOptions(ctx context.Context, slug st
 		return nil
 	})
 	return result, err
+}
+
+func (store *PostgresStore) readReschedulingAvailability(ctx context.Context, slug string, input ReschedulingAvailabilityInput, requireAccess scheduleAccessCheck) (ReschedulingAvailability, error) {
+	var result ReschedulingAvailability
+	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var err error
+		result, err = readReschedulingAvailabilitySnapshot(ctx, tx, slug, input, requireAccess)
+		return err
+	})
+	return result, err
+}
+
+func readReschedulingAvailabilitySnapshot(ctx context.Context, tx pgx.Tx, slug string, input ReschedulingAvailabilityInput, requireAccess scheduleAccessCheck) (ReschedulingAvailability, error) {
+	baseline, err := readReschedulingBaseline(ctx, tx, slug, input.ReschedulingReservationInput, requireAccess)
+	if err != nil {
+		return ReschedulingAvailability{}, err
+	}
+	if input.Version != baseline.Reservation.ScheduleVersion {
+		return ReschedulingAvailability{}, errReschedulingVersionChanged
+	}
+	queries := db.New(tx)
+	professional := dbUUID(input.ProfessionalID)
+	pair, err := queries.GetPublicAvailabilityPair(ctx, db.GetPublicAvailabilityPairParams{
+		EstablishmentID: baseline.Tenant, ProfessionalID: professional, ServiceID: dbUUID(input.ServiceID),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ReschedulingAvailability{}, errReschedulingNotFound
+	}
+	if err != nil {
+		return ReschedulingAvailability{}, err
+	}
+	location, err := time.LoadLocation(baseline.TimeZone)
+	if err != nil {
+		return ReschedulingAvailability{}, err
+	}
+	terms := reschedulingTerms(reschedulingReservationFromRow(baseline.Reservation), input.ServiceID, BookingTerms{
+		PriceCents: pair.PriceCents, DurationMinutes: pair.DurationMinutes,
+	})
+	window := availability.NewBookingWindow(baseline.At, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
+	slots, err := window.ListFreeSlotsOn(ctx, queries, baseline.Tenant, professional, input.Date, terms.DurationMinutes, baseline.Reservation.ID)
+	if err != nil {
+		return ReschedulingAvailability{}, err
+	}
+	return ReschedulingAvailability{Day: availability.Day{TimeZone: baseline.TimeZone, Slots: slots}, Terms: terms}, nil
 }
 
 func readReschedulingBaseline(ctx context.Context, tx pgx.Tx, slug string, input ReschedulingReservationInput, requireAccess scheduleAccessCheck) (reschedulingBaseline, error) {

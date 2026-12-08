@@ -704,6 +704,26 @@ type PublicEstablishmentProfileResponse struct {
 	SocialLinks  *[]EstablishmentSocialLink `json:"social_links,omitempty"`
 }
 
+// PublicReschedulingAvailabilityInput defines model for PublicReschedulingAvailabilityInput.
+type PublicReschedulingAvailabilityInput struct {
+	AppointmentId openapi_types.UUID `json:"appointment_id"`
+
+	// Date Data civil no fuso do estabelecimento.
+	Date           openapi_types.Date `json:"date"`
+	Phone          string             `json:"phone"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+	ServiceId      openapi_types.UUID `json:"service_id"`
+	Version        string             `json:"version"`
+}
+
+// PublicReschedulingAvailabilityResponse defines model for PublicReschedulingAvailabilityResponse.
+type PublicReschedulingAvailabilityResponse struct {
+	Date     openapi_types.Date       `json:"date"`
+	Slots    []PublicAvailabilitySlot `json:"slots"`
+	Terms    PublicAppointmentTerms   `json:"terms"`
+	TimeZone string                   `json:"time_zone"`
+}
+
 // PublicReschedulingOptionsResponse defines model for PublicReschedulingOptionsResponse.
 type PublicReschedulingOptionsResponse struct {
 	Catalog     PublicBookingOptionsResponse  `json:"catalog"`
@@ -955,6 +975,9 @@ type PostPublicAppointmentCancellationJSONRequestBody = PublicAppointmentCancell
 // PostPublicAppointmentLookupJSONRequestBody defines body for PostPublicAppointmentLookup for application/json ContentType.
 type PostPublicAppointmentLookupJSONRequestBody = PublicAppointmentLookupInput
 
+// PostPublicReschedulingAvailabilityJSONRequestBody defines body for PostPublicReschedulingAvailability for application/json ContentType.
+type PostPublicReschedulingAvailabilityJSONRequestBody = PublicReschedulingAvailabilityInput
+
 // PostPublicReschedulingOptionsJSONRequestBody defines body for PostPublicReschedulingOptions for application/json ContentType.
 type PostPublicReschedulingOptionsJSONRequestBody = PublicReschedulingReservationInput
 
@@ -1189,6 +1212,9 @@ type ServerInterface interface {
 	// PostPublicAppointmentLookup Consulta os próximos agendamentos públicos pelo telefone
 	// (POST /public/establishments/{slug}/appointments/lookup)
 	PostPublicAppointmentLookup(c *gin.Context, slug string)
+	// PostPublicReschedulingAvailability Consulta horários e termos para reagendar uma reserva
+	// (POST /public/establishments/{slug}/appointments/reschedule/availability)
+	PostPublicReschedulingAvailability(c *gin.Context, slug string)
 	// PostPublicReschedulingOptions Consulta a reserva e os destinos elegíveis para reagendamento público
 	// (POST /public/establishments/{slug}/appointments/reschedule/options)
 	PostPublicReschedulingOptions(c *gin.Context, slug string)
@@ -1938,6 +1964,31 @@ func (siw *ServerInterfaceWrapper) PostPublicAppointmentLookup(c *gin.Context) {
 	siw.Handler.PostPublicAppointmentLookup(c, slug)
 }
 
+// PostPublicReschedulingAvailability operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicReschedulingAvailability(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicReschedulingAvailability(c, slug)
+}
+
 // PostPublicReschedulingOptions operation middleware
 func (siw *ServerInterfaceWrapper) PostPublicReschedulingOptions(c *gin.Context) {
 
@@ -2244,6 +2295,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments", wrapper.PostPublicAppointment)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/cancel", wrapper.PostPublicAppointmentCancellation)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/lookup", wrapper.PostPublicAppointmentLookup)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/reschedule/availability", wrapper.PostPublicReschedulingAvailability)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/reschedule/options", wrapper.PostPublicReschedulingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)

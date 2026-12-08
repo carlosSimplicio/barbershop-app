@@ -12,7 +12,7 @@ import (
 )
 
 const getPublicAvailabilityPair = `-- name: GetPublicAvailabilityPair :one
-SELECT e.time_zone, e.minimum_booking_notice_minutes, e.booking_horizon_days, s.duration_minutes
+SELECT e.time_zone, e.minimum_booking_notice_minutes, e.booking_horizon_days, s.duration_minutes, s.price_cents
 FROM professional_services AS ps
 JOIN establishments AS e ON e.id = ps.establishment_id
 JOIN services AS s ON s.id = ps.service_id AND s.establishment_id = ps.establishment_id
@@ -34,6 +34,7 @@ type GetPublicAvailabilityPairRow struct {
 	MinimumBookingNoticeMinutes pgtype.Int4 `json:"minimum_booking_notice_minutes"`
 	BookingHorizonDays          pgtype.Int4 `json:"booking_horizon_days"`
 	DurationMinutes             int32       `json:"duration_minutes"`
+	PriceCents                  int32       `json:"price_cents"`
 }
 
 func (q *Queries) GetPublicAvailabilityPair(ctx context.Context, arg GetPublicAvailabilityPairParams) (GetPublicAvailabilityPairRow, error) {
@@ -44,6 +45,7 @@ func (q *Queries) GetPublicAvailabilityPair(ctx context.Context, arg GetPublicAv
 		&i.MinimumBookingNoticeMinutes,
 		&i.BookingHorizonDays,
 		&i.DurationMinutes,
+		&i.PriceCents,
 	)
 	return i, err
 }
@@ -106,6 +108,7 @@ LEFT JOIN LATERAL (
     WHERE appointment.establishment_id = $2
       AND appointment.professional_id = $3
       AND appointment.state = 'scheduled'
+      AND ($4::uuid IS NULL OR appointment.id <> $4::uuid)
       AND tstzrange(appointment.starts_at, appointment.ends_at, '[)') && candidate.during
     LIMIT 1
 ) AS appointment_conflict ON true
@@ -114,14 +117,20 @@ ORDER BY candidate.candidate_number
 `
 
 type ListUnblockedPublicAvailabilityCandidatesParams struct {
-	CandidateRanges []pgtype.Range[pgtype.Timestamptz] `json:"candidate_ranges"`
-	EstablishmentID pgtype.UUID                        `json:"establishment_id"`
-	ProfessionalID  pgtype.UUID                        `json:"professional_id"`
+	CandidateRanges      []pgtype.Range[pgtype.Timestamptz] `json:"candidate_ranges"`
+	EstablishmentID      pgtype.UUID                        `json:"establishment_id"`
+	ProfessionalID       pgtype.UUID                        `json:"professional_id"`
+	IgnoredAppointmentID pgtype.UUID                        `json:"ignored_appointment_id"`
 }
 
 // Keep the overlap inside a limited lookup per candidate, including under a generic plan.
 func (q *Queries) ListUnblockedPublicAvailabilityCandidates(ctx context.Context, arg ListUnblockedPublicAvailabilityCandidatesParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, listUnblockedPublicAvailabilityCandidates, arg.CandidateRanges, arg.EstablishmentID, arg.ProfessionalID)
+	rows, err := q.db.Query(ctx, listUnblockedPublicAvailabilityCandidates,
+		arg.CandidateRanges,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.IgnoredAppointmentID,
+	)
 	if err != nil {
 		return nil, err
 	}

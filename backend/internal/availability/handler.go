@@ -23,7 +23,7 @@ const (
 	canonicalUUIDLength = 36
 )
 
-var errQueueFull = errors.New("public availability queue is full")
+var ErrLookupBusy = errors.New("public availability queue is full")
 
 type dayFinder interface {
 	Find(context.Context, Query, string) (Day, error)
@@ -53,14 +53,14 @@ func (handler *Handler) Get(httpContext *gin.Context, slug string) {
 		return
 	}
 	requestContext := httpContext.Request.Context()
-	ctx, cancel := context.WithTimeout(requestContext, queryTimeout)
-	defer cancel()
-	day, err := handler.find(ctx, query, httpContext.ClientIP())
+	var day Day
+	err := handler.RunLookup(requestContext, func(ctx context.Context) error {
+		var err error
+		day, err = handler.finder.Find(ctx, query, httpContext.ClientIP())
+		return err
+	})
 	if errors.Is(requestContext.Err(), context.Canceled) {
 		return
-	}
-	if contextErr := ctx.Err(); contextErr != nil {
-		err = contextErr
 	}
 	if err != nil {
 		writeLookupError(httpContext, err)
@@ -93,24 +93,31 @@ func parseQuery(slug, rawQuery string) (Query, bool) {
 	return Query{Slug: slug, ServiceID: serviceID, ProfessionalID: professionalID, Date: date}, true
 }
 
-func (handler *Handler) find(ctx context.Context, query Query, ip string) (Day, error) {
+// RunLookup shares one deadline and capacity budget with other public slot lookups.
+func (handler *Handler) RunLookup(requestContext context.Context, lookup func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(requestContext, queryTimeout)
+	defer cancel()
 	select {
 	case handler.pending <- struct{}{}:
 		defer func() { <-handler.pending }()
 	default:
-		return Day{}, errQueueFull
+		return ErrLookupBusy
 	}
 
 	select {
 	case handler.inFlight <- struct{}{}:
 		defer func() { <-handler.inFlight }()
 	case <-ctx.Done():
-		return Day{}, ctx.Err()
+		return ctx.Err()
 	}
 	if err := ctx.Err(); err != nil {
-		return Day{}, err
+		return err
 	}
-	return handler.finder.Find(ctx, query, ip)
+	err := lookup(ctx)
+	if contextErr := ctx.Err(); contextErr != nil {
+		return contextErr
+	}
+	return err
 }
 
 func writeLookupError(httpContext *gin.Context, err error) {
@@ -119,7 +126,7 @@ func writeLookupError(httpContext *gin.Context, err error) {
 	case errors.As(err, &rateError):
 		httpserver.SetRetryAfter(httpContext, rateError.RetryAfter)
 		writeError(httpContext, http.StatusTooManyRequests, "rate_limited", "Limite de consultas atingido. Tente novamente em instantes.")
-	case errors.Is(err, errQueueFull), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, ErrLookupBusy), errors.Is(err, context.DeadlineExceeded):
 		writeError(httpContext, http.StatusServiceUnavailable, "availability_busy", "A consulta de horários está temporariamente indisponível. Tente novamente em instantes.")
 	case errors.Is(err, ErrNotFound):
 		writeError(httpContext, http.StatusNotFound, "not_found", "Disponibilidade não encontrada.")

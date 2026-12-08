@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/entitlements"
 	"github.com/google/uuid"
 )
@@ -12,6 +13,7 @@ import (
 var (
 	errReschedulingNotFound       = errors.New("public appointment unavailable for rescheduling")
 	errReschedulingDeadlinePassed = errors.New("public rescheduling deadline passed")
+	errReschedulingVersionChanged = errors.New("public rescheduling version changed")
 )
 
 type ReschedulingReservationInput struct {
@@ -32,8 +34,25 @@ type ReschedulingOptions struct {
 	Catalog     BookingOptions
 }
 
+type reschedulingDestination struct {
+	ReschedulingReservationInput
+	Version                   int64
+	ServiceID, ProfessionalID uuid.UUID
+}
+
+type ReschedulingAvailabilityInput struct {
+	reschedulingDestination
+	Date time.Time
+}
+
+type ReschedulingAvailability struct {
+	availability.Day
+	Terms BookingTerms
+}
+
 type reschedulingStore interface {
 	readReschedulingOptions(context.Context, string, ReschedulingReservationInput, scheduleAccessCheck) (ReschedulingOptions, error)
+	readReschedulingAvailability(context.Context, string, ReschedulingAvailabilityInput, scheduleAccessCheck) (ReschedulingAvailability, error)
 }
 
 type ReschedulingService struct {
@@ -56,6 +75,20 @@ func (service *ReschedulingService) Options(ctx context.Context, slug, ip string
 
 func (service *ReschedulingService) requireAccess(ctx context.Context, establishmentID string, store entitlements.Store) (time.Time, error) {
 	return service.access.RequireScheduleWithStore(ctx, establishmentID, store, service.now)
+}
+
+func (service *ReschedulingService) Availability(ctx context.Context, slug, ip string, input ReschedulingAvailabilityInput) (ReschedulingAvailability, error) {
+	if err := service.quota.Reserve(ctx, ip); err != nil {
+		return ReschedulingAvailability{}, err
+	}
+	return service.store.readReschedulingAvailability(ctx, slug, input, service.requireAccess)
+}
+
+func reschedulingTerms(reservation ReschedulingReservation, serviceID uuid.UUID, catalogTerms BookingTerms) BookingTerms {
+	if reservation.ServiceID == serviceID {
+		return reservation.BookingTerms
+	}
+	return catalogTerms
 }
 
 func checkReschedulingWindow(state string, startsAt, now time.Time, deadlineMinutes int32) error {

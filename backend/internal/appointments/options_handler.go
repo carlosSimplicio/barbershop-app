@@ -19,15 +19,16 @@ type bookingOptionsFinder interface {
 }
 
 type Handler struct {
-	options      bookingOptionsFinder
-	creation     appointmentCreator
-	lookup       appointmentLookupFinder
-	cancellation appointmentCanceler
-	rescheduling *ReschedulingService
+	options               bookingOptionsFinder
+	creation              appointmentCreator
+	lookup                appointmentLookupFinder
+	cancellation          appointmentCanceler
+	rescheduling          *ReschedulingService
+	runAvailabilityLookup func(context.Context, func(context.Context) error) error
 }
 
-func NewHandler(options bookingOptionsFinder, creation appointmentCreator, lookup appointmentLookupFinder, cancellation appointmentCanceler, rescheduling *ReschedulingService) *Handler {
-	return &Handler{options: options, creation: creation, lookup: lookup, cancellation: cancellation, rescheduling: rescheduling}
+func NewHandler(options bookingOptionsFinder, creation appointmentCreator, lookup appointmentLookupFinder, cancellation appointmentCanceler, rescheduling *ReschedulingService, runAvailabilityLookup func(context.Context, func(context.Context) error) error) *Handler {
+	return &Handler{options: options, creation: creation, lookup: lookup, cancellation: cancellation, rescheduling: rescheduling, runAvailabilityLookup: runAvailabilityLookup}
 }
 
 func (handler *Handler) GetOptions(httpContext *gin.Context, slug string) {
