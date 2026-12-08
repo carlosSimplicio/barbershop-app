@@ -21,6 +21,21 @@ SELECT appointment_id, client_id, new_version, request_digest
 FROM appointment_reschedule_revisions
 WHERE establishment_id = $1 AND operation_key = $2;
 
+-- name: GetPublicReschedulingReservation :one
+SELECT appointment.id, appointment.client_id, appointment.schedule_version, appointment.state,
+       appointment.starts_at, appointment.ends_at, appointment.price_cents, appointment.duration_minutes,
+       appointment.service_id, service.name AS service_name,
+       appointment.professional_id, professional.name AS professional_name,
+       establishment.customer_change_deadline_minutes
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+JOIN services AS service ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+JOIN establishments AS establishment ON establishment.id = appointment.establishment_id
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id) AND client.normalized_phone = sqlc.arg(normalized_phone);
+
 -- name: RecordAppointmentReschedule :exec
 INSERT INTO appointment_reschedule_revisions (
     establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,

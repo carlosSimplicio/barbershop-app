@@ -47,11 +47,15 @@ func checkCancellationWindow(start, now time.Time, deadlineMinutes int32) error 
 	if !start.After(now) {
 		return errPublicCancellationNotFound
 	}
-	// The full int32 minute range exceeds time.Duration's nanosecond range.
-	seconds := int64(deadlineMinutes) * int64(time.Minute/time.Second)
-	earliestStart := time.Unix(now.Unix()+seconds, int64(now.Nanosecond()))
-	if start.Before(earliestStart) {
+	if beforeCustomerChangeDeadline(start, now, deadlineMinutes) {
 		return errCancellationDeadlinePassed
 	}
 	return nil
+}
+
+func beforeCustomerChangeDeadline(start, now time.Time, deadlineMinutes int32) bool {
+	// The full int32 minute range exceeds time.Duration's nanosecond range.
+	seconds := int64(deadlineMinutes) * int64(time.Minute/time.Second)
+	earliestStart := time.Unix(now.Unix()+seconds, int64(now.Nanosecond()))
+	return start.Before(earliestStart)
 }

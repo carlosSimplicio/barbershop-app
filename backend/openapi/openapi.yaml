@@ -695,6 +695,103 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /public/establishments/{slug}/appointments/reschedule/options:
+    post:
+      operationId: postPublicReschedulingOptions
+      summary: Consulta a reserva e os destinos elegíveis para reagendamento público
+      description: Exige origem confiável. Recebe telefone e ID da reserva no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota de reagendamento é compartilhada por IP entre estabelecimentos.
+      tags: [public-establishment]
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicReschedulingReservationInput"
+      responses:
+        "200":
+          description: Reserva atual e catálogo elegível.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingOptionsResponse"
+        "400":
+          description: Corpo da solicitação inválido. Código validation_failed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Perfil não publicável ou reserva indisponível. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva ainda não começou e o prazo mínimo para reagendar passou. Código rescheduling_deadline_passed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Cota do IP esgotada. Código rate_limited.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Falha interna na consulta de opções. Código internal_error.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/establishments/{slug}/booking-options:
     get:
       operationId: getPublicBookingOptions
@@ -2296,6 +2393,57 @@ components:
         url:
           type: string
           format: uri
+    PublicReschedulingReservationInput:
+      type: object
+      additionalProperties: false
+      required: [phone, appointment_id]
+      properties:
+        phone:
+          type: string
+          description: Telefone brasileiro com DDD associado à reserva.
+        appointment_id:
+          type: string
+          format: uuid
+    PublicReschedulingReservation:
+      type: object
+      required: [id, version, service_id, service_name, professional_id, professional_name, starts_at, ends_at, price_cents, duration_minutes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: string
+          description: Versão opaca da reserva para ler ou confirmar mudanças.
+        service_id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        professional_id:
+          type: string
+          format: uuid
+        professional_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        price_cents:
+          type: integer
+          format: int32
+        duration_minutes:
+          type: integer
+          format: int32
+    PublicReschedulingOptionsResponse:
+      type: object
+      required: [reservation, catalog]
+      properties:
+        reservation:
+          $ref: "#/components/schemas/PublicReschedulingReservation"
+        catalog:
+          $ref: "#/components/schemas/PublicBookingOptionsResponse"
     PublicAppointmentCancellationInput:
       type: object
       additionalProperties: false
