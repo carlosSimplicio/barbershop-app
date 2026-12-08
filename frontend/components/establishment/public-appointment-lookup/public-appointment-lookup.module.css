@@ -20,6 +20,10 @@
   margin: 0;
 }
 
+.status:empty {
+  position: absolute;
+}
+
 .pagination {
   display: flex;
   flex-wrap: wrap;

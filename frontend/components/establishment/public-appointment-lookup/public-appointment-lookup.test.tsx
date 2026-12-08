@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { PublicAppointmentLookup } from "./public-appointment-lookup";
@@ -44,6 +51,197 @@ function deferredResponse() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+test("permite conferir a reserva e voltar sem cancelar", async () => {
+  const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const anotherProfessional = {
+    ...appointment(2, item.service_name, item.starts_at),
+    professional_name: "Luís",
+  };
+  const fetch = vi.fn().mockResolvedValue(page([item, anotherProfessional]));
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  const action = await screen.findByRole("button", {
+    name: /Cancelar agendamento de Corte com Ana/,
+  });
+  expect(
+    screen.getByRole("button", {
+      name: /Cancelar agendamento de Corte com Luís/,
+    }),
+  ).toBeVisible();
+  action.focus();
+  fireEvent.click(action);
+  const dialog = await screen.findByRole("dialog", {
+    name: "Cancelar agendamento?",
+  });
+  expect(within(dialog).getByText("Corte")).toBeInTheDocument();
+  expect(within(dialog).getByText(/Ana/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/01:30/)).toHaveTextContent("GMT-04:00");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+  await waitFor(() => expect(action).toHaveFocus());
+  expect(dialog).not.toHaveAttribute("open");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("confirma uma vez e remove a reserva das páginas em memória", async () => {
+  const first = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const second = appointment(2, "Barba", "2027-11-07T06:30:00Z");
+  const pending = deferredResponse();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([first], "next-page"))
+    .mockResolvedValueOnce(page([second]))
+    .mockReturnValueOnce(pending.promise);
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  const announcement = screen.getByRole("status", {
+    name: "Resultado do cancelamento",
+  });
+  expect(announcement).toBeEmptyDOMElement();
+  changePhone();
+  submit();
+  const next = await screen.findByRole("button", { name: "Próxima" });
+  fireEvent.click(next);
+  await screen.findByText("Barba");
+  fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: /Cancelar agendamento de Corte/ }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Cancelar agendamento?" });
+  const confirm = within(dialog).getByRole("button", { name: "Confirmar" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(within(dialog).getByRole("button", { name: "Voltar" })).toBeDisabled();
+  expect(next).toBeDisabled();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls[2][0]).toBe(
+    "/api/v1/public/establishments/barbearia/appointments/cancel",
+  );
+  expect(fetch.mock.calls[2][1]).toMatchObject({
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+  });
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    phone: formattedPhone,
+    appointment_id: first.id,
+  });
+  await act(async () => pending.resolve(new Response(null, { status: 204 })));
+  expect(announcement).toHaveTextContent("Agendamento cancelado.");
+  expect(screen.queryByText("Corte")).not.toBeInTheDocument();
+  const results = screen.getByRole("region", {
+    name: "Resultados da consulta",
+  });
+  await waitFor(() => expect(results).toHaveFocus());
+  expect(
+    screen.getByText("Não há mais agendamentos nesta página."),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+  expect(screen.getByText("Barba")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+  expect(screen.queryByText("Corte")).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  [409, "cancellation_deadline_passed", "Prazo para cancelamento encerrado"],
+  [403, "schedule_unavailable", "Agenda indisponível"],
+  [404, "not_found", "Agendamento indisponível"],
+  [429, "rate_limited", "Limite de tentativas atingido"],
+] as const)(
+  "exibe a recusa %d e preserva a lista consultada",
+  async (status, code, title) => {
+    const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(page([item]))
+      .mockResolvedValueOnce(
+        Response.json(
+          { code, message: "erro da API", request_id: "req" },
+          { status },
+        ),
+      );
+    vi.stubGlobal("fetch", fetch);
+    render(<PublicAppointmentLookup slug={slug} />);
+    changePhone();
+    submit();
+    const action = await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    });
+    fireEvent.click(action);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+    expect(await within(dialog).findByText(title)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    expect(action).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  },
+);
+
+test("permite nova tentativa explícita após falha e exige o 204 para confirmar", async () => {
+  const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item]))
+    .mockResolvedValueOnce(Response.json({ unexpected: true }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  const action = await screen.findByRole("button", {
+    name: /Cancelar agendamento de Corte/,
+  });
+  fireEvent.click(action);
+  const dialog = screen.getByRole("dialog");
+  const confirm = within(dialog).getByRole("button", { name: "Confirmar" });
+  fireEvent.click(confirm);
+  expect(
+    await within(dialog).findByText("Não foi possível cancelar o agendamento"),
+  ).toBeInTheDocument();
+  expect(action).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(confirm);
+  await screen.findByText("Agendamento cancelado.");
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test("descarta um cancelamento pendente quando a página sai do histórico ativo", async () => {
+  const first = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const second = appointment(2, "Barba", "2027-11-07T06:30:00Z");
+  const pending = deferredResponse();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([first]))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(page([second]));
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    }),
+  );
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Confirmar",
+    }),
+  );
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+  expect(screen.getByLabelText("Telefone com DDD")).toHaveValue("");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  changePhone("1100000002");
+  submit();
+  await screen.findByText("Barba");
+  await act(async () => pending.resolve(new Response(null, { status: 204 })));
+  expect(screen.getByText("Barba")).toBeVisible();
+  expect(screen.queryByText("Agendamento cancelado.")).not.toBeInTheDocument();
+});
 
 test("busca apenas após envio explícito e distingue horários locais repetidos", async () => {
   const fetch = vi
@@ -158,15 +356,16 @@ test("anuncia o carregamento e a lista vazia", async () => {
   changePhone();
   submit();
 
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "Consultando agendamentos",
+  expect(screen.getByText("Consultando agendamentos…")).toHaveAttribute(
+    "role",
+    "status",
   );
   submit();
   expect(fetch).toHaveBeenCalledTimes(1);
   await act(async () => response.resolve(page([])));
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "Nenhum próximo agendamento encontrado.",
-  );
+  expect(
+    screen.getByText("Nenhum próximo agendamento encontrado."),
+  ).toHaveAttribute("role", "status");
 });
 
 test("cancela a busca de outro telefone e ignora sua resposta atrasada", async () => {

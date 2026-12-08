@@ -11,7 +11,11 @@ export type BookingCatalog =
 export function publicBookingEndpoint(
   slug: string,
   resource:
-    "booking-options" | "availability" | "appointments" | "appointments/lookup",
+    | "booking-options"
+    | "availability"
+    | "appointments"
+    | "appointments/lookup"
+    | "appointments/cancel",
 ): `/api/v1/${string}` {
   return `/api/v1/public/establishments/${encodeURIComponent(slug)}/${resource}`;
 }

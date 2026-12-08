@@ -416,8 +416,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Aplicar rate limiting por IP, identificadores não previsíveis e respostas resistentes a enumeração na criação pública.
 - [x] Aplicar cotas de IP e telefone, escopo por estabelecimento e respostas uniformes na consulta pública.
 - [x] Entregar a API de cancelamento público por telefone e ID, com cota independente por IP, respostas uniformes, prazo, direito ativo, auditoria atômica e repetição idempotente.
-- [ ] Aplicar a proteção contra abuso e enumeração no cancelamento e no reagendamento públicos.
-- [ ] Permitir cancelamento do cliente sem exigir motivo, antes do início e dentro do prazo configurado.
+- [ ] Aplicar a proteção contra abuso e enumeração no reagendamento público.
+- [x] Permitir cancelamento do cliente em “Meus agendamentos” sem exigir motivo, antes do início e dentro do prazo configurado.
 - [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.
 - [ ] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
 - [ ] Preservar snapshots originais de preço e duração no reagendamento.
@@ -425,7 +425,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Manter a página informativa identificável após expiração do trial, com mensagem de agenda indisponível quando o direito à agenda expirar.
 - [x] Bloquear a consulta de disponibilidade sem direito ativo à agenda e preservar o perfil público informativo.
 - [x] Bloquear a criação pública de agendamentos sem direito ativo à agenda.
-- [ ] Bloquear cancelamento e reagendamento públicos sem direito ativo à agenda.
+- [ ] Bloquear reagendamento público sem direito ativo à agenda.
 
 ## 14. Agenda autenticada
 

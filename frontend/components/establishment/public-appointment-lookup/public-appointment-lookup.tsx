@@ -8,16 +8,22 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FormEvent, Ref } from "react";
+import type { FormEvent, ReactNode, Ref } from "react";
 import { flushSync } from "react-dom";
 
 import {
   BrazilianPhoneField,
   Button,
   Feedback,
+  Modal,
+  ModalActions,
   RecordList,
   RecordSummary,
 } from "@/components/ui";
+import {
+  cancelPublicAppointment,
+  type AppointmentCancellationFailure,
+} from "@/lib/establishment/public-appointment-cancellation-api";
 import {
   lookupPublicAppointments,
   type ReadyAppointmentLookup,
@@ -41,13 +47,53 @@ type Activity =
   | { state: "idle" | "loading" }
   | { state: "limited" | "error"; request: PageRequest };
 
+type Appointment = ReadyAppointmentLookup["page"]["appointments"][number];
+
+type AppointmentSelection = { item: Appointment; startsAtLabel: string };
+
+type Cancellation = AppointmentSelection & {
+  state: "ready" | "submitting" | AppointmentCancellationFailure;
+};
+
 type LookupResultsProps = {
   loaded: LoadedPages;
   resultsRef: Ref<HTMLDivElement>;
   onPrevious: () => void;
   onNext: () => void;
-  loading: boolean;
+  onCancel: (
+    selection: AppointmentSelection,
+    trigger: HTMLButtonElement,
+  ) => void;
+  busy: boolean;
 };
+
+type AppointmentDetailsProps = AppointmentSelection & { actions?: ReactNode };
+
+const cancellationMessages = {
+  deadline: {
+    title: "Prazo para cancelamento encerrado",
+    message: "O prazo definido pelo estabelecimento já passou.",
+  },
+  schedule_unavailable: {
+    title: "Agenda indisponível",
+    message: "O estabelecimento está com a agenda fechada para alterações.",
+  },
+  unavailable: {
+    title: "Agendamento indisponível",
+    message: "Consulte novamente para ver seus próximos agendamentos.",
+  },
+  limited: {
+    title: "Limite de tentativas atingido",
+    message: "Aguarde alguns minutos antes de tentar novamente.",
+  },
+  error: {
+    title: "Não foi possível cancelar o agendamento",
+    message: "Tente novamente em instantes.",
+  },
+} satisfies Record<
+  AppointmentCancellationFailure,
+  { title: string; message: string }
+>;
 
 export function PublicAppointmentLookup({ slug }: Props) {
   return <LookupForm key={slug} slug={slug} />;
@@ -58,28 +104,47 @@ function LookupForm({ slug }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const cancellationTrigger = useRef<HTMLButtonElement | null>(null);
   const focusOrigin = useRef<FocusOrigin | null>(null);
   const active = useRef<AbortController | null>(null);
   const [phone, setPhone] = useState("");
   const [invalidPhone, setInvalidPhone] = useState(false);
   const [loaded, setLoaded] = useState<LoadedPages>();
   const [activity, setActivity] = useState<Activity>({ state: "idle" });
+  const [cancellation, setCancellation] = useState<Cancellation>();
+  const [cancellationConfirmed, setCancellationConfirmed] = useState(false);
   const loading = activity.state === "loading";
+  const submitting = cancellation?.state === "submitting";
+  const busy = loading || submitting;
+  const cancellationState = cancellation?.state;
+  const cancellationMessage =
+    cancellationState &&
+    cancellationState !== "ready" &&
+    cancellationState !== "submitting"
+      ? cancellationMessages[cancellationState]
+      : null;
+  const canConfirm =
+    cancellationState === "ready" ||
+    cancellationState === "limited" ||
+    cancellationState === "error";
 
-  const cancel = useCallback(() => {
+  const abortPendingRequest = useCallback(() => {
     const request = active.current;
     active.current = null;
     request?.abort();
   }, []);
   const changePhone = useCallback(
     (nextPhone: string) => {
-      cancel();
+      abortPendingRequest();
       setPhone(nextPhone);
       setInvalidPhone(false);
       setLoaded(undefined);
       setActivity({ state: "idle" });
+      cancellationTrigger.current = null;
+      setCancellation(undefined);
+      setCancellationConfirmed(false);
     },
-    [cancel],
+    [abortPendingRequest],
   );
 
   useEffect(() => {
@@ -88,9 +153,9 @@ function LookupForm({ slug }: Props) {
     window.addEventListener("pagehide", hide);
     return () => {
       window.removeEventListener("pagehide", hide);
-      cancel();
+      abortPendingRequest();
     };
-  }, [cancel, changePhone]);
+  }, [abortPendingRequest, changePhone]);
 
   useLayoutEffect(() => {
     const origin = focusOrigin.current;
@@ -167,7 +232,58 @@ function LookupForm({ slug }: Props) {
       return;
     }
     setLoaded(undefined);
+    setCancellationConfirmed(false);
     void requestPage({ position: 0 });
+  }
+
+  function openCancellation(
+    selection: AppointmentSelection,
+    trigger: HTMLButtonElement,
+  ) {
+    if (active.current) return;
+    cancellationTrigger.current = trigger;
+    setCancellationConfirmed(false);
+    setCancellation({ ...selection, state: "ready" });
+  }
+
+  function closeCancellation() {
+    if (!active.current) setCancellation(undefined);
+  }
+
+  async function confirmCancellation() {
+    if (!cancellation || !canConfirm || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setCancellation({ ...cancellation, state: "submitting" });
+    const { id } = cancellation.item;
+    const outcome = await cancelPublicAppointment(
+      slug,
+      { phone, appointment_id: id },
+      controller.signal,
+    );
+    if (active.current !== controller) return;
+    active.current = null;
+    if (outcome !== "confirmed") {
+      setCancellation({ ...cancellation, state: outcome });
+      return;
+    }
+    setLoaded(
+      (current) =>
+        current && {
+          ...current,
+          pages: current.pages.map((result) => ({
+            ...result,
+            page: {
+              ...result.page,
+              appointments: result.page.appointments.filter(
+                (item) => item.id !== id,
+              ),
+            },
+          })),
+        },
+    );
+    setCancellation(undefined);
+    setCancellationConfirmed(true);
   }
 
   return (
@@ -186,6 +302,7 @@ function LookupForm({ slug }: Props) {
       >
         <BrazilianPhoneField
           autoComplete="off"
+          disabled={submitting}
           error={invalidPhone ? "Informe um telefone com DDD." : undefined}
           label="Telefone com DDD"
           onValueChange={changePhone}
@@ -193,7 +310,7 @@ function LookupForm({ slug }: Props) {
           required
           value={phone}
         />
-        <Button disabled={loading} type="submit">
+        <Button disabled={busy} type="submit">
           Consultar
         </Button>
       </form>
@@ -213,6 +330,7 @@ function LookupForm({ slug }: Props) {
           action={
             <Button
               variant="secondary"
+              disabled={submitting}
               onClick={() => void requestPage(activity.request)}
             >
               Tentar novamente
@@ -224,15 +342,63 @@ function LookupForm({ slug }: Props) {
             : "Tente novamente em instantes."}
         </Feedback>
       ) : null}
+      <p
+        className={styles.status}
+        role="status"
+        aria-label="Resultado do cancelamento"
+      >
+        {cancellationConfirmed ? "Agendamento cancelado." : null}
+      </p>
       {loaded ? (
         <LookupResults
           resultsRef={resultsRef}
           loaded={loaded}
-          loading={loading}
+          busy={busy}
           onPrevious={() => showPage(loaded.index - 1)}
           onNext={showNext}
+          onCancel={openCancellation}
         />
       ) : null}
+      <Modal
+        open={Boolean(cancellation)}
+        title="Cancelar agendamento?"
+        onClose={closeCancellation}
+        closeDisabled={submitting}
+        returnFocusRef={cancellationTrigger}
+        fallbackFocusRef={resultsRef}
+      >
+        {cancellation ? (
+          <>
+            <AppointmentDetails
+              item={cancellation.item}
+              startsAtLabel={cancellation.startsAtLabel}
+            />
+            {cancellationMessage ? (
+              <Feedback
+                variant={cancellationState === "error" ? "error" : "warning"}
+                title={cancellationMessage.title}
+              >
+                {cancellationMessage.message}
+              </Feedback>
+            ) : null}
+            <ModalActions>
+              <Button
+                variant="secondary"
+                disabled={submitting}
+                onClick={closeCancellation}
+              >
+                Voltar
+              </Button>
+              <Button
+                disabled={!canConfirm}
+                onClick={() => void confirmCancellation()}
+              >
+                {submitting ? "Cancelando…" : "Confirmar"}
+              </Button>
+            </ModalActions>
+          </>
+        ) : null}
+      </Modal>
     </section>
   );
 }
@@ -242,7 +408,8 @@ function LookupResults({
   resultsRef,
   onPrevious,
   onNext,
-  loading,
+  onCancel,
+  busy,
 }: LookupResultsProps) {
   const { page, dateFormat } = pages[index];
   const hasPrevious = index > 0;
@@ -253,46 +420,68 @@ function LookupResults({
         ref={resultsRef}
         role="region"
         aria-label="Resultados da consulta"
-        aria-busy={loading}
+        aria-busy={busy}
         tabIndex={-1}
         emptyMessage={
-          hasPrevious
+          hasPrevious || next
             ? "Não há mais agendamentos nesta página."
             : "Nenhum próximo agendamento encontrado."
         }
         getKey={(item) => item.id}
         items={page.appointments}
         label="Próximos agendamentos"
-        renderItem={(item) => (
-          <RecordSummary title={item.service_name}>
-            <span>com {item.professional_name}</span>
-            <span>
-              <time dateTime={item.starts_at}>
-                {dateFormat.format(new Date(item.starts_at))}
-              </time>
-            </span>
-          </RecordSummary>
-        )}
+        renderItem={(item) => {
+          const startsAtLabel = dateFormat.format(new Date(item.starts_at));
+          return (
+            <AppointmentDetails
+              item={item}
+              startsAtLabel={startsAtLabel}
+              actions={
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  aria-label={`Cancelar agendamento de ${item.service_name} com ${item.professional_name} em ${startsAtLabel}`}
+                  onClick={(event) =>
+                    onCancel({ item, startsAtLabel }, event.currentTarget)
+                  }
+                >
+                  Cancelar agendamento
+                </Button>
+              }
+            />
+          );
+        }}
       />
       {hasPrevious || next ? (
         <nav aria-label="Páginas de agendamentos" className={styles.pagination}>
           <Button
             variant="secondary"
-            disabled={loading || !hasPrevious}
+            disabled={busy || !hasPrevious}
             onClick={onPrevious}
           >
             Anterior
           </Button>
           <span aria-live="polite">Página {index + 1}</span>
-          <Button
-            variant="secondary"
-            disabled={loading || !next}
-            onClick={onNext}
-          >
+          <Button variant="secondary" disabled={busy || !next} onClick={onNext}>
             Próxima
           </Button>
         </nav>
       ) : null}
     </>
+  );
+}
+
+function AppointmentDetails({
+  item,
+  startsAtLabel,
+  actions,
+}: AppointmentDetailsProps) {
+  return (
+    <RecordSummary title={item.service_name} actions={actions}>
+      <span>com {item.professional_name}</span>
+      <span>
+        <time dateTime={item.starts_at}>{startsAtLabel}</time>
+      </span>
+    </RecordSummary>
   );
 }
