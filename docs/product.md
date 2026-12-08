@@ -83,7 +83,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - A API pública consulta somente agendamentos `scheduled` daquele cliente no estabelecimento, com início estritamente posterior ao horário do servidor. Retorna o fuso IANA e, por agendamento, apenas identificador, nomes do serviço e do profissional e início em UTC. As páginas têm até 20 itens em ordem de início e identificador. Telefones sem cadastro e cadastros sem próximos agendamentos retornam a mesma lista vazia.
 - Não exponha ao cliente, por telefone, atendimentos concluídos, cancelados, `no_show` ou horários já passados; esse histórico permanece no painel autenticado.
 - A consulta limita cada IP a 10 buscas por minuto e 60 por hora entre estabelecimentos e cada telefone a cinco buscas em 15 minutos no mesmo estabelecimento. Cada página carregada conta como busca, inclusive quando o resultado é vazio; voltar a uma página já exibida na mesma consulta não gera nova busca.
-- Risco aceito no MVP: como a consulta não tem verificação, quem conhece o telefone e o estabelecimento pode esgotar a cota daquele telefone e impedir a consulta do cliente por até 15 minutos. A cota por telefone continua necessária para limitar buscas do mesmo cadastro a partir de muitos IPs. Cancelamento e reagendamento públicos devem reavaliar esse risco antes de reutilizar a mesma cota.
+- Risco aceito no MVP: como a consulta não tem verificação, quem conhece o telefone e o estabelecimento pode esgotar a cota daquele telefone e impedir a consulta do cliente por até 15 minutos. A cota por telefone continua necessária para limitar buscas do mesmo cadastro a partir de muitos IPs. O cancelamento tem cota própria somente por IP. O reagendamento deve reavaliar o risco antes de reutilizar a cota por telefone.
 - Não há fluxo automatizado de exclusão ou anonimização no MVP. Não remova dados pessoais de forma improvisada.
 
 ## Localização
@@ -169,7 +169,7 @@ O proprietário pode configurar por estabelecimento:
 
 As três configurações são opcionais e aplicam-se apenas ao cliente. O início deve ser igual ou posterior ao instante atual mais a antecedência em minutos decorridos. Antecedência ausente ou zero mantém a exigência de um início igual ou posterior ao instante atual. Um horizonte de N dias permite inícios até o fim da data local de hoje mais N dias, no fuso do estabelecimento. Um dia permite até o fim de amanhã. Horizonte ausente deixa as datas futuras sem limite de produto. O prazo mínimo para cancelar ou reagendar vale nos fluxos correspondentes. Proprietários e profissionais podem ajustar a agenda a qualquer momento, respeitando jornada, bloqueios e conflitos.
 
-O proprietário pode atualizar esses limites e os dados opcionais do perfil por `PATCH /api/v1/establishment/settings`; os campos omitidos permanecem inalterados, `null` limpa dados opcionais e uma lista de links vazia remove os links. O backend persiste as configurações e aplica a janela de início na disponibilidade e na criação públicas. O prazo de cancelamento e reagendamento será integrado aos respectivos fluxos.
+O proprietário pode atualizar esses limites e os dados opcionais do perfil por `PATCH /api/v1/establishment/settings`. Os campos omitidos permanecem inalterados, `null` limpa dados opcionais e uma lista de links vazia remove os links. O backend aplica a janela de início na disponibilidade e na criação públicas. A API de cancelamento aplica o prazo em minutos decorridos e aceita a antecedência mínima exata. Com prazo ausente ou zero, o cliente pode cancelar até antes do início. O reagendamento aplicará o prazo no respectivo fluxo.
 
 ## Estado e alteração de agendamentos
 
@@ -200,6 +200,8 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Se a validação ou reserva do novo horário falhar, mantenha o horário original sem qualquer alteração.
 - Cancelamento preserva o registro; não faça exclusão física.
 - O cliente não passa por login, OTP, SMS ou WhatsApp para cancelar ou reagendar no MVP.
+- A API pública cancela com o telefone do cliente e o ID da reserva no mesmo estabelecimento. A agenda deve estar ativa. Risco aceito no MVP: quem conhece o telefone e o estabelecimento pode localizar o ID pela consulta pública e cancelar a reserva.
+- Um cancelamento público preserva a reserva, seus horários, preço e duração, registra o cliente e o instante no histórico e libera seu intervalo quando as demais regras de disponibilidade permitirem. Uma repetição com os mesmos dados confirma a operação já gravada enquanto a agenda estiver ativa, inclusive depois do início previsto.
 
 ## Serviços e profissionais inativos
 

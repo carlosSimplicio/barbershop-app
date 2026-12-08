@@ -46,6 +46,43 @@ SELECT establishment_id, id, sqlc.arg(block_id), sqlc.arg(changed_by), sqlc.arg(
     sqlc.arg(reason), 'scheduled', 'canceled'
 FROM canceled;
 
+-- name: LockEstablishmentForPublicCancellation :one
+SELECT customer_change_deadline_minutes
+FROM establishments
+WHERE id = $1
+FOR SHARE;
+
+-- name: LockPublicAppointmentForCancellation :one
+SELECT appointment.client_id, appointment.starts_at, appointment.state
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id)
+  AND client.normalized_phone = sqlc.arg(normalized_phone)
+FOR UPDATE OF appointment
+FOR SHARE OF client;
+
+-- name: HasPublicAppointmentCancellation :one
+SELECT EXISTS (
+    SELECT 1 FROM appointment_state_changes
+    WHERE establishment_id = sqlc.arg(establishment_id)
+      AND appointment_id = sqlc.arg(appointment_id)
+      AND client_id = sqlc.arg(client_id)
+);
+
+-- name: CancelPublicAppointment :execrows
+WITH canceled AS (
+    UPDATE appointments AS appointment
+    SET state = 'canceled'
+    WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+      AND appointment.id = sqlc.arg(appointment_id)
+      AND appointment.state = 'scheduled'
+    RETURNING appointment.id, appointment.establishment_id, appointment.client_id
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state)
+SELECT canceled.establishment_id, canceled.id, canceled.client_id, sqlc.arg(changed_at), 'scheduled', 'canceled'
+FROM canceled;
+
 -- name: ListScheduledAppointmentImpact :many
 SELECT id
 FROM appointments

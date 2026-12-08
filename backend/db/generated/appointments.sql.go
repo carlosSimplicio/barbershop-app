@@ -59,6 +59,34 @@ func (q *Queries) CancelAppointmentsForBlock(ctx context.Context, arg CancelAppo
 	return result.RowsAffected(), nil
 }
 
+const cancelPublicAppointment = `-- name: CancelPublicAppointment :execrows
+WITH canceled AS (
+    UPDATE appointments AS appointment
+    SET state = 'canceled'
+    WHERE appointment.establishment_id = $2
+      AND appointment.id = $3
+      AND appointment.state = 'scheduled'
+    RETURNING appointment.id, appointment.establishment_id, appointment.client_id
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state)
+SELECT canceled.establishment_id, canceled.id, canceled.client_id, $1, 'scheduled', 'canceled'
+FROM canceled
+`
+
+type CancelPublicAppointmentParams struct {
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+}
+
+func (q *Queries) CancelPublicAppointment(ctx context.Context, arg CancelPublicAppointmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelPublicAppointment, arg.ChangedAt, arg.EstablishmentID, arg.AppointmentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAppointmentCreation = `-- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
        appointment.duration_minutes, appointment.state, operation.request_digest
@@ -96,6 +124,28 @@ func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointment
 		&i.RequestDigest,
 	)
 	return i, err
+}
+
+const hasPublicAppointmentCancellation = `-- name: HasPublicAppointmentCancellation :one
+SELECT EXISTS (
+    SELECT 1 FROM appointment_state_changes
+    WHERE establishment_id = $1
+      AND appointment_id = $2
+      AND client_id = $3
+)
+`
+
+type HasPublicAppointmentCancellationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ClientID        pgtype.UUID `json:"client_id"`
+}
+
+func (q *Queries) HasPublicAppointmentCancellation(ctx context.Context, arg HasPublicAppointmentCancellationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPublicAppointmentCancellation, arg.EstablishmentID, arg.AppointmentID, arg.ClientID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertAppointment = `-- name: InsertAppointment :one
@@ -260,6 +310,50 @@ func (q *Queries) ListScheduledAppointmentImpact(ctx context.Context, arg ListSc
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockEstablishmentForPublicCancellation = `-- name: LockEstablishmentForPublicCancellation :one
+SELECT customer_change_deadline_minutes
+FROM establishments
+WHERE id = $1
+FOR SHARE
+`
+
+func (q *Queries) LockEstablishmentForPublicCancellation(ctx context.Context, id pgtype.UUID) (pgtype.Int4, error) {
+	row := q.db.QueryRow(ctx, lockEstablishmentForPublicCancellation, id)
+	var customer_change_deadline_minutes pgtype.Int4
+	err := row.Scan(&customer_change_deadline_minutes)
+	return customer_change_deadline_minutes, err
+}
+
+const lockPublicAppointmentForCancellation = `-- name: LockPublicAppointmentForCancellation :one
+SELECT appointment.client_id, appointment.starts_at, appointment.state
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+WHERE appointment.establishment_id = $1
+  AND appointment.id = $2
+  AND client.normalized_phone = $3
+FOR UPDATE OF appointment
+FOR SHARE OF client
+`
+
+type LockPublicAppointmentForCancellationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	NormalizedPhone string      `json:"normalized_phone"`
+}
+
+type LockPublicAppointmentForCancellationRow struct {
+	ClientID pgtype.UUID        `json:"client_id"`
+	StartsAt pgtype.Timestamptz `json:"starts_at"`
+	State    string             `json:"state"`
+}
+
+func (q *Queries) LockPublicAppointmentForCancellation(ctx context.Context, arg LockPublicAppointmentForCancellationParams) (LockPublicAppointmentForCancellationRow, error) {
+	row := q.db.QueryRow(ctx, lockPublicAppointmentForCancellation, arg.EstablishmentID, arg.AppointmentID, arg.NormalizedPhone)
+	var i LockPublicAppointmentForCancellationRow
+	err := row.Scan(&i.ClientID, &i.StartsAt, &i.State)
+	return i, err
 }
 
 const lockPublicBookingPair = `-- name: LockPublicBookingPair :one

@@ -149,6 +149,8 @@ func run() error {
 	appointmentCreation := appointments.NewCreationService(appointmentStore, publicLimiter, rateKeys, entitlementService, time.Now)
 	appointmentLookupQuota := appointments.NewLookupRateLimit(publicLimiter, time.Now)
 	appointmentLookup := appointments.NewLookupService(appointmentStore, appointmentLookupQuota, rateKeys, time.Now)
+	appointmentCancellationQuota := appointments.NewCancellationRateLimit(publicLimiter, time.Now)
+	appointmentCancellation := appointments.NewCancellationService(appointmentStore, appointmentCancellationQuota, entitlementService, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -160,7 +162,7 @@ func run() error {
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
 		availability.NewHandler(publicAvailability, pool.Config().MaxConns),
-		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup),
+		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

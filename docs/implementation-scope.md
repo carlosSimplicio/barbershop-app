@@ -415,6 +415,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Limitar a consulta de horários por IP e uniformizar a resposta para estabelecimento ausente, não publicável ou par inelegível.
 - [x] Aplicar rate limiting por IP, identificadores não previsíveis e respostas resistentes a enumeração na criação pública.
 - [x] Aplicar cotas de IP e telefone, escopo por estabelecimento e respostas uniformes na consulta pública.
+- [x] Entregar a API de cancelamento público por telefone e ID, com cota independente por IP, respostas uniformes, prazo, direito ativo, auditoria atômica e repetição idempotente.
 - [ ] Aplicar a proteção contra abuso e enumeração no cancelamento e no reagendamento públicos.
 - [ ] Permitir cancelamento do cliente sem exigir motivo, antes do início e dentro do prazo configurado.
 - [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.

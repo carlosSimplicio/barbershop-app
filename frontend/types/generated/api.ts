@@ -286,6 +286,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/establishments/{slug}/appointments/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancela um agendamento público a pedido do cliente
+         * @description Exige origem confiável. O telefone e o ID da reserva vão no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota independente aceita 10 tentativas válidas por minuto e 60 por hora por IP entre estabelecimentos.
+         */
+        post: operations["postPublicAppointmentCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/establishments/{slug}/booking-options": {
         parameters: {
             query?: never;
@@ -952,6 +972,15 @@ export interface components {
             label: string;
             /** Format: uri */
             url: string;
+        };
+        PublicAppointmentCancellationInput: {
+            /** @description Telefone brasileiro fixo ou celular com DDD associado à reserva. */
+            phone: string;
+            /**
+             * Format: uuid
+             * @description Identificador da reserva retornado pela consulta pública.
+             */
+            appointment_id: string;
         };
         PublicAppointmentLookupInput: {
             /** @description Telefone brasileiro fixo ou celular com DDD. */
@@ -1790,6 +1819,102 @@ export interface operations {
                 };
             };
             /** @description Falha interna ao consultar as reservas */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postPublicAppointmentCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAppointmentCancellationInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva cancelada pelo cliente, inclusive repetição de um cancelamento público já confirmado. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Corpo da solicitação inválido. Código validation_failed. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento não publicável ou reserva indisponível para os dados informados. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva ainda não começou, mas a antecedência de cancelamento é insuficiente. Código cancellation_deadline_passed. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna ao cancelar a reserva. Código internal_error. */
             500: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

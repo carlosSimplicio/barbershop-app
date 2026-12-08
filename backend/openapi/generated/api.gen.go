@@ -562,6 +562,15 @@ type ProfessionalWorkPeriod struct {
 	Weekday int `json:"weekday"`
 }
 
+// PublicAppointmentCancellationInput defines model for PublicAppointmentCancellationInput.
+type PublicAppointmentCancellationInput struct {
+	// AppointmentId Identificador da reserva retornado pela consulta pública.
+	AppointmentId openapi_types.UUID `json:"appointment_id"`
+
+	// Phone Telefone brasileiro fixo ou celular com DDD associado à reserva.
+	Phone string `json:"phone"`
+}
+
 // PublicAppointmentConfirmation defines model for PublicAppointmentConfirmation.
 type PublicAppointmentConfirmation struct {
 	DurationMinutes int32              `json:"duration_minutes"`
@@ -910,6 +919,9 @@ type PutProfessionalWeeklyScheduleJSONRequestBody = ProfessionalWeeklyScheduleRe
 // PostPublicAppointmentJSONRequestBody defines body for PostPublicAppointment for application/json ContentType.
 type PostPublicAppointmentJSONRequestBody = PublicAppointmentInput
 
+// PostPublicAppointmentCancellationJSONRequestBody defines body for PostPublicAppointmentCancellation for application/json ContentType.
+type PostPublicAppointmentCancellationJSONRequestBody = PublicAppointmentCancellationInput
+
 // PostPublicAppointmentLookupJSONRequestBody defines body for PostPublicAppointmentLookup for application/json ContentType.
 type PostPublicAppointmentLookupJSONRequestBody = PublicAppointmentLookupInput
 
@@ -1138,6 +1150,9 @@ type ServerInterface interface {
 	// PostPublicAppointment Confirma um agendamento público
 	// (POST /public/establishments/{slug}/appointments)
 	PostPublicAppointment(c *gin.Context, slug string)
+	// PostPublicAppointmentCancellation Cancela um agendamento público a pedido do cliente
+	// (POST /public/establishments/{slug}/appointments/cancel)
+	PostPublicAppointmentCancellation(c *gin.Context, slug string)
 	// PostPublicAppointmentLookup Consulta os próximos agendamentos públicos pelo telefone
 	// (POST /public/establishments/{slug}/appointments/lookup)
 	PostPublicAppointmentLookup(c *gin.Context, slug string)
@@ -1837,6 +1852,31 @@ func (siw *ServerInterfaceWrapper) PostPublicAppointment(c *gin.Context) {
 	siw.Handler.PostPublicAppointment(c, slug)
 }
 
+// PostPublicAppointmentCancellation operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicAppointmentCancellation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicAppointmentCancellation(c, slug)
+}
+
 // PostPublicAppointmentLookup operation middleware
 func (siw *ServerInterfaceWrapper) PostPublicAppointmentLookup(c *gin.Context) {
 
@@ -2141,6 +2181,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments", wrapper.PostPublicAppointment)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/cancel", wrapper.PostPublicAppointmentCancellation)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/lookup", wrapper.PostPublicAppointmentLookup)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
