@@ -126,6 +126,36 @@ func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointment
 	return i, err
 }
 
+const getAppointmentReschedulingOperation = `-- name: GetAppointmentReschedulingOperation :one
+SELECT appointment_id, client_id, new_version, request_digest
+FROM appointment_reschedule_revisions
+WHERE establishment_id = $1 AND operation_key = $2
+`
+
+type GetAppointmentReschedulingOperationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+}
+
+type GetAppointmentReschedulingOperationRow struct {
+	AppointmentID pgtype.UUID `json:"appointment_id"`
+	ClientID      pgtype.UUID `json:"client_id"`
+	NewVersion    int64       `json:"new_version"`
+	RequestDigest []byte      `json:"request_digest"`
+}
+
+func (q *Queries) GetAppointmentReschedulingOperation(ctx context.Context, arg GetAppointmentReschedulingOperationParams) (GetAppointmentReschedulingOperationRow, error) {
+	row := q.db.QueryRow(ctx, getAppointmentReschedulingOperation, arg.EstablishmentID, arg.OperationKey)
+	var i GetAppointmentReschedulingOperationRow
+	err := row.Scan(
+		&i.AppointmentID,
+		&i.ClientID,
+		&i.NewVersion,
+		&i.RequestDigest,
+	)
+	return i, err
+}
+
 const hasPublicAppointmentCancellation = `-- name: HasPublicAppointmentCancellation :one
 SELECT EXISTS (
     SELECT 1 FROM appointment_state_changes
@@ -409,6 +439,65 @@ func (q *Queries) RecordAppointmentCreation(ctx context.Context, arg RecordAppoi
 		arg.OperationKey,
 		arg.AppointmentID,
 		arg.RequestDigest,
+	)
+	return err
+}
+
+const recordAppointmentReschedule = `-- name: RecordAppointmentReschedule :exec
+INSERT INTO appointment_reschedule_revisions (
+    establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,
+    previous_version, new_version, previous_starts_at, previous_ends_at,
+    previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
+    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+`
+
+type RecordAppointmentRescheduleParams struct {
+	EstablishmentID         pgtype.UUID        `json:"establishment_id"`
+	AppointmentID           pgtype.UUID        `json:"appointment_id"`
+	ClientID                pgtype.UUID        `json:"client_id"`
+	ChangedAt               pgtype.Timestamptz `json:"changed_at"`
+	OperationKey            pgtype.UUID        `json:"operation_key"`
+	RequestDigest           []byte             `json:"request_digest"`
+	PreviousVersion         int64              `json:"previous_version"`
+	NewVersion              int64              `json:"new_version"`
+	PreviousStartsAt        pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt          pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousServiceID       pgtype.UUID        `json:"previous_service_id"`
+	PreviousProfessionalID  pgtype.UUID        `json:"previous_professional_id"`
+	PreviousPriceCents      int32              `json:"previous_price_cents"`
+	PreviousDurationMinutes int32              `json:"previous_duration_minutes"`
+	NewStartsAt             pgtype.Timestamptz `json:"new_starts_at"`
+	NewEndsAt               pgtype.Timestamptz `json:"new_ends_at"`
+	NewServiceID            pgtype.UUID        `json:"new_service_id"`
+	NewProfessionalID       pgtype.UUID        `json:"new_professional_id"`
+	NewPriceCents           int32              `json:"new_price_cents"`
+	NewDurationMinutes      int32              `json:"new_duration_minutes"`
+}
+
+func (q *Queries) RecordAppointmentReschedule(ctx context.Context, arg RecordAppointmentRescheduleParams) error {
+	_, err := q.db.Exec(ctx, recordAppointmentReschedule,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+		arg.ClientID,
+		arg.ChangedAt,
+		arg.OperationKey,
+		arg.RequestDigest,
+		arg.PreviousVersion,
+		arg.NewVersion,
+		arg.PreviousStartsAt,
+		arg.PreviousEndsAt,
+		arg.PreviousServiceID,
+		arg.PreviousProfessionalID,
+		arg.PreviousPriceCents,
+		arg.PreviousDurationMinutes,
+		arg.NewStartsAt,
+		arg.NewEndsAt,
+		arg.NewServiceID,
+		arg.NewProfessionalID,
+		arg.NewPriceCents,
+		arg.NewDurationMinutes,
 	)
 	return err
 }

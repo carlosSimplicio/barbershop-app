@@ -16,6 +16,20 @@ WHERE operation.establishment_id = $1 AND operation.operation_key = $2;
 INSERT INTO appointment_creation_operations (establishment_id, operation_key, appointment_id, request_digest)
 VALUES ($1, $2, $3, $4);
 
+-- name: GetAppointmentReschedulingOperation :one
+SELECT appointment_id, client_id, new_version, request_digest
+FROM appointment_reschedule_revisions
+WHERE establishment_id = $1 AND operation_key = $2;
+
+-- name: RecordAppointmentReschedule :exec
+INSERT INTO appointment_reschedule_revisions (
+    establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,
+    previous_version, new_version, previous_starts_at, previous_ends_at,
+    previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
+    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
+
 -- name: LockPublicBookingPair :one
 SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
 FROM professional_services AS pair
