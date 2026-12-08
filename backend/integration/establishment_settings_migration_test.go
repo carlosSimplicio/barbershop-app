@@ -23,34 +23,7 @@ import (
 func TestEstablishmentSettingsMigrationPreservesExistingEstablishment(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-
-	schemaName := "settings_migration_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	if _, err := integrationPool.Exec(ctx, "CREATE SCHEMA "+schemaName); err != nil {
-		t.Fatalf("create migration test schema: %v", err)
-	}
-
-	connectionConfig := integrationPool.Config().Copy()
-	if connectionConfig.ConnConfig.RuntimeParams == nil {
-		connectionConfig.ConnConfig.RuntimeParams = make(map[string]string)
-	}
-	connectionConfig.ConnConfig.RuntimeParams["search_path"] = schemaName
-	pool, err := pgxpool.NewWithConfig(ctx, connectionConfig)
-	if err != nil {
-		_, _ = integrationPool.Exec(ctx, "DROP SCHEMA "+schemaName+" CASCADE")
-		t.Fatalf("open isolated migration pool: %v", err)
-	}
-	database := stdlib.OpenDBFromPool(pool)
-	t.Cleanup(func() {
-		_ = database.Close()
-		pool.Close()
-		_, _ = integrationPool.Exec(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
-	})
-
-	if err := goose.SetDialect("postgres"); err != nil {
-		t.Fatalf("set Goose dialect: %v", err)
-	}
-	_, currentFile, _, _ := runtime.Caller(0)
-	migrationDirectory := filepath.Join(filepath.Dir(currentFile), "..", "db", "migrations")
+	pool, database, migrationDirectory := newMigrationTestDatabase(t, ctx)
 	if err := goose.UpToContext(ctx, database, migrationDirectory, 5); err != nil {
 		t.Fatalf("apply baseline migrations: %v", err)
 	}
@@ -60,7 +33,7 @@ func TestEstablishmentSettingsMigrationPreservesExistingEstablishment(t *testing
 		legacyTimeZone = "America/Sao_Paulo"
 	)
 	var establishmentID uuid.UUID
-	err = pool.QueryRow(ctx, `
+	err := pool.QueryRow(ctx, `
 		INSERT INTO establishments (name, slug, time_zone)
 		VALUES ($1, $2, $3)
 		RETURNING id
@@ -114,6 +87,38 @@ func TestEstablishmentSettingsMigrationPreservesExistingEstablishment(t *testing
 	if preservedDescription != "Descrição salva" {
 		t.Fatalf("rollback changed saved settings: %q", preservedDescription)
 	}
+}
+
+func newMigrationTestDatabase(t *testing.T, ctx context.Context) (*pgxpool.Pool, *sql.DB, string) {
+	t.Helper()
+	schemaName := "migration_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	if _, err := integrationPool.Exec(ctx, "CREATE SCHEMA "+schemaName); err != nil {
+		t.Fatalf("create migration test schema: %v", err)
+	}
+
+	connectionConfig := integrationPool.Config().Copy()
+	if connectionConfig.ConnConfig.RuntimeParams == nil {
+		connectionConfig.ConnConfig.RuntimeParams = make(map[string]string)
+	}
+	connectionConfig.ConnConfig.RuntimeParams["search_path"] = schemaName
+	pool, err := pgxpool.NewWithConfig(ctx, connectionConfig)
+	if err != nil {
+		_, _ = integrationPool.Exec(ctx, "DROP SCHEMA "+schemaName+" CASCADE")
+		t.Fatalf("open isolated migration pool: %v", err)
+	}
+	database := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() {
+		_ = database.Close()
+		pool.Close()
+		_, _ = integrationPool.Exec(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
+	})
+
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("set Goose dialect: %v", err)
+	}
+	_, currentFile, _, _ := runtime.Caller(0)
+	migrationDirectory := filepath.Join(filepath.Dir(currentFile), "..", "db", "migrations")
+	return pool, database, migrationDirectory
 }
 
 func TestEstablishmentSettingsQueriesPersistValuesAndScopeLinksToTenant(t *testing.T) {

@@ -602,6 +602,99 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /public/establishments/{slug}/appointments/cancel:
+    post:
+      operationId: postPublicAppointmentCancellation
+      summary: Cancela um agendamento público a pedido do cliente
+      description: Exige origem confiável. O telefone e o ID da reserva vão no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota independente aceita 10 tentativas válidas por minuto e 60 por hora por IP entre estabelecimentos.
+      tags: [public-establishment]
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicAppointmentCancellationInput"
+      responses:
+        "204":
+          description: Reserva cancelada pelo cliente, inclusive repetição de um cancelamento público já confirmado.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "400":
+          description: Corpo da solicitação inválido. Código validation_failed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Estabelecimento não publicável ou reserva indisponível para os dados informados. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva ainda não começou, mas a antecedência de cancelamento é insuficiente. Código cancellation_deadline_passed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Cota do IP esgotada. Código rate_limited.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Falha interna ao cancelar a reserva. Código internal_error.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/establishments/{slug}/booking-options:
     get:
       operationId: getPublicBookingOptions
@@ -2203,6 +2296,18 @@ components:
         url:
           type: string
           format: uri
+    PublicAppointmentCancellationInput:
+      type: object
+      additionalProperties: false
+      required: [phone, appointment_id]
+      properties:
+        phone:
+          type: string
+          description: Telefone brasileiro fixo ou celular com DDD associado à reserva.
+        appointment_id:
+          type: string
+          format: uuid
+          description: Identificador da reserva retornado pela consulta pública.
     PublicAppointmentLookupInput:
       type: object
       additionalProperties: false

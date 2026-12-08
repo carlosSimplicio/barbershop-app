@@ -63,6 +63,11 @@ var publicPaths = []pathRule{
 		registeredRoute: "/api/v1/public/establishments/:slug/appointments/lookup",
 		noStore:         true,
 	},
+	{
+		method:          http.MethodPost,
+		registeredRoute: "/api/v1/public/establishments/:slug/appointments/cancel",
+		noStore:         true,
+	},
 }
 
 var csrfProtectedPaths = []pathRule{

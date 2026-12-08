@@ -36,9 +36,10 @@ type AppointmentStateChange struct {
 	BlockID         pgtype.UUID        `json:"block_id"`
 	ChangedBy       pgtype.UUID        `json:"changed_by"`
 	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
-	Reason          string             `json:"reason"`
+	Reason          pgtype.Text        `json:"reason"`
 	PreviousState   string             `json:"previous_state"`
 	NewState        string             `json:"new_state"`
+	ClientID        pgtype.UUID        `json:"client_id"`
 }
 
 type AuthLoginAttempt struct {

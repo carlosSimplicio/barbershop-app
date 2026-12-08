@@ -17,8 +17,8 @@ import (
 func TestAppointmentCancellationKeepsAuditHistory(t *testing.T) {
 	resetDatabase(t)
 	ctx := context.Background()
-	fixture := createAppointmentSchemaFixture(t, ctx)
-	other := createAppointmentSchemaFixture(t, ctx)
+	fixture := createAppointmentSchemaFixture(t, ctx, integrationPool)
+	other := createAppointmentSchemaFixture(t, ctx, integrationPool)
 	start := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
 	queries := db.New(integrationPool)
 	id, err := fixture.insert(ctx, queries, start)
@@ -83,7 +83,7 @@ func TestAppointmentCancellationKeepsAuditHistory(t *testing.T) {
 func TestAppointmentCancellationRollsBackBlockWhenAuditFails(t *testing.T) {
 	resetDatabase(t)
 	ctx := context.Background()
-	fixture := createAppointmentSchemaFixture(t, ctx)
+	fixture := createAppointmentSchemaFixture(t, ctx, integrationPool)
 	start := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
 	id, err := fixture.insert(ctx, db.New(integrationPool), start)
 	if err != nil {
@@ -112,9 +112,9 @@ func TestAppointmentCancellationRollsBackBlockWhenAuditFails(t *testing.T) {
 	}
 }
 
-func insertCancellationBlock(ctx context.Context, tx pgx.Tx, fixture appointmentSchemaFixture, start, end time.Time) (uuid.UUID, error) {
+func insertCancellationBlock(ctx context.Context, database db.DBTX, fixture appointmentSchemaFixture, start, end time.Time) (uuid.UUID, error) {
 	var block uuid.UUID
-	err := tx.QueryRow(ctx, `INSERT INTO professional_schedule_blocks (establishment_id,professional_id,starts_at,ends_at,operation_key,created_by)
+	err := database.QueryRow(ctx, `INSERT INTO professional_schedule_blocks (establishment_id,professional_id,starts_at,ends_at,operation_key,created_by)
 		VALUES ($1,$2,$3,$4,gen_random_uuid(),$2) RETURNING id`, fixture.tenant, fixture.professional, start, end).Scan(&block)
 	return block, err
 }

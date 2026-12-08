@@ -52,7 +52,7 @@ func CancelForBlock(ctx context.Context, queries *db.Queries, principal auth.Pri
 	return queries.CancelAppointmentsForBlock(ctx, db.CancelAppointmentsForBlockParams{
 		EstablishmentID: dbUUID(tenant), ProfessionalID: dbUUID(input.ProfessionalID),
 		BlockID: dbUUID(input.BlockID), AppointmentIds: ids, ChangedBy: dbUUID(actor),
-		ChangedAt: dbTime(input.ChangedAt), Reason: reason,
+		ChangedAt: dbTime(input.ChangedAt), Reason: pgtype.Text{String: reason, Valid: true},
 	})
 }
 

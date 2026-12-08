@@ -365,6 +365,14 @@ Use reservas futuras dos estabelecimentos fictícios A e B preparadas no fluxo 1
 - [ ] Simular falha temporária na consulta e conferir “Tentar novamente”. Em um telefone diferente, atingir a cota de cinco buscas em 15 minutos e conferir a mensagem, sem nova busca automática.
 - [ ] Depois de expirar o trial de A conforme o fluxo 12, confirmar que a consulta ainda encontra a reserva futura, enquanto a oferta de novos horários permanece indisponível.
 
+## Fluxo 19 — Cancelamento público de agendamentos
+
+Use uma reserva fictícia futura com antecedência suficiente em um perfil com agenda ativa.
+
+- [ ] Em tela estreita, consulte a reserva em “Meus agendamentos” e abra “Cancelar agendamento” por teclado. Confira serviço, profissional, data, hora e deslocamento GMT. Percorra a modal com Tab e Shift+Tab. Use “Voltar” e confirme que a reserva permanece e o foco retorna ao acionador.
+- [ ] Abra novamente e acione “Confirmar”. Verifique que “Agendamento cancelado” aparece, apenas a reserva escolhida sai da lista e o foco volta aos resultados. Consulte o horário original em “Agendar horário” e confira que volta a aparecer quando jornada, bloqueios e limites permitem.
+- [ ] Simule uma falha temporária no envio e confira que a reserva continua na lista e a confirmação pode ser repetida explicitamente. A consulta permanece utilizável quando uma agenda expirada recusa o cancelamento.
+
 ## Registro da rodada
 
 | Campo                          | Preencher |
