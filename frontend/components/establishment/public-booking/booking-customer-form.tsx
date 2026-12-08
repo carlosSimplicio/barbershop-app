@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@/components/ui";
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
+import { isBookingPhoneComplete } from "@/lib/establishment/public-booking";
 import {
   confirmPublicBooking,
   type BookingConfirmation,
@@ -76,7 +77,7 @@ export function BookingCustomerForm({
     (!selection || failure.start === selection.starts_at)
       ? failure.result
       : undefined;
-  const validPhone = /^\d{10,11}$/.test(phone.replace(/\D/g, ""));
+  const validPhone = isBookingPhoneComplete(phone);
   const validName = name.trim() !== "" && !name.includes("\0");
 
   async function submit(event: FormEvent<HTMLFormElement>) {

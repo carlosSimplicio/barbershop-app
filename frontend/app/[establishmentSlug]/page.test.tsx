@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { getPublicEstablishment } from "@/lib/establishment/public-establishment-server";
 import EstablishmentPage, { generateMetadata } from "./page";
@@ -41,7 +41,12 @@ test("preserves the public profile and metadata with an unavailable schedule", a
     screen.queryByRole("region", { name: "Endereço" }),
   ).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  const booking = screen.getByRole("region", { name: "Agendar horário" });
+  expect(within(booking).queryByRole("button")).not.toBeInTheDocument();
+  const lookup = screen.getByRole("form", { name: "Meus agendamentos" });
+  expect(
+    within(lookup).getByRole("button", { name: "Consultar" }),
+  ).toBeEnabled();
   expect(await generateMetadata(props)).toMatchObject({
     title: profile.name,
     alternates: { canonical: "https://example.test/estudio-exemplo" },
@@ -55,7 +60,22 @@ test("loads the booking catalog on the server and preserves the profile on a tem
   expect(
     screen.getByRole("button", { name: "Tentar novamente" }),
   ).toBeVisible();
+  expect(screen.getByRole("form", { name: "Meus agendamentos" })).toBeVisible();
 });
+
+test("keeps the appointment lookup visible with an empty catalog", async () => {
+  getPublicBookingOptions.mockResolvedValue({
+    state: "ready",
+    today: "2027-04-05",
+    options: { time_zone: "America/Sao_Paulo", services: [] },
+  });
+  render(await EstablishmentPage(props));
+  expect(
+    screen.getByText("Nenhum serviço está disponível para agendamento."),
+  ).toBeVisible();
+  expect(screen.getByRole("form", { name: "Meus agendamentos" })).toBeVisible();
+});
+
 test("renders only filled optional data, preserving plain text and link order", async () => {
   vi.mocked(getPublicEstablishment).mockResolvedValue({
     ...profile,

@@ -410,6 +410,12 @@ export function DesignSystemShowcase() {
           </p>
           <RecordListPanelExample />
           <p>
+            A consulta pública compõe RecordList e RecordSummary com botões
+            secundários para paginar por cursor. O carregamento e a página atual
+            são anunciados. Uma consulta concluída pode levar o foco à região
+            dos resultados para facilitar a navegação por teclado.
+          </p>
+          <p>
             A área de itens tem altura limitada e rolagem interna. Título,
             atualização e paginação ficam fora dela. Use Tab para focar a região
             da lista e as teclas de navegação para rolar; o foco das ações deve

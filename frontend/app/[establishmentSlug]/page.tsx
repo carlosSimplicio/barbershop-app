@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { PublicAppointmentLookup } from "@/components/establishment/public-appointment-lookup/public-appointment-lookup";
 import { PublicEstablishmentProfile } from "@/components/establishment/public-establishment-profile/public-establishment-profile";
 import { PublicBooking } from "@/components/establishment/public-booking/public-booking";
 import {
@@ -36,6 +37,7 @@ export default async function EstablishmentPage({ params }: Props) {
   return (
     <PublicEstablishmentProfile profile={profile}>
       <PublicBooking slug={profile.slug} catalog={catalog} />
+      <PublicAppointmentLookup slug={profile.slug} />
     </PublicEstablishmentProfile>
   );
 }

@@ -355,6 +355,16 @@ Use um profissional fictício do estabelecimento A com a troca obrigatória de s
 
 A contagem e os alertas de desativação de serviços e profissionais ficam para o roteiro da agenda operacional.
 
+## Fluxo 18 — Consulta pública de agendamentos por telefone
+
+Use reservas futuras dos estabelecimentos fictícios A e B preparadas no fluxo 17. Deixe ao menos uma reserva em cada perfil para o mesmo telefone fictício.
+
+- [ ] Em tela estreita, percorrer “Meus agendamentos” com Tab e Shift+Tab. Preencher telefone com DDD e consultar com Enter. Conferir foco visível, serviço, profissional, horário com deslocamento do fuso e ausência de rolagem horizontal.
+- [ ] Conferir que o perfil de A lista apenas as reservas de A. Digitar um telefone sem reservas e confirmar que o resultado anterior desaparece antes do novo envio. Conferir a mensagem de lista vazia.
+- [ ] Atrasar uma resposta, editar o telefone ou abrir o perfil de B e confirmar que a resposta antiga não repõe os resultados. Voltar pelo histórico e conferir que o campo e a lista foram limpos.
+- [ ] Simular falha temporária na consulta e conferir “Tentar novamente”. Em um telefone diferente, atingir a cota de cinco buscas em 15 minutos e conferir a mensagem, sem nova busca automática.
+- [ ] Depois de expirar o trial de A conforme o fluxo 12, confirmar que a consulta ainda encontra a reserva futura, enquanto a oferta de novos horários permanece indisponível.
+
 ## Registro da rodada
 
 | Campo                          | Preencher |
