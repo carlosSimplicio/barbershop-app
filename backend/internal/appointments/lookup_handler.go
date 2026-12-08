@@ -20,16 +20,16 @@ import (
 const maxLookupBodyBytes = 1024
 
 type appointmentLookupFinder interface {
-	Lookup(context.Context, string, string, string, string) (lookupPage, error)
+	Lookup(context.Context, string, string, LookupInput) (lookupPage, error)
 }
 
 func (handler *Handler) PostLookup(httpContext *gin.Context, slug string) {
-	normalizedPhone, cursor, err := readLookupInput(httpContext)
+	input, err := readLookupInput(httpContext)
 	if err != nil {
 		writeLookupError(httpContext, err)
 		return
 	}
-	page, err := handler.lookup.Lookup(httpContext.Request.Context(), slug, httpContext.ClientIP(), normalizedPhone, cursor)
+	page, err := handler.lookup.Lookup(httpContext.Request.Context(), slug, httpContext.ClientIP(), input)
 	if err != nil {
 		writeLookupError(httpContext, err)
 		return
@@ -45,43 +45,43 @@ func (handler *Handler) PostLookup(httpContext *gin.Context, slug string) {
 	})
 }
 
-func readLookupInput(httpContext *gin.Context) (string, string, error) {
+func readLookupInput(httpContext *gin.Context) (LookupInput, error) {
 	mediaType, _, err := mime.ParseMediaType(httpContext.GetHeader("Content-Type"))
 	if err != nil || mediaType != "application/json" || httpContext.Request.URL.RawQuery != "" {
-		return "", "", errInvalidLookupRequest
+		return LookupInput{}, errInvalidLookupRequest
 	}
 	if httpContext.Request.ContentLength > maxLookupBodyBytes {
-		return "", "", &http.MaxBytesError{Limit: maxLookupBodyBytes}
+		return LookupInput{}, &http.MaxBytesError{Limit: maxLookupBodyBytes}
 	}
 	var fields map[string]json.RawMessage
 	if err := httpserver.DecodeJSONRequest(httpContext, &fields, maxLookupBodyBytes); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			return "", "", err
+			return LookupInput{}, err
 		}
-		return "", "", errInvalidLookupRequest
+		return LookupInput{}, errInvalidLookupRequest
 	}
 
-	var input string
-	if json.Unmarshal(fields["phone"], &input) != nil {
-		return "", "", errInvalidLookupRequest
+	var rawPhone string
+	if json.Unmarshal(fields["phone"], &rawPhone) != nil {
+		return LookupInput{}, errInvalidLookupRequest
 	}
-	normalizedPhone, ok := phone.NormalizeBrazilian(input)
+	normalizedPhone, ok := phone.NormalizeBrazilian(rawPhone)
 	if !ok {
-		return "", "", errInvalidLookupRequest
+		return LookupInput{}, errInvalidLookupRequest
 	}
 	delete(fields, "phone")
 	var cursor string
 	if value, supplied := fields["cursor"]; supplied {
 		if json.Unmarshal(value, &cursor) != nil || cursor == "" {
-			return "", "", errInvalidLookupRequest
+			return LookupInput{}, errInvalidLookupRequest
 		}
 		delete(fields, "cursor")
 	}
 	if len(fields) != 0 {
-		return "", "", errInvalidLookupRequest
+		return LookupInput{}, errInvalidLookupRequest
 	}
-	return normalizedPhone, cursor, nil
+	return LookupInput{NormalizedPhone: normalizedPhone, Cursor: cursor}, nil
 }
 
 func writeLookupError(httpContext *gin.Context, err error) {

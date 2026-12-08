@@ -14,6 +14,12 @@ const lookupPageSize = 20
 
 var errInvalidLookupRequest = errors.New("invalid public appointment lookup request")
 
+// LookupInput carries the validated request body of a public lookup.
+type LookupInput struct {
+	NormalizedPhone string
+	Cursor          string
+}
+
 type lookupItem struct {
 	id               uuid.UUID
 	serviceName      string
@@ -47,22 +53,22 @@ func NewLookupService(store lookupStore, quota *LookupRateLimit, keys ratelimit.
 	return &LookupService{store: store, quota: quota, keys: keys, now: now}
 }
 
-func (service *LookupService) Lookup(ctx context.Context, slug, ip, normalizedPhone, cursor string) (lookupPage, error) {
-	position, err := service.decodeLookupCursor(slug, normalizedPhone, cursor)
+func (service *LookupService) Lookup(ctx context.Context, slug, ip string, input LookupInput) (lookupPage, error) {
+	position, err := service.decodeLookupCursor(slug, input.NormalizedPhone, input.Cursor)
 	if err != nil {
 		return lookupPage{}, err
 	}
-	if err := service.quota.Reserve(ctx, slug, ip, normalizedPhone); err != nil {
+	if err := service.quota.Reserve(ctx, slug, ip, input.NormalizedPhone); err != nil {
 		return lookupPage{}, err
 	}
-	page, err := service.store.readLookup(ctx, slug, normalizedPhone, position, service.now)
+	page, err := service.store.readLookup(ctx, slug, input.NormalizedPhone, position, service.now)
 	if err != nil {
 		return lookupPage{}, err
 	}
 	if len(page.appointments) > lookupPageSize {
 		page.appointments = page.appointments[:lookupPageSize]
 		last := page.appointments[lookupPageSize-1]
-		cursor := service.encodeLookupCursor(slug, normalizedPhone, lookupPosition{startsAt: last.startsAt, id: last.id})
+		cursor := service.encodeLookupCursor(slug, input.NormalizedPhone, lookupPosition{startsAt: last.startsAt, id: last.id})
 		page.nextCursor = &cursor
 	}
 	return page, nil
