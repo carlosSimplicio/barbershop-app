@@ -51,9 +51,8 @@ type Appointment = ReadyAppointmentLookup["page"]["appointments"][number];
 
 type AppointmentSelection = { item: Appointment; startsAtLabel: string };
 
-type Cancellation = AppointmentSelection & {
-  state: "ready" | "submitting" | AppointmentCancellationFailure;
-};
+type Cancellation = AppointmentSelection &
+  ({ state: "ready" | "submitting" } | AppointmentCancellationFailure);
 
 type LookupResultsProps = {
   loaded: LoadedPages;
@@ -84,16 +83,39 @@ const cancellationMessages = {
   },
   limited: {
     title: "Limite de tentativas atingido",
-    message: "Aguarde alguns minutos antes de tentar novamente.",
+    message: "Aguarde antes de tentar novamente.",
   },
   error: {
     title: "Não foi possível cancelar o agendamento",
     message: "Tente novamente em instantes.",
   },
 } satisfies Record<
-  AppointmentCancellationFailure,
+  AppointmentCancellationFailure["state"],
   { title: string; message: string }
 >;
+
+const secondsPerMinute = 60;
+const minuteFormat = new Intl.NumberFormat("pt-BR", {
+  style: "unit",
+  unit: "minute",
+  unitDisplay: "long",
+});
+const secondFormat = new Intl.NumberFormat("pt-BR", {
+  style: "unit",
+  unit: "second",
+  unitDisplay: "long",
+});
+
+function formatCancellationWait(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / secondsPerMinute);
+  const seconds = totalSeconds % secondsPerMinute;
+  if (minutes === 0) return secondFormat.format(seconds);
+
+  const duration = minuteFormat.format(minutes);
+  return seconds === 0
+    ? duration
+    : `${duration} e ${secondFormat.format(seconds)}`;
+}
 
 export function PublicAppointmentLookup({ slug }: Props) {
   return <LookupForm key={slug} slug={slug} />;
@@ -254,8 +276,10 @@ function LookupForm({ slug }: Props) {
     if (!cancellation || !canConfirm || active.current) return;
     const controller = new AbortController();
     active.current = controller;
-    setCancellation({ ...cancellation, state: "submitting" });
-    const { id } = cancellation.item;
+    const { item, startsAtLabel } = cancellation;
+    const selection = { item, startsAtLabel };
+    setCancellation({ ...selection, state: "submitting" });
+    const { id } = item;
     const outcome = await cancelPublicAppointment(
       slug,
       { phone, appointment_id: id },
@@ -263,8 +287,8 @@ function LookupForm({ slug }: Props) {
     );
     if (active.current !== controller) return;
     active.current = null;
-    if (outcome !== "confirmed") {
-      setCancellation({ ...cancellation, state: outcome });
+    if (outcome.state !== "confirmed") {
+      setCancellation({ ...selection, ...outcome });
       return;
     }
     setLoaded(
@@ -378,7 +402,10 @@ function LookupForm({ slug }: Props) {
                 variant={cancellationState === "error" ? "error" : "warning"}
                 title={cancellationMessage.title}
               >
-                {cancellationMessage.message}
+                {cancellation?.state === "limited" &&
+                cancellation.retryAfterSeconds !== undefined
+                  ? `Aguarde ${formatCancellationWait(cancellation.retryAfterSeconds)} antes de tentar novamente.`
+                  : cancellationMessage.message}
               </Feedback>
             ) : null}
             <ModalActions>

@@ -7,7 +7,11 @@ type CancellationInput =
   components["schemas"]["PublicAppointmentCancellationInput"];
 
 export type AppointmentCancellationFailure =
-  "deadline" | "schedule_unavailable" | "unavailable" | "limited" | "error";
+  | { state: "deadline" | "schedule_unavailable" | "unavailable" | "error" }
+  | { state: "limited"; retryAfterSeconds: number | undefined };
+
+type CancellationOutcome =
+  { state: "confirmed" } | AppointmentCancellationFailure;
 
 const cancellationRequestTimeoutMs = 6000;
 
@@ -15,7 +19,7 @@ export async function cancelPublicAppointment(
   slug: string,
   input: CancellationInput,
   signal: AbortSignal,
-): Promise<"confirmed" | AppointmentCancellationFailure> {
+): Promise<CancellationOutcome> {
   try {
     const result = await publicApiFetch<never>(
       publicBookingEndpoint(slug, "appointments/cancel"),
@@ -30,20 +34,26 @@ export async function cancelPublicAppointment(
         ]),
       },
     );
-    if (result.state === "empty" && result.status === 204) return "confirmed";
-    if (result.state !== "error") return "error";
+    if (result.state === "empty" && result.status === 204) {
+      return { state: "confirmed" };
+    }
+    if (result.state !== "error") return { state: "error" };
 
     const { status, error } = result;
     if (status === 409 && error.code === "cancellation_deadline_passed") {
-      return "deadline";
+      return { state: "deadline" };
     }
     if (status === 403 && error.code === "schedule_unavailable") {
-      return "schedule_unavailable";
+      return { state: "schedule_unavailable" };
     }
-    if (status === 404 && error.code === "not_found") return "unavailable";
-    if (status === 429 && error.code === "rate_limited") return "limited";
+    if (status === 404 && error.code === "not_found") {
+      return { state: "unavailable" };
+    }
+    if (status === 429 && error.code === "rate_limited") {
+      return { state: "limited", retryAfterSeconds: result.retryAfterSeconds };
+    }
   } catch {
     // The user can retry explicitly if a response was lost.
   }
-  return "error";
+  return { state: "error" };
 }

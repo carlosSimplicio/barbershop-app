@@ -149,7 +149,6 @@ test.each([
   [409, "cancellation_deadline_passed", "Prazo para cancelamento encerrado"],
   [403, "schedule_unavailable", "Agenda indisponível"],
   [404, "not_found", "Agendamento indisponível"],
-  [429, "rate_limited", "Limite de tentativas atingido"],
 ] as const)(
   "exibe a recusa %d e preserva a lista consultada",
   async (status, code, title) => {
@@ -176,6 +175,47 @@ test.each([
     expect(await within(dialog).findByText(title)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
     expect(action).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  },
+);
+
+test.each([
+  ["3300", "Aguarde 55 minutos antes de tentar novamente."],
+  ["61", "Aguarde 1 minuto e 1 segundo antes de tentar novamente."],
+  ["20", "Aguarde 20 segundos antes de tentar novamente."],
+  [undefined, "Aguarde antes de tentar novamente."],
+  ["15.5", "Aguarde antes de tentar novamente."],
+] as const)(
+  "orienta sobre a espera quando Retry-After é %s",
+  async (retryAfter, message) => {
+    const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+    const headers = new Headers();
+    if (retryAfter !== undefined) headers.set("Retry-After", retryAfter);
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(page([item]))
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: "rate_limited", message: "erro da API", request_id: "req" },
+          { status: 429, headers },
+        ),
+      );
+    vi.stubGlobal("fetch", fetch);
+    render(<PublicAppointmentLookup slug={slug} />);
+    changePhone();
+    submit();
+    const action = await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    });
+    fireEvent.click(action);
+    const dialog = within(screen.getByRole("dialog"));
+    const confirm = dialog.getByRole("button", { name: "Confirmar" });
+    fireEvent.click(confirm);
+    expect(await dialog.findByText(message)).toBeVisible();
+    expect(dialog.getByText("Limite de tentativas atingido")).toBeVisible();
+    expect(confirm).toBeEnabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Voltar" }));
+    expect(action).toBeVisible();
     expect(fetch).toHaveBeenCalledTimes(2);
   },
 );

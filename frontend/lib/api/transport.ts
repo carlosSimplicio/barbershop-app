@@ -5,7 +5,12 @@ export type ApiError = components["schemas"]["ErrorResponse"];
 export type ApiResult<T> =
   | { state: "success"; data: T; status: number }
   | { state: "empty"; status: number }
-  | { state: "error"; error: ApiError; status: number };
+  | {
+      state: "error";
+      error: ApiError;
+      status: number;
+      retryAfterSeconds?: number;
+    };
 
 const csrfCookieName = "__Secure-barbershop_csrf";
 
@@ -40,11 +45,19 @@ export async function sendRequest<T>(
 
   const body = await response.text();
   if (!response.ok) {
-    return {
+    const result = {
       state: "error",
       error: parseApiError(body, response.status),
       status: response.status,
-    };
+    } as const;
+    const retryAfter =
+      response.status === 429 ? response.headers.get("Retry-After") : null;
+    if (retryAfter === null || !/^[0-9]+$/.test(retryAfter)) return result;
+
+    const retryAfterSeconds = Number(retryAfter);
+    return Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0
+      ? { ...result, retryAfterSeconds }
+      : result;
   }
 
   if (body === "") {
