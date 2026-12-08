@@ -83,6 +83,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - A API pública consulta somente agendamentos `scheduled` daquele cliente no estabelecimento, com início estritamente posterior ao horário do servidor. Retorna o fuso IANA e, por agendamento, apenas identificador, nomes do serviço e do profissional e início em UTC. As páginas têm até 20 itens em ordem de início e identificador. Telefones sem cadastro e cadastros sem próximos agendamentos retornam a mesma lista vazia.
 - Não exponha ao cliente, por telefone, atendimentos concluídos, cancelados, `no_show` ou horários já passados; esse histórico permanece no painel autenticado.
 - A consulta limita cada IP a 10 buscas por minuto e 60 por hora entre estabelecimentos e cada telefone a cinco buscas em 15 minutos no mesmo estabelecimento. Cada página conta como busca, inclusive quando o resultado é vazio.
+- Risco aceito no MVP: como a consulta não tem verificação, quem conhece o telefone e o estabelecimento pode esgotar a cota daquele telefone e impedir a consulta do cliente por até 15 minutos. A cota por telefone continua necessária para limitar buscas do mesmo cadastro a partir de muitos IPs. Cancelamento e reagendamento públicos devem reavaliar esse risco antes de reutilizar a mesma cota.
 - Não há fluxo automatizado de exclusão ou anonimização no MVP. Não remova dados pessoais de forma improvisada.
 
 ## Localização
