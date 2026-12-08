@@ -157,6 +157,12 @@ func TestPublicAppointmentLookupPaginatesTiesAndReusesTheQuota(t *testing.T) {
 	}
 	cursor := *first.NextCursor
 	assertScheduleError(t, list(otherLookupPhone, cursor), http.StatusBadRequest, "validation_failed")
+	otherRegistration := defaultOwnerRegistration()
+	otherRegistration.Slug, otherRegistration.Email = "other-lookup", "other-lookup@example.test"
+	other := createAvailabilityPair(t, independentClient(t, app), otherRegistration, 30, true)
+	seedLookupAppointment(t, other, seedLookupClient(t, other, lookupPhone), uuid.New(), tied, "scheduled")
+	crossTenant := anonymous.request(t, http.MethodPost, lookupPath(other.slug), lookupBody(lookupPhone, cursor))
+	assertScheduleError(t, crossTenant, http.StatusBadRequest, "validation_failed")
 	assertScheduleError(t, list(lookupPhone, "x"+cursor[1:]), http.StatusBadRequest, "validation_failed")
 	for range 4 {
 		next := readLookupPage(t, list("(11) 0000-0001", cursor))
