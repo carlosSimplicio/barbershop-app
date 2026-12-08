@@ -28,20 +28,24 @@ import styles from "./public-appointment-lookup.module.css";
 
 type Props = { slug: string };
 
-type PageCursors = readonly (string | undefined)[];
+type PageRequest = { position: number; cursor?: string };
 
-type DisplayedPage = ReadyAppointmentLookup & { cursors: PageCursors };
+type LoadedPages = {
+  pages: readonly ReadyAppointmentLookup[];
+  index: number;
+};
 
 type FocusOrigin = { element: Element | null; withinLookup: boolean };
 
 type Activity =
   | { state: "idle" | "loading" }
-  | { state: "limited" | "error"; cursors: PageCursors };
+  | { state: "limited" | "error"; request: PageRequest };
 
 type LookupResultsProps = {
-  displayed: DisplayedPage;
+  loaded: LoadedPages;
   resultsRef: Ref<HTMLDivElement>;
-  requestPage: (cursors: PageCursors) => Promise<void>;
+  onPrevious: () => void;
+  onNext: () => void;
   loading: boolean;
 };
 
@@ -58,7 +62,7 @@ function LookupForm({ slug }: Props) {
   const active = useRef<AbortController | null>(null);
   const [phone, setPhone] = useState("");
   const [invalidPhone, setInvalidPhone] = useState(false);
-  const [displayed, setDisplayed] = useState<DisplayedPage>();
+  const [loaded, setLoaded] = useState<LoadedPages>();
   const [activity, setActivity] = useState<Activity>({ state: "idle" });
   const loading = activity.state === "loading";
 
@@ -72,7 +76,7 @@ function LookupForm({ slug }: Props) {
       cancel();
       setPhone(nextPhone);
       setInvalidPhone(false);
-      setDisplayed(undefined);
+      setLoaded(undefined);
       setActivity({ state: "idle" });
     },
     [cancel],
@@ -93,39 +97,65 @@ function LookupForm({ slug }: Props) {
     focusOrigin.current = null;
     const focused = document.activeElement;
     if (
-      displayed &&
+      loaded &&
       origin &&
       (focused === origin.element ||
         (focused === document.body && origin.withinLookup))
     ) {
       resultsRef.current?.focus();
     }
-  }, [displayed]);
+  }, [loaded]);
 
-  async function requestPage(cursors: PageCursors) {
-    if (active.current) return;
-    const controller = new AbortController();
+  function captureFocusOrigin(): FocusOrigin {
     const focused = document.activeElement;
-    const origin: FocusOrigin = {
+    return {
       element: focused,
       withinLookup: sectionRef.current?.contains(focused) ?? false,
     };
+  }
+
+  async function requestPage(request: PageRequest) {
+    if (active.current) return;
+    const controller = new AbortController();
+    const origin = captureFocusOrigin();
     active.current = controller;
     setActivity({ state: "loading" });
     const result = await lookupPublicAppointments(
       slug,
-      { phone, cursor: cursors.at(-1) },
+      { phone, cursor: request.cursor },
       controller.signal,
     );
     if (active.current !== controller) return;
     active.current = null;
     if (result.state === "ready") {
       focusOrigin.current = origin;
-      setDisplayed({ ...result, cursors });
+      setLoaded((current) => ({
+        pages: [...(current?.pages ?? []).slice(0, request.position), result],
+        index: request.position,
+      }));
       setActivity({ state: "idle" });
     } else {
-      setActivity({ state: result.state, cursors });
+      setActivity({ state: result.state, request });
     }
+  }
+
+  // Each request consumes the phone quota, so revisiting a loaded page reads it from memory.
+  function showPage(index: number) {
+    if (active.current) return;
+    focusOrigin.current = captureFocusOrigin();
+    setActivity({ state: "idle" });
+    setLoaded((current) => current && { ...current, index });
+  }
+
+  function showNext() {
+    if (!loaded) return;
+    const position = loaded.index + 1;
+    if (position < loaded.pages.length) {
+      showPage(position);
+      return;
+    }
+    const cursor = loaded.pages[loaded.index].page.next_cursor;
+    if (cursor) void requestPage({ position, cursor });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -136,8 +166,8 @@ function LookupForm({ slug }: Props) {
       phoneRef.current?.focus();
       return;
     }
-    setDisplayed(undefined);
-    void requestPage([undefined]);
+    setLoaded(undefined);
+    void requestPage({ position: 0 });
   }
 
   return (
@@ -183,7 +213,7 @@ function LookupForm({ slug }: Props) {
           action={
             <Button
               variant="secondary"
-              onClick={() => void requestPage(activity.cursors)}
+              onClick={() => void requestPage(activity.request)}
             >
               Tentar novamente
             </Button>
@@ -194,12 +224,13 @@ function LookupForm({ slug }: Props) {
             : "Tente novamente em instantes."}
         </Feedback>
       ) : null}
-      {displayed ? (
+      {loaded ? (
         <LookupResults
           resultsRef={resultsRef}
-          displayed={displayed}
+          loaded={loaded}
           loading={loading}
-          requestPage={requestPage}
+          onPrevious={() => showPage(loaded.index - 1)}
+          onNext={showNext}
         />
       ) : null}
     </section>
@@ -207,12 +238,14 @@ function LookupForm({ slug }: Props) {
 }
 
 function LookupResults({
-  displayed: { page, cursors, dateFormat },
+  loaded: { pages, index },
   resultsRef,
-  requestPage,
+  onPrevious,
+  onNext,
   loading,
 }: LookupResultsProps) {
-  const hasPrevious = cursors.length > 1;
+  const { page, dateFormat } = pages[index];
+  const hasPrevious = index > 0;
   const next = page.next_cursor;
   return (
     <>
@@ -246,15 +279,15 @@ function LookupResults({
           <Button
             variant="secondary"
             disabled={loading || !hasPrevious}
-            onClick={() => void requestPage(cursors.slice(0, -1))}
+            onClick={onPrevious}
           >
             Anterior
           </Button>
-          <span aria-live="polite">Página {cursors.length}</span>
+          <span aria-live="polite">Página {index + 1}</span>
           <Button
             variant="secondary"
             disabled={loading || !next}
-            onClick={() => void requestPage([...cursors, next])}
+            onClick={onNext}
           >
             Próxima
           </Button>

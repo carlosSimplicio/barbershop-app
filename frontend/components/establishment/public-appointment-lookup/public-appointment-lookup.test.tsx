@@ -81,7 +81,7 @@ test("busca apenas após envio explícito e distingue horários locais repetidos
   expect(JSON.parse(options.body)).toEqual({ phone: formattedPhone });
 });
 
-test("envia o cursor no corpo e permite voltar às páginas anteriores", async () => {
+test("envia o cursor no corpo e revisita páginas carregadas sem nova consulta", async () => {
   const first = appointment(1, "Corte", "2027-11-07T05:30:00Z");
   const second = appointment(2, "Barba", "2027-11-07T06:30:00Z");
   const last = appointment(3, "Lavagem", "2027-11-07T07:30:00Z");
@@ -89,9 +89,7 @@ test("envia o cursor no corpo e permite voltar às páginas anteriores", async (
     .fn()
     .mockResolvedValueOnce(page([first], "segunda-pagina"))
     .mockResolvedValueOnce(page([second], "terceira-pagina"))
-    .mockResolvedValueOnce(page([last]))
-    .mockResolvedValueOnce(page([second], "terceira-pagina"))
-    .mockResolvedValueOnce(page([first], "segunda-pagina"));
+    .mockResolvedValueOnce(page([last]));
   vi.stubGlobal("fetch", fetch);
   render(<PublicAppointmentLookup slug={slug} />);
   changePhone();
@@ -105,18 +103,50 @@ test("envia o cursor no corpo e permite voltar às páginas anteriores", async (
   });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
   expect(await screen.findByText("Lavagem")).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    phone: formattedPhone,
+    cursor: "terceira-pagina",
+  });
   expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
 
   fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+  expect(screen.getByText("Barba")).toBeVisible();
+  expect(screen.getByText("Página 2")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+  expect(screen.getByText("Corte")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+  expect(
+    screen.getByRole("region", { name: "Resultados da consulta" }),
+  ).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+  expect(screen.getByText("Barba")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test("repete a página que falhou mesmo depois de voltar a uma página carregada", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      page([appointment(1, "Corte", "2027-11-07T05:30:00Z")], "segunda-pagina"),
+    )
+    .mockRejectedValueOnce(new Error("Falha fictícia"))
+    .mockResolvedValueOnce(
+      page([appointment(2, "Barba", "2027-11-07T06:30:00Z")]),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Próxima" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Tentar novamente" }),
+  );
   expect(await screen.findByText("Barba")).toBeVisible();
-  expect(JSON.parse(fetch.mock.calls[3][1].body)).toEqual({
+  expect(screen.getByText("Página 2")).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
     phone: formattedPhone,
     cursor: "segunda-pagina",
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
-  expect(await screen.findByText("Corte")).toBeVisible();
-  expect(JSON.parse(fetch.mock.calls[4][1].body)).toEqual({
-    phone: formattedPhone,
   });
 });
 

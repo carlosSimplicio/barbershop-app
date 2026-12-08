@@ -411,7 +411,8 @@ export function DesignSystemShowcase() {
           <RecordListPanelExample />
           <p>
             A consulta pública compõe RecordList e RecordSummary com botões
-            secundários para paginar por cursor. O carregamento e a página atual
+            secundários para paginar por cursor. Páginas já carregadas são
+            reapresentadas sem nova requisição. O carregamento e a página atual
             são anunciados. Uma consulta concluída pode levar o foco à região
             dos resultados para facilitar a navegação por teclado.
           </p>
