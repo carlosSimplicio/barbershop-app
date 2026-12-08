@@ -24,26 +24,28 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool, queries: db.New(pool)}
 }
 
-func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
-	window, err := policy.maxWindow()
-	if err != nil {
-		return nil, 0, err
+func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope string, buckets map[string]Bucket, now func() time.Time) ([]int64, time.Duration, error) {
+	windows := make(map[string]time.Duration, len(buckets))
+	dimensions := make([]string, 0, len(buckets))
+	for dimension, bucket := range buckets {
+		window, err := bucket.Policy.maxWindow()
+		if err != nil {
+			return nil, 0, err
+		}
+		windows[dimension] = window
+		dimensions = append(dimensions, dimension)
 	}
+	sort.Strings(dimensions)
 	transaction, err := store.pool.Begin(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("begin rate limit event transaction: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 	queries := store.queries.WithTx(transaction)
-	dimensions := make([]string, 0, len(keys))
-	for dimension := range keys {
-		dimensions = append(dimensions, dimension)
-	}
-	sort.Strings(dimensions)
 
 	locks := &pgx.Batch{}
 	for _, dimension := range dimensions {
-		locks.Queue("SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, keys[dimension]))
+		locks.Queue("SELECT pg_advisory_xact_lock($1)", advisoryLockID(scope, dimension, buckets[dimension].KeyHash))
 	}
 	if err := transaction.SendBatch(ctx, locks).Close(); err != nil {
 		return nil, 0, fmt.Errorf("lock rate limit keys: %w", err)
@@ -51,7 +53,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 
 	// Use one decision time for the window, Retry-After, and any reserved events.
 	decisionAt := now().UTC()
-	retry, err := quotaRetryAfter(ctx, queries, scope, policy, window, keys, decisionAt)
+	retry, err := quotaRetryAfter(ctx, queries, scope, buckets, windows, decisionAt)
 	if err != nil || retry > 0 {
 		return nil, retry, err
 	}
@@ -59,7 +61,7 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	eventIDs := make([]int64, 0, len(dimensions))
 	for _, dimension := range dimensions {
 		eventID, err := queries.RecordRateLimitEvent(ctx, db.RecordRateLimitEventParams{
-			Scope: scope, Dimension: dimension, KeyHash: keys[dimension], AttemptedAt: rateLimitTimestamp(decisionAt),
+			Scope: scope, Dimension: dimension, KeyHash: buckets[dimension].KeyHash, AttemptedAt: rateLimitTimestamp(decisionAt),
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("record rate limit event: %w", err)
@@ -72,12 +74,12 @@ func (store *PostgresStore) ReserveRateLimitEvents(ctx context.Context, scope st
 	return eventIDs, 0, nil
 }
 
-func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, policy Policy, window time.Duration, keys map[string][]byte, at time.Time) (time.Duration, error) {
-	cutoff := rateLimitTimestamp(at.Add(-window))
+func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, buckets map[string]Bucket, windows map[string]time.Duration, at time.Time) (time.Duration, error) {
 	var longest time.Duration
-	for dimension, key := range keys {
+	for dimension, bucket := range buckets {
+		cutoff := rateLimitTimestamp(at.Add(-windows[dimension]))
 		rows, err := queries.ListRateLimitEventsSince(ctx, db.ListRateLimitEventsSinceParams{
-			Scope: scope, Dimension: dimension, KeyHash: key, AttemptedAt: cutoff,
+			Scope: scope, Dimension: dimension, KeyHash: bucket.KeyHash, AttemptedAt: cutoff,
 		})
 		if err != nil {
 			return 0, fmt.Errorf("list rate limit events: %w", err)
@@ -87,7 +89,7 @@ func quotaRetryAfter(ctx context.Context, queries *db.Queries, scope string, pol
 		for index, row := range rows {
 			newestFirst[index] = row.Time
 		}
-		if duration := retryAfter(newestFirst, at, policy); duration > longest {
+		if duration := retryAfter(newestFirst, at, bucket.Policy); duration > longest {
 			longest = duration
 		}
 	}

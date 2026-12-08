@@ -42,8 +42,8 @@ func TestLimiterReservesDomainSeparatedKeysForEveryIdentifier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reserve: %v", err)
 	}
-	if store.recordedScope != "register" || string(store.recorded["ip"]) != "register:ip" || string(store.recorded["email"]) != "register:email" {
-		t.Fatalf("recorded keys are not scope separated: scope=%q keys=%q", store.recordedScope, store.recorded)
+	if store.recordedScope != "register" || string(store.recorded["ip"].KeyHash) != "register:ip" || string(store.recorded["email"].KeyHash) != "register:email" {
+		t.Fatalf("recorded keys are not scope separated: scope=%q keys=%v", store.recordedScope, store.recorded)
 	}
 	if err := limiter.Release(context.Background(), reservation); err != nil || len(store.released) != 2 {
 		t.Fatalf("Release: error=%v ids=%v", err, store.released)
@@ -60,8 +60,8 @@ func TestLimiterPreservesLegacyLoginKeysAcrossMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reserve: %v", err)
 	}
-	if string(store.recorded["ip"]) != "ip" || string(store.recorded["email"]) != "email" {
-		t.Fatalf("login keys do not preserve the pre-migration domain: %q", store.recorded)
+	if string(store.recorded["ip"].KeyHash) != "ip" || string(store.recorded["email"].KeyHash) != "email" {
+		t.Fatalf("login keys do not preserve the pre-migration domain: %v", store.recorded)
 	}
 }
 
@@ -117,18 +117,18 @@ type rateStoreStub struct {
 	events        map[string][]time.Time
 	scopes        []string
 	recordedScope string
-	recorded      map[string][]byte
+	recorded      map[string]Bucket
 	released      []int64
 }
 
-func (stub *rateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+func (stub *rateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, buckets map[string]Bucket, now func() time.Time) ([]int64, time.Duration, error) {
 	at := now()
 	stub.scopes = append(stub.scopes, scope)
 	stub.recordedScope = scope
-	stub.recorded = keys
+	stub.recorded = buckets
 	var longest time.Duration
-	for dimension := range keys {
-		if duration := retryAfter(stub.events[dimension], at, policy); duration > longest {
+	for dimension, bucket := range buckets {
+		if duration := retryAfter(stub.events[dimension], at, bucket.Policy); duration > longest {
 			longest = duration
 		}
 	}
@@ -149,17 +149,17 @@ type concurrentRateStoreStub struct {
 	nextID int64
 }
 
-func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, policy Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+func (stub *concurrentRateStoreStub) ReserveRateLimitEvents(_ context.Context, _ string, buckets map[string]Bucket, now func() time.Time) ([]int64, time.Duration, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	at := now()
-	for dimension := range keys {
-		if duration := retryAfter(stub.events[dimension], at, policy); duration > 0 {
+	for dimension, bucket := range buckets {
+		if duration := retryAfter(stub.events[dimension], at, bucket.Policy); duration > 0 {
 			return nil, duration, nil
 		}
 	}
 	stub.nextID++
-	for dimension := range keys {
+	for dimension := range buckets {
 		events := append(stub.events[dimension], at)
 		slices.SortFunc(events, func(a, b time.Time) int { return b.Compare(a) })
 		stub.events[dimension] = events
@@ -190,5 +190,22 @@ func TestRetryAfterUsesTheScopePolicy(t *testing.T) {
 				t.Fatalf("retry after = %s, want %s", got, test.want)
 			}
 		})
+	}
+}
+
+func TestLimiterUsesLongestWaitAcrossDifferentDimensionPolicies(t *testing.T) {
+	store := &rateStoreStub{events: map[string][]time.Time{
+		"ip":    repeatedEvents(10, 3*time.Second),
+		"phone": repeatedEvents(5, time.Minute),
+	}}
+	limiter := New(store, keyGeneratorStub{})
+	ipPolicy := Policy{{Limit: 10, Window: time.Minute}, {Limit: 60, Window: time.Hour}}
+	_, err := limiter.ReserveDimensionsWithClock(context.Background(), "lookup", map[string]Dimension{
+		"ip":    {Identifier: "192.0.2.1", Policy: ipPolicy},
+		"phone": {Identifier: "tenant\x00example", Policy: Policy{{Limit: 5, Window: 15 * time.Minute}}},
+	}, func() time.Time { return rateLimitTestNow })
+	var rateError Error
+	if !errors.As(err, &rateError) || rateError.RetryAfter != 10*time.Minute {
+		t.Fatalf("error = %+v, want a wait of 10 minutes", err)
 	}
 }

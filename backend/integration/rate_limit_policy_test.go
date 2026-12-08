@@ -4,9 +4,14 @@ package integration_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
+	"barbershop-app/backend/internal/appointments"
+	"barbershop-app/backend/internal/auth/security"
 	"barbershop-app/backend/internal/platform/ratelimit"
 )
 
@@ -14,14 +19,13 @@ func TestPostgresRateLimitScopesUseIndependentPolicies(t *testing.T) {
 	resetDatabase(t)
 	ctx := context.Background()
 	store := ratelimit.NewPostgresStore(integrationPool)
-	keys := map[string][]byte{"ip": make([]byte, 32)}
 	shortPolicy := ratelimit.Policy{{Limit: 2, Window: time.Minute}}
 	longPolicy := ratelimit.Policy{{Limit: 2, Window: time.Hour}}
 	now := time.Date(2027, time.February, 1, 12, 0, 0, 0, time.UTC)
 
 	check := func(scope string, policy ratelimit.Policy, at time.Time, want time.Duration) {
 		t.Helper()
-		events, retryAfter, err := store.ReserveRateLimitEvents(ctx, scope, policy, keys, func() time.Time { return at })
+		events, retryAfter, err := store.ReserveRateLimitEvents(ctx, scope, map[string]ratelimit.Bucket{"ip": {KeyHash: make([]byte, 32), Policy: policy}}, func() time.Time { return at })
 		if err != nil || retryAfter != want || (len(events) == 1) != (want == 0) {
 			t.Fatalf("reserve %s at %v = events %v, retry %v, error %v. Expected retry %v",
 				scope, at, events, retryAfter, err, want)
@@ -47,12 +51,12 @@ func TestPostgresRateLimitDeniesExhaustedQuotaWhileWritesAreBlocked(t *testing.T
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	store := ratelimit.NewPostgresStore(integrationPool)
-	keys := map[string][]byte{"ip": make([]byte, 32)}
 	policy := ratelimit.AuthenticationPolicy()
+	buckets := map[string]ratelimit.Bucket{"ip": {KeyHash: make([]byte, 32), Policy: policy}}
 	now := func() time.Time { return time.Date(2027, time.February, 1, 12, 0, 0, 0, time.UTC) }
 
 	for range policy[0].Limit {
-		events, retry, err := store.ReserveRateLimitEvents(ctx, "login", policy, keys, now)
+		events, retry, err := store.ReserveRateLimitEvents(ctx, "login", buckets, now)
 		if err != nil || retry != 0 || len(events) != 1 {
 			t.Fatalf("seed quota: got events %v, retry %v, error %v", events, retry, err)
 		}
@@ -67,8 +71,90 @@ func TestPostgresRateLimitDeniesExhaustedQuotaWhileWritesAreBlocked(t *testing.T
 		t.Fatal(err)
 	}
 
-	events, retry, err := store.ReserveRateLimitEvents(ctx, "login", policy, keys, now)
+	events, retry, err := store.ReserveRateLimitEvents(ctx, "login", buckets, now)
 	if err != nil || retry != policy[0].Window || len(events) != 0 {
 		t.Fatalf("deny exhausted quota: got events %v, retry %v, error %v", events, retry, err)
+	}
+}
+
+func TestPostgresLookupQuotaSharesIPAcrossSlugsAndAppliesBothWindows(t *testing.T) {
+	resetDatabase(t)
+	at := time.Date(2027, time.February, 1, 12, 0, 0, 0, time.UTC)
+	quota := lookupQuota(t, func() time.Time { return at })
+	const ip = "192.0.2.1"
+	const phone = "+551123456789"
+	for batch := range 6 {
+		for attempt := range 10 {
+			checkLookupQuota(t, quota, fmt.Sprintf("tenant-%d-%d", batch, attempt), ip, phone, 0)
+		}
+		want := time.Minute
+		if batch == 5 {
+			want = 55 * time.Minute
+		}
+		checkLookupQuota(t, quota, "another-tenant", ip, phone, want)
+		at = at.Add(time.Minute)
+	}
+	checkLookupQuota(t, quota, "another-tenant", ip, phone, 54*time.Minute)
+	at = at.Add(54 * time.Minute)
+	checkLookupQuota(t, quota, "another-tenant", ip, phone, 0)
+}
+
+func TestPostgresLookupQuotaSharesPhoneAcrossIPsWithinOneTenant(t *testing.T) {
+	resetDatabase(t)
+	at := time.Date(2027, time.February, 1, 12, 0, 0, 0, time.UTC)
+	quota := lookupQuota(t, func() time.Time { return at })
+	const phone = "+551123456789"
+	const attempts = 12
+	start := make(chan struct{})
+	results := make(chan error, attempts)
+	var workers sync.WaitGroup
+	for attempt := range attempts {
+		workers.Go(func() {
+			<-start
+			results <- quota.Reserve(t.Context(), "one-tenant", fmt.Sprintf("192.0.2.%d", attempt+1), phone)
+		})
+	}
+	close(start)
+	workers.Wait()
+	close(results)
+
+	var admitted int
+	for err := range results {
+		if err == nil {
+			admitted++
+		} else {
+			var limited ratelimit.Error
+			if !errors.As(err, &limited) || limited.RetryAfter != 15*time.Minute {
+				t.Fatalf("unexpected quota error: %v", err)
+			}
+		}
+	}
+	if admitted != 5 {
+		t.Fatalf("admitted %d attempts, want 5", admitted)
+	}
+	var persisted int
+	if err := integrationPool.QueryRow(t.Context(), "SELECT count(*) FROM auth_login_attempts").Scan(&persisted); err != nil || persisted != 2*admitted {
+		t.Fatalf("stored %d events for %d successful requests (error %v)", persisted, admitted, err)
+	}
+	checkLookupQuota(t, quota, "other-tenant", "192.0.2.100", phone, 0)
+	at = at.Add(15 * time.Minute)
+	checkLookupQuota(t, quota, "one-tenant", "192.0.2.100", phone, 0)
+}
+
+func lookupQuota(t *testing.T, now func() time.Time) *appointments.LookupRateLimit {
+	t.Helper()
+	keys, err := security.NewHMACSigner(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return appointments.NewLookupRateLimit(ratelimit.New(ratelimit.NewPostgresStore(integrationPool), keys), now)
+}
+
+func checkLookupQuota(t *testing.T, quota *appointments.LookupRateLimit, slug, ip, phone string, want time.Duration) {
+	t.Helper()
+	err := quota.Reserve(t.Context(), slug, ip, phone)
+	var limited ratelimit.Error
+	if (want == 0 && err != nil) || (want > 0 && (!errors.As(err, &limited) || limited.RetryAfter != want)) {
+		t.Fatalf("reserve: wait %s, error %v, want wait %s", limited.RetryAfter, err, want)
 	}
 }

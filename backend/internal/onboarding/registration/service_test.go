@@ -42,8 +42,8 @@ func TestRegistrationCreatesTenantOwnerCredentialAndConfirmationBeforeSending(t 
 	if mailer.recipient != "Owner@Example.COM" || mailer.token == "" || !store.createdBeforeSend {
 		t.Fatalf("mailer call = recipient %q token %q createdBeforeSend %t", mailer.recipient, mailer.token, store.createdBeforeSend)
 	}
-	if store.recordedScope != "register" || string(store.recordedKeys["email"]) != "register:email:owner@example.com" || string(store.recordedKeys["ip"]) != "register:ip:192.0.2.10" {
-		t.Fatalf("rate limit record = %q %#v", store.recordedScope, store.recordedKeys)
+	if store.recordedScope != "register" || string(store.recordedBuckets["email"].KeyHash) != "register:email:owner@example.com" || string(store.recordedBuckets["ip"].KeyHash) != "register:ip:192.0.2.10" {
+		t.Fatalf("rate limit record = %q %#v", store.recordedScope, store.recordedBuckets)
 	}
 }
 
@@ -136,7 +136,7 @@ type registrationStoreStub struct {
 	mailer            *registrationMailerStub
 	createdBeforeSend bool
 	recordedScope     string
-	recordedKeys      map[string][]byte
+	recordedBuckets   map[string]ratelimit.Bucket
 	releasedAttempts  int
 }
 
@@ -151,11 +151,11 @@ func (stub *registrationStoreStub) CreateRegistration(_ context.Context, registr
 	return stub.createErr
 }
 
-func (stub *registrationStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, _ ratelimit.Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+func (stub *registrationStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, buckets map[string]ratelimit.Bucket, now func() time.Time) ([]int64, time.Duration, error) {
 	at := now()
 	stub.recordedScope = scope
-	stub.recordedKeys = keys
-	for dimension := range keys {
+	stub.recordedBuckets = buckets
+	for dimension := range buckets {
 		if len(stub.events[dimension]) >= 5 {
 			return nil, stub.events[dimension][4].Add(15 * time.Minute).Sub(at), nil
 		}

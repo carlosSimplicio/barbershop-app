@@ -17,8 +17,18 @@ func AuthenticationPolicy() Policy {
 	return Policy{{Limit: 5, Window: 15 * time.Minute}, {Limit: 10, Window: time.Hour}, {Limit: 20, Window: 24 * time.Hour}}
 }
 
+type Dimension struct {
+	Identifier string
+	Policy     Policy
+}
+
+type Bucket struct {
+	KeyHash []byte
+	Policy  Policy
+}
+
 type Store interface {
-	ReserveRateLimitEvents(context.Context, string, Policy, map[string][]byte, func() time.Time) ([]int64, time.Duration, error)
+	ReserveRateLimitEvents(context.Context, string, map[string]Bucket, func() time.Time) ([]int64, time.Duration, error)
 	ReleaseRateLimitEvents(context.Context, []int64) error
 }
 
@@ -51,11 +61,22 @@ func (limiter *Limiter) Reserve(ctx context.Context, scope string, policy Policy
 
 // ReserveWithClock evaluates the window at the decision under the store's locks.
 func (limiter *Limiter) ReserveWithClock(ctx context.Context, scope string, policy Policy, identifiers map[string]string, now func() time.Time) (*Reservation, error) {
-	keys := make(map[string][]byte, len(identifiers))
-	for dimension, value := range identifiers {
-		keys[dimension] = limiter.keys.Key(keyDomain(scope, dimension), value)
+	dimensions := make(map[string]Dimension, len(identifiers))
+	for dimension, identifier := range identifiers {
+		dimensions[dimension] = Dimension{Identifier: identifier, Policy: policy}
 	}
-	eventIDs, retryAfter, err := limiter.store.ReserveRateLimitEvents(ctx, scope, policy, keys, now)
+	return limiter.ReserveDimensionsWithClock(ctx, scope, dimensions, now)
+}
+
+func (limiter *Limiter) ReserveDimensionsWithClock(ctx context.Context, scope string, dimensions map[string]Dimension, now func() time.Time) (*Reservation, error) {
+	buckets := make(map[string]Bucket, len(dimensions))
+	for dimension, quota := range dimensions {
+		buckets[dimension] = Bucket{
+			KeyHash: limiter.keys.Key(keyDomain(scope, dimension), quota.Identifier),
+			Policy:  quota.Policy,
+		}
+	}
+	eventIDs, retryAfter, err := limiter.store.ReserveRateLimitEvents(ctx, scope, buckets, now)
 	if err != nil {
 		return nil, err
 	}

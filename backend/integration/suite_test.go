@@ -209,12 +209,11 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, messages, trustedOrigin)
 	passwordRecoveryVerification := passwordrecovery.NewPasswordRecoveryVerificationService(authStore, passwords)
 	publicAvailabilityStore := availability.NewPostgresStore(integrationPool)
-	publicAvailabilityLimiter := ratelimit.New(rateLimitStore, rateKeys)
-	publicAvailability := availability.NewService(publicAvailabilityStore, publicAvailabilityLimiter, entitlementService, availabilityClock)
+	publicLimiter := ratelimit.New(rateLimitStore, rateKeys)
+	publicAvailability := availability.NewService(publicAvailabilityStore, publicLimiter, entitlementService, availabilityClock)
 	appointmentStore := appointments.NewPostgresStore(integrationPool)
 	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, availabilityClock)
-	appointmentLimiter := ratelimit.New(rateLimitStore, rateKeys)
-	appointmentCreation := appointments.NewCreationService(appointmentStore, appointmentLimiter, rateKeys, entitlementService, availabilityClock)
+	appointmentCreation := appointments.NewCreationService(appointmentStore, publicLimiter, rateKeys, entitlementService, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
