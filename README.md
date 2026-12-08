@@ -226,5 +226,6 @@ O frontend consulta a API Go no servidor por `API_INTERNAL_URL`; `PUBLIC_APP_URL
 fornece a origem HTTPS canônica. O Compose injeta ambas em runtime; fora dele,
 configure-as no ambiente do processo Next.js ou em `frontend/.env.local`.
 São origens sem credenciais, caminho, query ou fragmento, validadas no startup.
-A página mostra os dados opcionais preenchidos e permanece identificável após
-expiração do trial; disponibilidade e agendamento público continuam pendentes.
+A página mostra os dados opcionais preenchidos. Com agenda ativa, é possível
+consultar horários e reservar. A seção “Meus agendamentos” consulta reservas
+futuras pelo telefone e permanece disponível após a expiração do trial.

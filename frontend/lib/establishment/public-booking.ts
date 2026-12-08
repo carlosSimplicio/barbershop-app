@@ -10,7 +10,8 @@ export type BookingCatalog =
 
 export function publicBookingEndpoint(
   slug: string,
-  resource: "booking-options" | "availability" | "appointments",
+  resource:
+    "booking-options" | "availability" | "appointments" | "appointments/lookup",
 ): `/api/v1/${string}` {
   return `/api/v1/public/establishments/${encodeURIComponent(slug)}/${resource}`;
 }
@@ -43,11 +44,21 @@ function isBookableService(value: unknown): value is BookableService {
 function isBookableIdentity(value: unknown) {
   return (
     isRecord(value) &&
-    typeof value.id === "string" &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value.id) &&
+    isBookingID(value.id) &&
     typeof value.name === "string" &&
     value.name.trim() !== ""
   );
+}
+
+export function isBookingID(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+export function isBookingPhoneComplete(value: string): boolean {
+  return /^\d{10,11}$/.test(value.replace(/\D/g, ""));
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,7 +83,7 @@ export function isBookingDate(value: string): boolean {
   );
 }
 
-function isBookingInstant(value: unknown): value is string {
+export function isBookingInstant(value: unknown): value is string {
   return (
     typeof value === "string" &&
     /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(

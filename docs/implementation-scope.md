@@ -410,16 +410,17 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar agendamento com exatamente um serviço e um profissional.
 - [x] Copiar snapshots de preço e duração do serviço para o agendamento.
 - [x] Proteger criação contra submissões duplicadas e condições de corrida.
-- [ ] Permitir consulta dos próprios agendamentos mediante telefone, sem conta, OTP, SMS ou WhatsApp.
-- [ ] Na consulta pública, retornar somente agendamentos futuros `scheduled` e dados mínimos para identificação e ação.
+- [x] Permitir consulta pública de próximos agendamentos pelo telefone, sem conta, OTP, SMS ou WhatsApp, inclusive quando a criação estiver indisponível.
+- [x] Na API de consulta pública, retornar somente agendamentos futuros `scheduled`, com ID, serviço, profissional, início e fuso do estabelecimento.
 - [x] Limitar a consulta de horários por IP e uniformizar a resposta para estabelecimento ausente, não publicável ou par inelegível.
 - [x] Aplicar rate limiting por IP, identificadores não previsíveis e respostas resistentes a enumeração na criação pública.
-- [ ] Aplicar a proteção contra abuso e enumeração na consulta e nas alterações públicas de agendamentos.
+- [x] Aplicar cotas de IP e telefone, escopo por estabelecimento e respostas uniformes na consulta pública.
+- [ ] Aplicar a proteção contra abuso e enumeração no cancelamento e no reagendamento públicos.
 - [ ] Permitir cancelamento do cliente sem exigir motivo, antes do início e dentro do prazo configurado.
 - [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.
 - [ ] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
 - [ ] Preservar snapshots originais de preço e duração no reagendamento.
-- [ ] Não expor histórico concluído, cancelado, `no_show` ou passado pela consulta pública.
+- [x] Excluir histórico concluído, cancelado, `no_show` ou passado da consulta pública.
 - [x] Manter a página informativa identificável após expiração do trial, com mensagem de agenda indisponível quando o direito à agenda expirar.
 - [x] Bloquear a consulta de disponibilidade sem direito ativo à agenda e preservar o perfil público informativo.
 - [x] Bloquear a criação pública de agendamentos sem direito ativo à agenda.
@@ -581,7 +582,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Distinguir claramente tempo total, aplicação e banco sem dupla contagem.
 - [x] Usar relógio monotônico e milissegundos consistentemente.
 - [ ] Implementar históricos de auditoria exigidos para agenda, estados, valores, despesas e anulações.
-- [ ] Manter logs do Caddy sem telefone, segredo ou parâmetros sensíveis.
+- [x] Excluir queries de URLs e os cabeçalhos `Referer` e `Location` dos logs de acesso e erro do Caddy.
+- [ ] Revisar os demais campos dos logs do Caddy antes de operar fluxos com dados sensíveis em produção.
 - [x] Configurar rotação de todos os containers com `max-size: 10m` e `max-file: 5`.
 - [x] Usar somente `stdout` e `stderr`, sem arquivos de log internos aos containers.
 
@@ -623,7 +625,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar infraestrutura de integração do backend com Testcontainers, PostgreSQL real, migrations Goose e servidor HTTP TLS descartável.
 - [x] Cobrir por integração os fluxos entregues de health check, cadastro e confirmação do proprietário, autenticação, sessão, consulta do estabelecimento e troca obrigatória de senha do profissional.
 - [ ] Cobrir prioritariamente isolamento de tenant, autorização, autenticação e política de assinatura.
-- [x] Cobrir a consulta pública, o snapshot e a concorrência da cota com HTTP e PostgreSQL real.
+- [x] Cobrir a disponibilidade pública, o snapshot e a concorrência da cota com HTTP e PostgreSQL real.
+- [x] Cobrir a consulta pública por telefone, isolamento, snapshot, paginação e cotas com HTTP e PostgreSQL real. Verificar a interface de consulta com Vitest.
 - [ ] Cobrir concorrência na gravação e transições de agendamento.
 - [ ] Cobrir receitas, despesas, comissões, arredondamento, anulação e indicadores.
 - [ ] Cobrir validação de dados, estados vazios e comportamento dos componentes críticos.

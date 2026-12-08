@@ -34,13 +34,14 @@ func (stub *recoveryStoreStub) ReplacePasswordRecoveryToken(_ context.Context, u
 
 type recoveryRateStoreStub struct {
 	denyDimension string
-	keys          map[string][]byte
+	buckets       map[string]ratelimit.Bucket
 	scope         string
 }
 
-func (stub *recoveryRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, _ ratelimit.Policy, keys map[string][]byte, _ func() time.Time) ([]int64, time.Duration, error) {
-	stub.scope, stub.keys = scope, keys
-	if _, present := keys[stub.denyDimension]; stub.denyDimension != "" && present {
+func (stub *recoveryRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, buckets map[string]ratelimit.Bucket, _ func() time.Time) ([]int64, time.Duration, error) {
+	stub.scope = scope
+	stub.buckets = buckets
+	if _, present := buckets[stub.denyDimension]; stub.denyDimension != "" && present {
 		return nil, time.Minute, nil
 	}
 	return []int64{1, 2}, 0, nil
@@ -80,9 +81,9 @@ func TestPasswordRecoveryRequestUsesSeparateIPAndNormalizedEmailRateKeys(t *test
 			_, err = service.Request(context.Background(), " OWNER@Example.Test ", "192.0.2.1")
 			var limited ratelimit.Error
 			if !errors.As(err, &limited) || store.lookedUp || rates.scope != "password-recovery" ||
-				!bytes.Equal(rates.keys["email"], keys.Key("password-recovery:email", "owner@example.test")) ||
-				!bytes.Equal(rates.keys["ip"], keys.Key("password-recovery:ip", "192.0.2.1")) {
-				t.Fatalf("error = %v, lookup = %t, scope = %q, keys = %#v", err, store.lookedUp, rates.scope, rates.keys)
+				!bytes.Equal(rates.buckets["email"].KeyHash, keys.Key("password-recovery:email", "owner@example.test")) ||
+				!bytes.Equal(rates.buckets["ip"].KeyHash, keys.Key("password-recovery:ip", "192.0.2.1")) {
+				t.Fatalf("error = %v, lookup = %t, scope = %q, keys = %#v", err, store.lookedUp, rates.scope, rates.buckets)
 			}
 		})
 	}

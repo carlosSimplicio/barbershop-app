@@ -148,6 +148,78 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 	return i, err
 }
 
+const listPublicAppointmentLookup = `-- name: ListPublicAppointmentLookup :many
+SELECT appointment.id, appointment.starts_at, service.name AS service_name, professional.name AS professional_name
+FROM (
+    SELECT reservation.id, reservation.starts_at, reservation.service_id, reservation.professional_id, reservation.establishment_id
+    FROM appointments AS reservation
+    WHERE reservation.establishment_id = $1
+      AND reservation.client_id = (
+          SELECT client.id FROM clients AS client
+          WHERE client.establishment_id = $1
+            AND client.normalized_phone = $2
+      )
+      AND reservation.state = 'scheduled'
+      AND reservation.starts_at > $3::timestamptz
+      AND (reservation.starts_at, reservation.id) > ($4::timestamptz, $5::uuid)
+    ORDER BY reservation.starts_at, reservation.id
+    LIMIT $6
+) AS appointment
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+ORDER BY appointment.starts_at, appointment.id
+`
+
+type ListPublicAppointmentLookupParams struct {
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	NormalizedPhone string             `json:"normalized_phone"`
+	ReferenceTime   pgtype.Timestamptz `json:"reference_time"`
+	CursorStart     pgtype.Timestamptz `json:"cursor_start"`
+	CursorID        pgtype.UUID        `json:"cursor_id"`
+	PageSize        int32              `json:"page_size"`
+}
+
+type ListPublicAppointmentLookupRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	ServiceName      string             `json:"service_name"`
+	ProfessionalName string             `json:"professional_name"`
+}
+
+func (q *Queries) ListPublicAppointmentLookup(ctx context.Context, arg ListPublicAppointmentLookupParams) ([]ListPublicAppointmentLookupRow, error) {
+	rows, err := q.db.Query(ctx, listPublicAppointmentLookup,
+		arg.EstablishmentID,
+		arg.NormalizedPhone,
+		arg.ReferenceTime,
+		arg.CursorStart,
+		arg.CursorID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicAppointmentLookupRow{}
+	for rows.Next() {
+		var i ListPublicAppointmentLookupRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartsAt,
+			&i.ServiceName,
+			&i.ProfessionalName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listScheduledAppointmentImpact = `-- name: ListScheduledAppointmentImpact :many
 SELECT id
 FROM appointments

@@ -25,8 +25,8 @@ func TestEmailConfirmationRequestReplacesAndSendsForPendingOwner(t *testing.T) {
 	if accounts.normalizedEmail != "owner@example.com" || confirmations.userID != "user-1" || confirmations.recipient != "Owner@Example.COM" {
 		t.Fatalf("account lookup/send = %#v / %#v", accounts, confirmations)
 	}
-	if rates.recordedScope != "email-confirmation" || string(rates.recordedKeys["email"]) != "email-confirmation:email:owner@example.com" || string(rates.recordedKeys["ip"]) != "email-confirmation:ip:192.0.2.20" {
-		t.Fatalf("rate record = %q %#v", rates.recordedScope, rates.recordedKeys)
+	if rates.recordedScope != "email-confirmation" || string(rates.recordedBuckets["email"].KeyHash) != "email-confirmation:email:owner@example.com" || string(rates.recordedBuckets["ip"].KeyHash) != "email-confirmation:ip:192.0.2.20" {
+		t.Fatalf("rate record = %q %#v", rates.recordedScope, rates.recordedBuckets)
 	}
 }
 
@@ -139,20 +139,20 @@ func (stub *confirmationRequesterStub) Request(_ context.Context, userID, recipi
 }
 
 type confirmationRateStoreStub struct {
-	events        map[string][]time.Time
-	recordedScope string
-	recordedKeys  map[string][]byte
+	events          map[string][]time.Time
+	recordedScope   string
+	recordedBuckets map[string]ratelimit.Bucket
 }
 
 func newConfirmationRateStoreStub() *confirmationRateStoreStub {
 	return &confirmationRateStoreStub{events: make(map[string][]time.Time)}
 }
 
-func (stub *confirmationRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, _ ratelimit.Policy, keys map[string][]byte, now func() time.Time) ([]int64, time.Duration, error) {
+func (stub *confirmationRateStoreStub) ReserveRateLimitEvents(_ context.Context, scope string, buckets map[string]ratelimit.Bucket, now func() time.Time) ([]int64, time.Duration, error) {
 	at := now()
 	stub.recordedScope = scope
-	stub.recordedKeys = keys
-	for dimension := range keys {
+	stub.recordedBuckets = buckets
+	for dimension := range buckets {
 		if len(stub.events[dimension]) >= 5 {
 			return nil, stub.events[dimension][4].Add(15 * time.Minute).Sub(at), nil
 		}

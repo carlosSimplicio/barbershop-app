@@ -607,6 +607,36 @@ type PublicAppointmentInput struct {
 	TimeZone string `json:"time_zone"`
 }
 
+// PublicAppointmentLookupInput defines model for PublicAppointmentLookupInput.
+type PublicAppointmentLookupInput struct {
+	// Cursor Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+	Cursor *string `json:"cursor,omitempty"`
+
+	// Phone Telefone brasileiro fixo ou celular com DDD.
+	Phone string `json:"phone"`
+}
+
+// PublicAppointmentLookupItem defines model for PublicAppointmentLookupItem.
+type PublicAppointmentLookupItem struct {
+	Id               openapi_types.UUID `json:"id"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceName      string             `json:"service_name"`
+
+	// StartsAt Início em UTC.
+	StartsAt time.Time `json:"starts_at"`
+}
+
+// PublicAppointmentLookupResponse defines model for PublicAppointmentLookupResponse.
+type PublicAppointmentLookupResponse struct {
+	Appointments []PublicAppointmentLookupItem `json:"appointments"`
+
+	// NextCursor Cursor opaco da próxima página, omitido na última página.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
 // PublicAppointmentTerms defines model for PublicAppointmentTerms.
 type PublicAppointmentTerms struct {
 	DurationMinutes int32 `json:"duration_minutes"`
@@ -880,6 +910,9 @@ type PutProfessionalWeeklyScheduleJSONRequestBody = ProfessionalWeeklyScheduleRe
 // PostPublicAppointmentJSONRequestBody defines body for PostPublicAppointment for application/json ContentType.
 type PostPublicAppointmentJSONRequestBody = PublicAppointmentInput
 
+// PostPublicAppointmentLookupJSONRequestBody defines body for PostPublicAppointmentLookup for application/json ContentType.
+type PostPublicAppointmentLookupJSONRequestBody = PublicAppointmentLookupInput
+
 // PostServicesJSONRequestBody defines body for PostServices for application/json ContentType.
 type PostServicesJSONRequestBody = CreateServiceRequest
 
@@ -1105,6 +1138,9 @@ type ServerInterface interface {
 	// PostPublicAppointment Confirma um agendamento público
 	// (POST /public/establishments/{slug}/appointments)
 	PostPublicAppointment(c *gin.Context, slug string)
+	// PostPublicAppointmentLookup Consulta os próximos agendamentos públicos pelo telefone
+	// (POST /public/establishments/{slug}/appointments/lookup)
+	PostPublicAppointmentLookup(c *gin.Context, slug string)
 	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
 	// (GET /public/establishments/{slug}/availability)
 	GetPublicEstablishmentAvailability(c *gin.Context, slug string)
@@ -1801,6 +1837,31 @@ func (siw *ServerInterfaceWrapper) PostPublicAppointment(c *gin.Context) {
 	siw.Handler.PostPublicAppointment(c, slug)
 }
 
+// PostPublicAppointmentLookup operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicAppointmentLookup(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicAppointmentLookup(c, slug)
+}
+
 // GetPublicEstablishmentAvailability operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Context) {
 
@@ -2080,6 +2141,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments", wrapper.PostPublicAppointment)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/lookup", wrapper.PostPublicAppointmentLookup)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
