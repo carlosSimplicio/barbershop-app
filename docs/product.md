@@ -51,7 +51,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Quando trial ou assinatura expirar, preserve todos os dados e coloque o painel em modo somente leitura.
 - Com acesso expirado, permita autenticação, consulta dos dados e assinatura/renovação, mas bloqueie demais alterações.
 - A página pública pode continuar identificando o estabelecimento, mas não oferece nem aceita novos agendamentos até a reativação.
-- Preserve agendamentos futuros criados antes da expiração; não os cancele nem exclua automaticamente.
+- Preserve agendamentos futuros criados antes da expiração. A consulta pública por telefone continua disponível para agendamentos futuros em estabelecimentos publicáveis.
 - Enquanto o acesso estiver expirado, esses agendamentos ficam congelados e não podem ser cancelados, reagendados, concluídos ou alterados por cliente, profissional ou proprietário.
 - Ao reativar a assinatura, restaure o acesso normal aos agendamentos preservados.
 - Agendamentos cuja data passou durante a expiração continuam como `scheduled`; não aplique transição automática.
@@ -80,9 +80,9 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Em novo agendamento público, se o telefone já identificar um cliente, vincule o agendamento ao cadastro existente e não sobrescreva seu nome com o valor recebido.
 - Não revele no fluxo público se o nome informado diverge do cadastro; correções de nome ocorrem somente no painel autorizado.
 - Para reencontrar seus agendamentos, o cliente informa novamente o telefone na página pública do estabelecimento.
-- A consulta pública retorna somente agendamentos futuros em estado `scheduled` naquele estabelecimento e apenas os dados necessários para identificar, cancelar ou reagendar o horário.
+- A API pública consulta somente agendamentos `scheduled` daquele cliente no estabelecimento, com início estritamente posterior ao horário do servidor. Retorna o fuso IANA e, por agendamento, apenas identificador, nomes do serviço e do profissional e início em UTC. As páginas têm até 20 itens em ordem de início e identificador. Telefones sem cadastro e cadastros sem próximos agendamentos retornam a mesma lista vazia.
 - Não exponha ao cliente, por telefone, atendimentos concluídos, cancelados, `no_show` ou horários já passados; esse histórico permanece no painel autenticado.
-- Proteja o fluxo contra enumeração e abuso sem adicionar confirmação visível; use rate limiting e identificadores não previsíveis.
+- A consulta limita cada IP a 10 buscas por minuto e 60 por hora entre estabelecimentos e cada telefone a cinco buscas em 15 minutos no mesmo estabelecimento. Cada página conta como busca, inclusive quando o resultado é vazio.
 - Não há fluxo automatizado de exclusão ou anonimização no MVP. Não remova dados pessoais de forma improvisada.
 
 ## Localização
@@ -204,7 +204,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 
 - Quando houver histórico, desative profissionais e serviços em vez de excluí-los.
 - A API permite ao proprietário com acesso gravável desativar profissionais do próprio estabelecimento. A transição preserva perfil, e-mail e hash, incrementa a versão da credencial e revoga imediatamente todas as sessões em uma transação, impedindo novos logins. Repetir a desativação de um inativo retorna seu registro sem novos efeitos. O painel oferece confirmação de desativação identificando o profissional e avisando que suas sessões serão encerradas. Cancelar não grava; sucesso atualiza lista e editor sem excluir o cadastro. Falhas exibem erro e permitem cancelar, fechar ou tentar novamente explicitamente, sem consulta de confirmação ou repetição automática. A API de reativação recebe senha temporária válida, inclusive igual ao valor anterior, mas gera novo hash com salt próprio, incrementa versão e revoga sessões anteriores atomicamente. A reativação exige nova troca pelo profissional após login restrito; tentar reativar ativo retorna conflito sem alterar credencial ou sessões. O painel oferece reativação somente para inativo, com confirmação e senha temporária pelas mesmas regras do cadastro, sem exigir diferença da anterior. Sucesso confirmado atualiza lista e editor e limpa a senha; cancelar ou sair do formulário também a remove. Conflito não anuncia sucesso da credencial. Após erro de rede ou `5xx`, a senha permanece apenas em memória para nova tentativa explícita e é descartada ao cancelar ou sair. Nenhuma consulta de confirmação ou reativação é executada automaticamente.
-- Itens inativos não aparecem em novos agendamentos públicos, mas permanecem em consultas históricas.
+- Itens inativos ficam fora de novos agendamentos públicos e permanecem disponíveis em consultas históricas. Reservas futuras já agendadas continuam na consulta pública por telefone mesmo quando o serviço, o profissional ou o vínculo está inativo.
 - Desativar ou reativar serviço/profissional preserva os vínculos já configurados. A configuração de vínculos permanece permitida para cadastros inativos, mas não os ativa nem habilita novos agendamentos enquanto qualquer cadastro estiver inativo.
 - Ao remover uma associação entre profissional e serviço, impeça somente novos agendamentos para esse par e preserve agendamentos existentes.
 - Preserve referências e snapshots necessários para interpretar agenda e financeiro antigos.

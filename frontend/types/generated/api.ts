@@ -266,6 +266,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/establishments/{slug}/appointments/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consulta os próximos agendamentos públicos pelo telefone
+         * @description Exige origem confiável. O telefone e o cursor vão no corpo JSON de até 1 KiB. Cada IP pode enviar até 10 buscas válidas por minuto e 60 por hora entre estabelecimentos. Cada telefone pode ser consultado até 5 vezes em 15 minutos no mesmo estabelecimento.
+         */
+        post: operations["postPublicAppointmentLookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/establishments/{slug}/booking-options": {
         parameters: {
             query?: never;
@@ -932,6 +952,30 @@ export interface components {
             label: string;
             /** Format: uri */
             url: string;
+        };
+        PublicAppointmentLookupInput: {
+            /** @description Telefone brasileiro fixo ou celular com DDD. */
+            phone: string;
+            /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
+            cursor?: string;
+        };
+        PublicAppointmentLookupResponse: {
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            appointments: components["schemas"]["PublicAppointmentLookupItem"][];
+            /** @description Cursor opaco da próxima página, omitido na última página. */
+            next_cursor?: string;
+        };
+        PublicAppointmentLookupItem: {
+            /** Format: uuid */
+            id: string;
+            service_name: string;
+            professional_name: string;
+            /**
+             * Format: date-time
+             * @description Início em UTC.
+             */
+            starts_at: string;
         };
         PublicAppointmentInput: {
             /**
@@ -1658,6 +1702,94 @@ export interface operations {
                 };
             };
             /** @description Falha interna ao confirmar a reserva */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postPublicAppointmentLookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAppointmentLookupInput"];
+            };
+        };
+        responses: {
+            /** @description Próximas reservas agendadas ou lista vazia quando não há reservas correspondentes */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentLookupResponse"];
+                };
+            };
+            /** @description Corpo da solicitação inválido */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origem não confiável. Código csrf_failed. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Estabelecimento ausente ou não publicável. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP ou do telefone esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna ao consultar as reservas */
             500: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

@@ -115,6 +115,10 @@ func (handler *Handler) PostPublicAppointment(httpContext *gin.Context, slug str
 	handler.appointments.PostAppointment(httpContext, slug)
 }
 
+func (handler *Handler) PostPublicAppointmentLookup(httpContext *gin.Context, slug string) {
+	handler.appointments.PostLookup(httpContext, slug)
+}
+
 func (handler *Handler) GetPublicEstablishmentLogo(httpContext *gin.Context, slug string, _ api.GetPublicEstablishmentLogoParams) {
 	handler.establishment.GetPublicEstablishmentLogo(httpContext, slug)
 }

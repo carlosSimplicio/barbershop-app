@@ -514,6 +514,94 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /public/establishments/{slug}/appointments/lookup:
+    post:
+      operationId: postPublicAppointmentLookup
+      summary: Consulta os próximos agendamentos públicos pelo telefone
+      description: Exige origem confiável. O telefone e o cursor vão no corpo JSON de até 1 KiB. Cada IP pode enviar até 10 buscas válidas por minuto e 60 por hora entre estabelecimentos. Cada telefone pode ser consultado até 5 vezes em 15 minutos no mesmo estabelecimento.
+      tags: [public-establishment]
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicAppointmentLookupInput"
+      responses:
+        "200":
+          description: Próximas reservas agendadas ou lista vazia quando não há reservas correspondentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointmentLookupResponse"
+        "400":
+          description: Corpo da solicitação inválido
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Origem não confiável. Código csrf_failed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Estabelecimento ausente ou não publicável. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Cota do IP ou do telefone esgotada. Código rate_limited.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Falha interna ao consultar as reservas
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/establishments/{slug}/booking-options:
     get:
       operationId: getPublicBookingOptions
@@ -2115,6 +2203,53 @@ components:
         url:
           type: string
           format: uri
+    PublicAppointmentLookupInput:
+      type: object
+      additionalProperties: false
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          description: Telefone brasileiro fixo ou celular com DDD.
+        cursor:
+          type: string
+          minLength: 1
+          maxLength: 75
+          description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    PublicAppointmentLookupResponse:
+      type: object
+      additionalProperties: false
+      required: [time_zone, appointments]
+      properties:
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        appointments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PublicAppointmentLookupItem"
+        next_cursor:
+          type: string
+          minLength: 1
+          maxLength: 75
+          description: Cursor opaco da próxima página, omitido na última página.
+    PublicAppointmentLookupItem:
+      type: object
+      additionalProperties: false
+      required: [id, service_name, professional_name, starts_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        professional_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+          description: Início em UTC.
     PublicAppointmentInput:
       type: object
       additionalProperties: false

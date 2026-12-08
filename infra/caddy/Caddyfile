@@ -1,5 +1,19 @@
+(safe_request_log) {
+	format filter {
+		wrap json
+		fields {
+			request>uri regexp "[?].*$" ""
+			request>headers>Referer delete
+			resp_headers>Location delete
+		}
+	}
+}
+
 {
 	admin localhost:2019
+	log default {
+		import safe_request_log
+	}
 }
 
 {$APP_ADDRESS} {
@@ -21,6 +35,6 @@
 
 	log {
 		output stdout
-		format json
+		import safe_request_log
 	}
 }

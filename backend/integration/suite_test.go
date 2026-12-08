@@ -214,6 +214,8 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	appointmentStore := appointments.NewPostgresStore(integrationPool)
 	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, availabilityClock)
 	appointmentCreation := appointments.NewCreationService(appointmentStore, publicLimiter, rateKeys, entitlementService, availabilityClock)
+	appointmentLookupQuota := appointments.NewLookupRateLimit(publicLimiter, availabilityClock)
+	appointmentLookup := appointments.NewLookupService(appointmentStore, appointmentLookupQuota, rateKeys, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -225,7 +227,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
 		availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns),
-		appointments.NewHandler(bookingOptions, appointmentCreation),
+		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -54,3 +54,26 @@ WHERE establishment_id = sqlc.arg(establishment_id)
   AND state = 'scheduled'
   AND tstzrange(starts_at, ends_at, '[)') && tstzrange(sqlc.arg(starts_at)::timestamptz, sqlc.arg(ends_at)::timestamptz, '[)')
 ORDER BY id;
+
+-- name: ListPublicAppointmentLookup :many
+SELECT appointment.id, appointment.starts_at, service.name AS service_name, professional.name AS professional_name
+FROM (
+    SELECT reservation.id, reservation.starts_at, reservation.service_id, reservation.professional_id, reservation.establishment_id
+    FROM appointments AS reservation
+    WHERE reservation.establishment_id = sqlc.arg(establishment_id)
+      AND reservation.client_id = (
+          SELECT client.id FROM clients AS client
+          WHERE client.establishment_id = sqlc.arg(establishment_id)
+            AND client.normalized_phone = sqlc.arg(normalized_phone)
+      )
+      AND reservation.state = 'scheduled'
+      AND reservation.starts_at > sqlc.arg(reference_time)::timestamptz
+      AND (reservation.starts_at, reservation.id) > (sqlc.arg(cursor_start)::timestamptz, sqlc.arg(cursor_id)::uuid)
+    ORDER BY reservation.starts_at, reservation.id
+    LIMIT sqlc.arg(page_size)
+) AS appointment
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+ORDER BY appointment.starts_at, appointment.id;
