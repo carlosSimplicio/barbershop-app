@@ -43,6 +43,8 @@ export type ReschedulingFailure =
 export type ReschedulingResult<T> =
   { state: "ready"; value: T } | ReschedulingFailure;
 
+const reschedulingRequestTimeoutMs = 12_000;
+
 export function getReschedulingOptions(
   slug: string,
   input: OptionsInput,
@@ -77,7 +79,6 @@ export function getReschedulingAvailability(
       if (
         !isRecord(value) ||
         value.date !== input.date ||
-        value.time_zone !== timeZone ||
         !isBookingTerms(value.terms)
       ) {
         return false;
@@ -90,6 +91,7 @@ export function getReschedulingAvailability(
         )
       );
     },
+    timeZone,
   );
 }
 
@@ -104,12 +106,7 @@ export function confirmRescheduling(
     input,
     signal,
     (value): value is ReschedulingConfirmation => {
-      if (
-        !isRecord(value) ||
-        value.time_zone !== input.time_zone ||
-        !isReservation(value.reservation)
-      )
-        return false;
+      if (!isRecord(value) || !isReservation(value.reservation)) return false;
       const { reservation } = value;
       return (
         reservation.id === input.appointment_id &&
@@ -121,6 +118,7 @@ export function confirmRescheduling(
         reservation.duration_minutes === input.expected_duration_minutes
       );
     },
+    input.time_zone,
   );
 }
 
@@ -130,6 +128,7 @@ async function requestRescheduling<T>(
   input: object,
   signal: AbortSignal,
   isExpected: (value: unknown) => value is T,
+  expectedTimeZone?: string,
 ): Promise<ReschedulingResult<T>> {
   try {
     const result = await publicApiFetch<unknown>(
@@ -139,9 +138,23 @@ async function requestRescheduling<T>(
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(reschedulingRequestTimeoutMs),
+        ]),
       },
     );
+    // Times are rendered in the zone loaded with the options; a response in
+    // another zone means the reservation must be looked up again.
+    if (
+      expectedTimeZone !== undefined &&
+      result.state === "success" &&
+      result.status === 200 &&
+      isRecord(result.data) &&
+      result.data.time_zone !== expectedTimeZone
+    ) {
+      return { state: "changed" };
+    }
     if (
       result.state === "success" &&
       result.status === 200 &&

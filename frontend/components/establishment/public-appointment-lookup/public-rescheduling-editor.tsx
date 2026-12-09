@@ -358,21 +358,21 @@ function ReschedulingForm({
       {visibleFailure ? (
         <ReschedulingFeedback failure={visibleFailure} />
       ) : null}
-      {day && (day.state === "limited" || day.state === "error") ? (
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setFailure(undefined);
-            retryHours(false);
-          }}
-        >
-          Consultar horários novamente
-        </Button>
-      ) : null}
       <ModalActions>
         <Button variant="secondary" disabled={submitting} onClick={onClose}>
           Voltar
         </Button>
+        {day && (day.state === "limited" || day.state === "error") ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setFailure(undefined);
+              retryHours(false);
+            }}
+          >
+            Consultar horários
+          </Button>
+        ) : null}
         {visibleFailure && mustReopen(visibleFailure) ? (
           <Button onClick={onRefresh}>Voltar à consulta</Button>
         ) : null}

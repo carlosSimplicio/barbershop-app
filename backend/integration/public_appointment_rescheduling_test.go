@@ -518,3 +518,48 @@ func TestPublicReschedulingOptionsIsolateTenantAndApplyQuotaAfterValidation(t *t
 		t.Fatalf("Retry-After = %q, want 60", response.Header.Get("Retry-After"))
 	}
 }
+
+func TestPublicReschedulingReplayAfterTimeZoneChangeAsksToReload(t *testing.T) {
+	fixture := newPublicReschedulingFixture(t)
+	input := fixture.confirmationInput(t, fixture.now.Add(time.Hour))
+	assertStatus(t, fixture.postRescheduling(t, input), http.StatusOK)
+	// The product forbids this change once a reservation exists; the guard keeps
+	// a replay from returning data the client cannot render in its zone.
+	runLookupSQL(t, "UPDATE establishments SET time_zone = 'America/Manaus' WHERE id = $1", fixture.pair.establishmentID)
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusConflict, "time_zone_changed")
+	assertReschedulingState(t, fixture, 1, fixture.now.Add(time.Hour))
+}
+
+func TestPublicReschedulingConcurrentKeyReuseForAnotherAppointmentIsAConflict(t *testing.T) {
+	fixture := newPublicReschedulingFixture(t)
+	otherBooking := maps.Clone(fixture.input)
+	otherBooking["operation_key"], otherBooking["starts_at"] = uuid.NewString(), fixture.now.Add(2*time.Hour).Format(time.RFC3339)
+	other := decodePublicAppointment(t, fixture.post(t, otherBooking))["id"].(string)
+	input := fixture.confirmationInput(t, fixture.now.Add(time.Hour))
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	// An uncommitted revision for another appointment holds the key, as a
+	// concurrent request that has not committed yet would.
+	tx, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, `INSERT INTO appointment_reschedule_revisions (
+			establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest, previous_version, new_version,
+			previous_starts_at, previous_ends_at, previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
+			new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes)
+		SELECT establishment_id, id, client_id, now(), $2, '\x00', 0, 1,
+			starts_at, ends_at, service_id, professional_id, price_cents, duration_minutes,
+			starts_at, ends_at, service_id, professional_id, price_cents, duration_minutes
+		FROM appointments WHERE id = $1`, other, input["operation_key"]); err != nil {
+		t.Fatal(err)
+	}
+	pending := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
+	waitForBlockedDatabaseQuery(t, ctx, "RecordAppointmentReschedule")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertScheduleError(t, finishScheduleRequest(t, ctx, pending), http.StatusConflict, "operation_conflict")
+	assertReschedulingState(t, fixture, 0, fixture.now.Add(15*time.Minute))
+}

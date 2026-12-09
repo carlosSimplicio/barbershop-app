@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const reschedulingRevisionKeyConstraint = "appointment_reschedule_revisions_pkey"
+
 type lockedReschedulingTarget struct {
 	tenant               pgtype.UUID
 	profile              establishment.PublicEstablishment
@@ -57,6 +59,11 @@ func rescheduleInTransaction(ctx context.Context, tx pgx.Tx, slug string, input 
 		}
 		if current.State != "scheduled" || operation.NewVersion != current.ScheduleVersion {
 			return ReschedulingConfirmation{}, errReschedulingVersionChanged
+		}
+		// The client renders the confirmation in the zone it sent; a replay after a
+		// zone change must ask it to reload instead of returning unrenderable data.
+		if input.TimeZone != target.profile.TimeZone {
+			return ReschedulingConfirmation{}, ErrTimeZoneChanged
 		}
 		if _, err := requireAccess(ctx, target.profile.ID, trials); err != nil {
 			return ReschedulingConfirmation{}, err
@@ -236,5 +243,10 @@ func writeReschedulingRevision(ctx context.Context, queries *db.Queries, tenant 
 		NewStartsAt: start, NewEndsAt: end, NewServiceID: service, NewProfessionalID: professional,
 		NewPriceCents: terms.PriceCents, NewDurationMinutes: terms.DurationMinutes,
 	})
+	// Requests for different appointments lock different rows, so a concurrent
+	// reuse of the same key is only detected by the revision primary key.
+	if errors.As(err, &postgresError) && postgresError.ConstraintName == reschedulingRevisionKeyConstraint {
+		return 0, ErrOperationConflict
+	}
 	return version, err
 }

@@ -112,7 +112,7 @@ func (service *ReschedulingService) requireAccess(ctx context.Context, establish
 }
 
 func (service *ReschedulingService) Availability(ctx context.Context, slug, ip string, input ReschedulingAvailabilityInput) (ReschedulingAvailability, error) {
-	if err := service.quota.Reserve(ctx, ip); err != nil {
+	if err := service.quota.ReserveAvailability(ctx, ip); err != nil {
 		return ReschedulingAvailability{}, err
 	}
 	return service.store.readReschedulingAvailability(ctx, slug, input, service.requireAccess)

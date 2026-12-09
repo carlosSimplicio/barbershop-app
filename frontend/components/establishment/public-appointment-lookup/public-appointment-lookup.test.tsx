@@ -862,3 +862,39 @@ test("leva o foco aos resultados quando o botão de nova tentativa some durante 
     screen.getByRole("region", { name: "Resultados da consulta" }),
   ).toHaveFocus();
 });
+
+test("repete a consulta de horários após falha e pede nova consulta quando o fuso muda", async () => {
+  const { item, options, initialAvailability } = reschedulingFixture();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item]))
+    .mockResolvedValueOnce(Response.json(options))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(
+      Response.json({ ...initialAvailability, time_zone: "America/Manaus" }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Reagendar Corte com Ana/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Reagendar agendamento" }),
+  );
+  fireEvent.click(
+    await dialog.findByRole("button", { name: "Consultar horários" }),
+  );
+  expect(await dialog.findByText("Agendamento atualizado")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(
+    dialog.queryByRole("button", { name: "Consultar horários" }),
+  ).not.toBeInTheDocument();
+  expect(
+    dialog.getByRole("button", { name: "Voltar à consulta" }),
+  ).toBeVisible();
+  expect(
+    dialog.queryByRole("button", { name: "Confirmar" }),
+  ).not.toBeInTheDocument();
+});

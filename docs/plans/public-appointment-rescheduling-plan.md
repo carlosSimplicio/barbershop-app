@@ -23,7 +23,7 @@ Em “Meus agendamentos”, o cliente pode trocar data, horário, profissional e
 - **Base documental** — Decisão confirmada de 10 tentativas por minuto e 60 por hora, somente por IP. `docs/product.md`, “Clientes”, registra o risco das cotas por telefone.
 - **Requisitos de entrega**
   - As duas janelas usam um único escopo de reagendamento por IP entre estabelecimentos, independente das cotas de criação, consulta pública e cancelamento.
-  - Solicitações válidas reservam cota depois da validação do corpo e antes de resolver o slug. Consultas de opções e horários, confirmações, repetições e recusas de domínio contam no mesmo escopo.
+  - Solicitações válidas reservam cota depois da validação do corpo e antes de resolver o slug. Consultas de opções, confirmações, repetições e recusas de domínio contam no mesmo escopo. Revisão posterior: as consultas de horários passaram a usar o escopo próprio `public-appointment-rescheduling-availability`, com 60 consultas por minuto por IP.
   - O limite responde `429 rate_limited` com `Retry-After`. A chave persistida usa HMAC e não inclui telefone.
 - **Verificação** — Exercitar concorrência na reserva de cota, limites das duas janelas, compartilhamento entre slugs e independência da cota de cancelamento. Verificar o wiring HTTP ao entregar cada rota.
 

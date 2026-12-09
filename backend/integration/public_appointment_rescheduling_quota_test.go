@@ -13,7 +13,7 @@ import (
 	"barbershop-app/backend/internal/platform/ratelimit"
 )
 
-func TestReschedulingQuotaEnforcesBothWindowsAndKeepsCancellationAvailable(t *testing.T) {
+func TestReschedulingQuotaEnforcesBothWindowsAndKeepsOtherQuotasAvailable(t *testing.T) {
 	resetDatabase(t)
 	ctx := t.Context()
 	keys, err := security.NewHMACSigner(bytes.Repeat([]byte{0x42}, 32))
@@ -56,6 +56,12 @@ func TestReschedulingQuotaEnforcesBothWindowsAndKeepsCancellationAvailable(t *te
 	if err := appointments.NewCancellationRateLimit(limiter, clock).Reserve(ctx, ip); err != nil {
 		t.Fatalf("rescheduling quota prevented cancellation: %v", err)
 	}
+	for range 60 {
+		if err := quota.ReserveAvailability(ctx, ip); err != nil {
+			t.Fatalf("rescheduling quota prevented slot lookups: %v", err)
+		}
+	}
+	assertReschedulingRetryAfter(t, quota.ReserveAvailability(ctx, ip), time.Minute)
 	if err := quota.Reserve(ctx, "192.0.2.11"); err != nil {
 		t.Fatalf("quota for a different IP was blocked: %v", err)
 	}

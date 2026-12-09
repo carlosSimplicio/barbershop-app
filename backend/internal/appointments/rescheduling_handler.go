@@ -25,10 +25,23 @@ import (
 
 const maxReschedulingBodyBytes = 1024
 
+// Each body must carry exactly the fields of its contract, so the expected
+// counts follow the nesting of the OpenAPI request schemas.
+const (
+	// phone and appointment_id.
+	reschedulingReservationFieldCount = 2
+	// version, service_id and professional_id.
+	reschedulingDestinationFieldCount = reschedulingReservationFieldCount + 3
+	// date.
+	reschedulingAvailabilityFieldCount = reschedulingDestinationFieldCount + 1
+	// operation_key, starts_at, time_zone, expected_price_cents and expected_duration_minutes.
+	reschedulingConfirmationFieldCount = reschedulingDestinationFieldCount + 5
+)
+
 var errInvalidReschedulingRequest = errors.New("invalid public rescheduling request")
 
 func (handler *Handler) PostReschedulingOptions(httpContext *gin.Context, slug string) {
-	fields, err := readReschedulingFields(httpContext, 2)
+	fields, err := readReschedulingFields(httpContext, reschedulingReservationFieldCount)
 	if err != nil {
 		writeReschedulingError(httpContext, err)
 		return
@@ -50,7 +63,7 @@ func (handler *Handler) PostReschedulingOptions(httpContext *gin.Context, slug s
 }
 
 func (handler *Handler) PostReschedulingAvailability(httpContext *gin.Context, slug string) {
-	fields, err := readReschedulingFields(httpContext, 6)
+	fields, err := readReschedulingFields(httpContext, reschedulingAvailabilityFieldCount)
 	if err != nil {
 		writeReschedulingError(httpContext, err)
 		return
@@ -155,7 +168,7 @@ func (handler *Handler) PostRescheduling(httpContext *gin.Context, slug string) 
 }
 
 func readReschedulingInput(httpContext *gin.Context) (ReschedulingInput, error) {
-	fields, err := readReschedulingFields(httpContext, 10)
+	fields, err := readReschedulingFields(httpContext, reschedulingConfirmationFieldCount)
 	if err != nil {
 		return ReschedulingInput{}, err
 	}

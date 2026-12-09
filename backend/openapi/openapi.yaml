@@ -796,7 +796,7 @@ paths:
     post:
       operationId: postPublicReschedulingAvailability
       summary: Consulta horários e termos para reagendar uma reserva
-      description: Exige origem confiável, agenda ativa e reserva elegível. A consulta desconsidera somente a ocupação da própria reserva e usa os termos aplicáveis ao serviço de destino.
+      description: Exige origem confiável, agenda ativa e reserva elegível. A consulta desconsidera somente a ocupação da própria reserva e usa os termos aplicáveis ao serviço de destino. Usa cota própria de 60 consultas por minuto por IP entre estabelecimentos, separada das opções e da confirmação.
       tags: [public-establishment]
       security: []
       parameters:
