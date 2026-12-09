@@ -92,7 +92,7 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 	if profile.TimeZone != input.TimeZone {
 		return Confirmation{}, ErrTimeZoneChanged
 	}
-	slot, free, err := checkBookingSlot(ctx, queries, tenant, professional, profile.TimeZone, input.StartsAt, at, pair, pair.DurationMinutes, pgtype.UUID{})
+	slot, free, err := checkPublicBookingSlot(ctx, queries, tenant, professional, profile.TimeZone, input.StartsAt, at, pair, pair.DurationMinutes, pgtype.UUID{})
 	if err != nil {
 		return Confirmation{}, err
 	}
@@ -176,11 +176,16 @@ func lockBookingTarget(ctx context.Context, queries *db.Queries, resolver *estab
 	return lockedBookingTarget{tenant: tenant, professional: professional, profile: current, active: active, operational: lockedEstablishment.OperationalDataStartedAt.Valid}, nil
 }
 
-func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, zone string, start, now time.Time, pair db.LockPublicBookingPairRow, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
+func checkPublicBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, zone string, start, now time.Time, pair db.LockPublicBookingPairRow, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
 	location, err := time.LoadLocation(zone)
 	if err != nil {
 		return availability.Slot{}, false, err
 	}
+	window := availability.NewBookingWindow(now, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
+	return checkBookingSlot(ctx, queries, tenant, professional, window, start, durationMinutes, ignoredAppointmentID)
+}
+
+func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, window availability.BookingWindow, start time.Time, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
 	rows, err := queries.ListProfessionalWorkPeriods(ctx, db.ListProfessionalWorkPeriodsParams{EstablishmentID: tenant, ProfessionalID: professional})
 	if err != nil {
 		return availability.Slot{}, false, err
@@ -189,7 +194,6 @@ func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professi
 	for _, row := range rows {
 		periods = append(periods, schedule.Period(row))
 	}
-	window := availability.NewBookingWindow(now, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
 	slot, covered := window.SlotAt(start, durationMinutes, periods)
 	if !covered {
 		return availability.Slot{}, false, nil

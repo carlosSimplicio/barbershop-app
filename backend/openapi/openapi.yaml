@@ -1223,6 +1223,74 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/availability:
+    get:
+      operationId: getOperationalAvailability
+      summary: Consulta horários disponíveis pela equipe
+      description: Consulta da data civil sem os limites do cliente. Para reagendar, informe appointment_id e version juntos.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: professional_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: service_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: appointment_id
+          in: query
+          description: Identificador da reserva de origem do reagendamento.
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: query
+          description: Versão da reserva de origem exibida pela agenda.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Horários livres e termos aplicáveis, com lista vazia se não houver vagas
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingAvailabilityResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo, ou combinação indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Reserva de origem alterada. Código appointment_changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals

@@ -78,6 +78,46 @@ func (handler *AgendaHandler) GetOptions(httpContext *gin.Context) {
 	httpContext.JSON(http.StatusOK, bookingOptionsResponse(options))
 }
 
+func (handler *AgendaHandler) GetAvailability(httpContext *gin.Context, parameters api.GetOperationalAvailabilityParams) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	input := agendaAvailabilityQuery{
+		Date: parameters.Date.Time, ServiceID: parameters.ServiceId, ProfessionalID: parameters.ProfessionalId,
+	}
+	if parameters.AppointmentId != nil || parameters.Version != nil {
+		if parameters.AppointmentId == nil {
+			writeAgendaFieldError(httpContext, "appointment_id", "required", "Informe o agendamento que será alterado.")
+			return
+		}
+		if parameters.Version == nil {
+			writeAgendaFieldError(httpContext, "version", "required", "Informe a versão do agendamento.")
+			return
+		}
+		version, valid := parseAppointmentVersionString(*parameters.Version)
+		if !valid {
+			writeAgendaFieldError(httpContext, "version", "invalid_version", "Consulte a versão atual do agendamento.")
+			return
+		}
+		input.Origin = &agendaAppointmentReference{ID: *parameters.AppointmentId, Version: version}
+	}
+	result, err := handler.service.availability(httpContext.Request.Context(), principal, input)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	slots := make([]api.PublicAvailabilitySlot, 0, len(result.Day.Slots))
+	for _, slot := range result.Day.Slots {
+		slots = append(slots, api.PublicAvailabilitySlot{StartsAt: slot.StartsAt.UTC(), EndsAt: slot.EndsAt.UTC()})
+	}
+	httpContext.JSON(http.StatusOK, api.PublicReschedulingAvailabilityResponse{
+		Date: parameters.Date, TimeZone: result.Day.TimeZone, Slots: slots,
+		Terms: api.PublicAppointmentTerms{PriceCents: result.Terms.PriceCents, DurationMinutes: result.Terms.DurationMinutes},
+	})
+}
+
 func writeAgendaError(httpContext *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errAgendaForbidden):
@@ -86,6 +126,12 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 		writeAgendaFieldError(httpContext, "limit", "invalid_limit", fmt.Sprintf("Informe um limite entre %d e %d.", pagination.MinLimit, pagination.MaxLimit))
 	case errors.Is(err, errAgendaInvalidOffset):
 		writeAgendaFieldError(httpContext, "offset", "invalid_offset", "Informe um deslocamento válido.")
+	case errors.Is(err, errAgendaPairNotFound):
+		writeError(httpContext, http.StatusNotFound, "offering_not_found", "Serviço indisponível para este profissional.")
+	case errors.Is(err, errAgendaAppointmentNotFound):
+		writeError(httpContext, http.StatusNotFound, "appointment_not_found", "Agendamento não encontrado.")
+	case errors.Is(err, errReschedulingVersionChanged):
+		writeError(httpContext, http.StatusConflict, "appointment_changed", "Consulte a versão atual do agendamento e tente novamente.")
 	default:
 		slog.Error("operational_agenda_query_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível consultar a agenda.")

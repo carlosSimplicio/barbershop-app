@@ -1021,6 +1021,19 @@ type GetAppointmentsParams struct {
 	Offset         *int                `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetOperationalAvailabilityParams defines parameters for GetOperationalAvailability.
+type GetOperationalAvailabilityParams struct {
+	Date           openapi_types.Date `form:"date" json:"date"`
+	ProfessionalId openapi_types.UUID `form:"professional_id" json:"professional_id"`
+	ServiceId      openapi_types.UUID `form:"service_id" json:"service_id"`
+
+	// AppointmentId Identificador da reserva de origem do reagendamento.
+	AppointmentId *openapi_types.UUID `form:"appointment_id,omitempty" json:"appointment_id,omitempty"`
+
+	// Version Versão da reserva de origem exibida pela agenda.
+	Version *string `form:"version,omitempty" json:"version,omitempty"`
+}
+
 // GetProfessionalsParams defines parameters for GetProfessionals.
 type GetProfessionalsParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1275,6 +1288,9 @@ type ServerInterface interface {
 	// GetAppointments Lista os agendamentos da equipe em um dia do estabelecimento
 	// (GET /appointments)
 	GetAppointments(c *gin.Context, params GetAppointmentsParams)
+	// GetOperationalAvailability Consulta horários disponíveis pela equipe
+	// (GET /appointments/availability)
+	GetOperationalAvailability(c *gin.Context, params GetOperationalAvailabilityParams)
 	// GetOperationalBookingOptions Consulta as combinações disponíveis para agendar no painel
 	// (GET /appointments/options)
 	GetOperationalBookingOptions(c *gin.Context)
@@ -1467,6 +1483,65 @@ func (siw *ServerInterfaceWrapper) GetAppointments(c *gin.Context) {
 	}
 
 	siw.Handler.GetAppointments(c, params)
+}
+
+// GetOperationalAvailability operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalAvailability(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOperationalAvailabilityParams
+
+	// ------------- Required query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "service_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "service_id", c.Request.URL.Query(), &params.ServiceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "appointment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "appointment_id", c.Request.URL.Query(), &params.AppointmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "version", c.Request.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter version: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalAvailability(c, params)
 }
 
 // GetOperationalBookingOptions operation middleware
@@ -2518,6 +2593,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	}
 
 	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
+	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
 	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)
 	router.POST(options.BaseURL+"/auth/email-confirmation/verify", wrapper.PostAuthEmailConfirmationVerify)

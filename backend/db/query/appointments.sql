@@ -201,3 +201,10 @@ JOIN services AS service
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
 ORDER BY reservation.starts_at, reservation.id;
+
+-- name: GetAgendaReservation :one
+SELECT id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND id = sqlc.arg(appointment_id)
+  AND (sqlc.narg(professional_id)::uuid IS NULL OR professional_id = sqlc.narg(professional_id));

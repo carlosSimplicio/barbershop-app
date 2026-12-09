@@ -87,6 +87,49 @@ func (q *Queries) CancelPublicAppointment(ctx context.Context, arg CancelPublicA
 	return result.RowsAffected(), nil
 }
 
+const getAgendaReservation = `-- name: GetAgendaReservation :one
+SELECT id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = $1
+  AND id = $2
+  AND ($3::uuid IS NULL OR professional_id = $3)
+`
+
+type GetAgendaReservationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+}
+
+type GetAgendaReservationRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	ServiceID       pgtype.UUID        `json:"service_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	State           string             `json:"state"`
+	ScheduleVersion int64              `json:"schedule_version"`
+}
+
+func (q *Queries) GetAgendaReservation(ctx context.Context, arg GetAgendaReservationParams) (GetAgendaReservationRow, error) {
+	row := q.db.QueryRow(ctx, getAgendaReservation, arg.EstablishmentID, arg.AppointmentID, arg.ProfessionalID)
+	var i GetAgendaReservationRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProfessionalID,
+		&i.ServiceID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.PriceCents,
+		&i.DurationMinutes,
+		&i.State,
+		&i.ScheduleVersion,
+	)
+	return i, err
+}
+
 const getAppointmentCreation = `-- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
        appointment.duration_minutes, appointment.state, appointment.schedule_version,

@@ -102,7 +102,7 @@ func rescheduleInTransaction(ctx context.Context, tx pgx.Tx, slug string, input 
 	terms := reschedulingTerms(reschedulingReservationFromRow(current), input.ServiceID, BookingTerms{
 		PriceCents: pair.PriceCents, DurationMinutes: pair.DurationMinutes,
 	})
-	slot, free, err := checkBookingSlot(ctx, queries, target.tenant, professional, target.profile.TimeZone,
+	slot, free, err := checkPublicBookingSlot(ctx, queries, target.tenant, professional, target.profile.TimeZone,
 		input.StartsAt, at, pair, terms.DurationMinutes, current.ID)
 	if err != nil {
 		return ReschedulingConfirmation{}, err
