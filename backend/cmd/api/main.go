@@ -153,7 +153,7 @@ func run() error {
 	appointmentCancellationQuota := appointments.NewCancellationRateLimit(publicLimiter, time.Now)
 	appointmentCancellation := appointments.NewCancellationService(appointmentStore, appointmentCancellationQuota, entitlementService, time.Now)
 	appointmentReschedulingQuota := appointments.NewReschedulingRateLimit(publicLimiter, time.Now)
-	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, entitlementService, time.Now)
+	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),

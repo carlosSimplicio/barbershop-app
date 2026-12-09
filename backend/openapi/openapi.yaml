@@ -898,6 +898,103 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /public/establishments/{slug}/appointments/reschedule:
+    post:
+      operationId: postPublicRescheduling
+      summary: Confirma o reagendamento público
+      description: Exige origem confiável, agenda ativa e reserva elegível. Confirma o mesmo agendamento e aceita a repetição idempotente da revisão atual com a mesma chave e conteúdo.
+      tags: [public-establishment]
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicReschedulingInput"
+      responses:
+        "200":
+          description: Reserva reagendada ou confirmação recuperada.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingConfirmation"
+        "400":
+          description: Corpo inválido. Código validation_failed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Perfil, reserva ou par de destino indisponível. Código not_found.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Prazo encerrado, versão obsoleta, destino indisponível ou confirmação divergente. O código identifica a recusa.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingConflictResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Cota do IP esgotada. Código rate_limited.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Falha interna ao reagendar a reserva. Código internal_error.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/establishments/{slug}/booking-options:
     get:
       operationId: getPublicBookingOptions
@@ -2499,6 +2596,63 @@ components:
         url:
           type: string
           format: uri
+    PublicReschedulingInput:
+      type: object
+      additionalProperties: false
+      required: [phone, appointment_id, version, service_id, professional_id, starts_at, time_zone, expected_price_cents, expected_duration_minutes, operation_key]
+      properties:
+        phone:
+          type: string
+        appointment_id:
+          type: string
+          format: uuid
+        version:
+          type: string
+        service_id:
+          type: string
+          format: uuid
+        professional_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        time_zone:
+          type: string
+        expected_price_cents:
+          type: integer
+          format: int32
+        expected_duration_minutes:
+          type: integer
+          format: int32
+        operation_key:
+          type: string
+          format: uuid
+    PublicReschedulingConfirmation:
+      type: object
+      required: [reservation, time_zone]
+      properties:
+        reservation:
+          $ref: "#/components/schemas/PublicReschedulingReservation"
+        time_zone:
+          type: string
+    PublicReschedulingConflictResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          enum: [rescheduling_deadline_passed, appointment_changed, terms_changed, time_zone_changed, slot_unavailable, operation_conflict, appointment_unchanged]
+        message:
+          type: string
+        request_id:
+          type: string
+        current_terms:
+          $ref: "#/components/schemas/PublicAppointmentTerms"
+          description: Termos vigentes, presentes quando o código é terms_changed.
+        slot_available:
+          type: boolean
+          description: Presente quando o código é terms_changed e indica se o intervalo comporta os termos atualizados.
     PublicReschedulingAvailabilityInput:
       type: object
       additionalProperties: false

@@ -99,15 +99,11 @@ func (window BookingWindow) ListFreeSlotsOn(ctx context.Context, queries *db.Que
 		return nil, nil
 	}
 
-	return filterFreeSlots(ctx, queries, establishmentID, professionalID, workingSlots, ignoredAppointmentID)
+	return FilterFreeSlots(ctx, queries, establishmentID, professionalID, workingSlots, ignoredAppointmentID)
 }
 
-// FilterFreeSlots uses the caller's transaction to check the same occupancy for reads and bookings.
-func FilterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, slots []Slot) ([]Slot, error) {
-	return filterFreeSlots(ctx, queries, establishmentID, professionalID, slots, pgtype.UUID{})
-}
-
-func filterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, slots []Slot, ignoredAppointmentID pgtype.UUID) ([]Slot, error) {
+// FilterFreeSlots may exclude the reservation the caller has authorized to move.
+func FilterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, slots []Slot, ignoredAppointmentID pgtype.UUID) ([]Slot, error) {
 	ranges := make([]pgtype.Range[pgtype.Timestamptz], len(slots))
 	for index, slot := range slots {
 		ranges[index] = pgtype.Range[pgtype.Timestamptz]{

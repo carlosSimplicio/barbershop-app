@@ -55,11 +55,12 @@ func (window BookingWindow) SlotAt(start time.Time, durationMinutes int32, perio
 }
 
 func (window BookingWindow) accepts(slot Slot) bool {
-	return slot.EndsAt.After(slot.StartsAt) && window.allows(slot.StartsAt) &&
+	return slot.EndsAt.After(slot.StartsAt) && window.AllowsStart(slot.StartsAt) &&
 		fitsRFC3339(slot.StartsAt) && fitsRFC3339(slot.EndsAt)
 }
 
-func (window BookingWindow) allows(start time.Time) bool {
+// AllowsStart checks the notice and horizon against the window's reference time.
+func (window BookingWindow) AllowsStart(start time.Time) bool {
 	return !start.Before(window.earliestStart) &&
 		(window.lastDate == nil || !civilDate(start.In(window.location)).After(*window.lastDate))
 }

@@ -300,7 +300,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Integrar o marcador operacional ao primeiro lançamento financeiro.
 - [x] Configurar pela API antecedência mínima e prazo de alteração em minutos não negativos, horizonte futuro em dias positivos e ausência/`null` como ausência de restrição.
 - [x] Aplicar os limites de antecedência e horizonte na criação pública.
-- [ ] Aplicar os limites configurados no cancelamento e reagendamento de clientes.
+- [x] Aplicar os limites configurados no cancelamento e reagendamento de clientes.
 - [x] Criar painel de configurações do estabelecimento para editar dados da página pública e limites opcionais de agenda, preservando links legados incompatíveis com o editor e mantendo a edição disponível quando a consulta falha após salvamento confirmado.
 - [x] Permitir ao proprietário pré-visualizar no lugar da imagem publicada, limpar a seleção antes do envio, enviar e substituir o logo em Configurações com multipart e CSRF, atualizar o perfil após sucesso, restaurar o logo e limpar a seleção após recusa `4xx`, preservar a seleção e permitir nova tentativa explícita após erro de rede ou `5xx`, e bloquear alterações quando o trial expirar; não oferecer remoção do logo.
 - [ ] Não criar perfil ou painel de administrador da plataforma no MVP.
@@ -394,7 +394,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Aplicar a janela de início na consulta pública.
 - [x] Aplicar a janela de início na gravação de agendamentos públicos.
 - [x] Revalidar disponibilidade no backend durante a criação pública.
-- [ ] Revalidar disponibilidade no backend durante o reagendamento.
+- [x] Revalidar disponibilidade no backend durante o reagendamento público.
 - [x] Impedir dupla ocupação do profissional sob concorrência.
 - [x] Cobrir cálculo de slots, limites e fronteiras de data com testes unitários.
 - [x] Cobrir sobreposições com bloqueios e fronteiras dos intervalos com testes HTTP e PostgreSQL.
@@ -417,16 +417,16 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Aplicar rate limiting por IP, identificadores não previsíveis e respostas resistentes a enumeração na criação pública.
 - [x] Aplicar cotas de IP e telefone, escopo por estabelecimento e respostas uniformes na consulta pública.
 - [x] Entregar a API de cancelamento público por telefone e ID, com cota independente por IP, respostas uniformes, prazo, direito ativo, auditoria atômica e repetição idempotente.
-- [ ] Aplicar a proteção contra abuso e enumeração no reagendamento público.
+- [x] Aplicar a proteção contra abuso e enumeração no reagendamento público.
 - [x] Permitir cancelamento do cliente em “Meus agendamentos” sem exigir motivo, antes do início e dentro do prazo configurado.
 - [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.
-- [ ] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
-- [ ] Preservar snapshots originais de preço e duração no reagendamento.
+- [x] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
+- [x] Preservar os termos quando o serviço permanece e registrar os termos vigentes e os anteriores quando o cliente troca de serviço.
 - [x] Excluir histórico concluído, cancelado, `no_show` ou passado da consulta pública.
 - [x] Manter a página informativa identificável após expiração do trial, com mensagem de agenda indisponível quando o direito à agenda expirar.
 - [x] Bloquear a consulta de disponibilidade sem direito ativo à agenda e preservar o perfil público informativo.
 - [x] Bloquear a criação pública de agendamentos sem direito ativo à agenda.
-- [ ] Bloquear reagendamento público sem direito ativo à agenda.
+- [x] Bloquear reagendamento público sem direito ativo à agenda.
 
 ## 14. Agenda autenticada
 

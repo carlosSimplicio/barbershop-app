@@ -5,6 +5,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"testing"
 	"time"
@@ -60,6 +61,275 @@ func (fixture publicReschedulingFixture) availabilityInput(t *testing.T) map[str
 func (fixture publicReschedulingFixture) postAvailability(t *testing.T, input map[string]any) *http.Response {
 	t.Helper()
 	return fixture.anonymous.request(t, http.MethodPost, fixture.path+"/reschedule/availability", input)
+}
+
+func (fixture publicReschedulingFixture) confirmationInput(t *testing.T, start time.Time) map[string]any {
+	t.Helper()
+	input := fixture.availabilityInput(t)
+	delete(input, "date")
+	input["starts_at"] = start.UTC().Format(time.RFC3339)
+	input["time_zone"] = saoPauloScheduleZone
+	input["expected_price_cents"] = fixture.input["expected_price_cents"]
+	input["expected_duration_minutes"] = fixture.input["expected_duration_minutes"]
+	input["operation_key"] = uuid.NewString()
+	return input
+}
+
+func (fixture publicReschedulingFixture) postRescheduling(t *testing.T, input map[string]any) *http.Response {
+	t.Helper()
+	return fixture.anonymous.request(t, http.MethodPost, fixture.path+"/reschedule", input)
+}
+
+func (fixture publicReschedulingFixture) startRescheduling(t *testing.T, ctx context.Context, input map[string]any) *http.Request {
+	t.Helper()
+	requestFixture := fixture.publicBookingFixture
+	requestFixture.path += "/reschedule"
+	return requestFixture.start(t, ctx, input)
+}
+
+func TestPublicReschedulingConfirmsNewServiceAndProfessionalExactlyOnce(t *testing.T) {
+	fixture := newPublicReschedulingFixture(t)
+	professional := createServicesProfessional(t, fixture.owner, "Outra profissional", "rescheduling-professional@example.test")
+	response := fixture.owner.request(t, http.MethodPost, "/api/v1/services", map[string]any{"name": "Outro serviço", "price_cents": 2400, "duration_minutes": 60})
+	assertStatus(t, response, http.StatusCreated)
+	var destination offeringRecord
+	decodeJSON(t, response, &destination)
+	setProfessionalPair(t, fixture.owner, professional, destination.ID, true)
+	saveSchedule(t, fixture.owner, professional, []api.ProfessionalWorkPeriod{{Weekday: 1, StartTime: "09:00", EndTime: "11:30"}})
+	start := fixture.now.Add(75 * time.Minute)
+	input := fixture.confirmationInput(t, start)
+	input["service_id"], input["professional_id"] = destination.ID, professional
+
+	response = fixture.postRescheduling(t, input)
+	assertStatus(t, response, http.StatusConflict)
+	var conflict struct {
+		Code          string                     `json:"code"`
+		CurrentTerms  api.PublicAppointmentTerms `json:"current_terms"`
+		SlotAvailable bool                       `json:"slot_available"`
+	}
+	decodeJSON(t, response, &conflict)
+	if conflict.Code != "terms_changed" || conflict.CurrentTerms.PriceCents != 2400 || conflict.CurrentTerms.DurationMinutes != 60 || !conflict.SlotAvailable {
+		t.Fatalf("expected changed destination terms: %+v", conflict)
+	}
+	input["expected_price_cents"], input["expected_duration_minutes"] = 2400, 60
+	for range 2 {
+		response := fixture.postRescheduling(t, input)
+		assertStatus(t, response, http.StatusOK)
+		assertAvailabilityNoStore(t, response)
+		var confirmation struct {
+			Reservation api.PublicReschedulingReservation `json:"reservation"`
+		}
+		decodeJSON(t, response, &confirmation)
+		reservation := confirmation.Reservation
+		if reservation.Id.String() != fixture.appointmentID || reservation.ServiceId.String() != destination.ID || reservation.ProfessionalId.String() != professional ||
+			!reservation.StartsAt.Equal(start) || !reservation.EndsAt.Equal(start.Add(time.Hour)) {
+			t.Fatalf("unexpected rescheduled reservation: %+v", reservation)
+		}
+	}
+	var count int
+	err := integrationPool.QueryRow(t.Context(), `SELECT count(*) FROM appointment_reschedule_revisions AS h
+		JOIN appointments AS a ON (a.id, a.establishment_id, a.client_id) = (h.appointment_id, h.establishment_id, h.client_id)
+		WHERE a.id = $1 AND a.state = 'scheduled' AND h.previous_service_id = $2 AND h.previous_professional_id = $3
+		  AND h.previous_price_cents = 1000 AND h.previous_duration_minutes = 30 AND h.previous_version = 0
+		  AND h.new_price_cents = 2400 AND h.new_duration_minutes = 60 AND h.new_version = a.schedule_version
+		  AND h.previous_starts_at = $4 AND h.new_starts_at = $5 AND octet_length(h.request_digest) = 32`,
+		fixture.appointmentID, fixture.pair.serviceID, fixture.pair.professionalID, fixture.now.Add(15*time.Minute), start).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("expected exactly one matching revision: count=%d err=%v", count, err)
+	}
+	input["starts_at"] = start.Add(15 * time.Minute).Format(time.RFC3339)
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusConflict, "operation_conflict")
+	input["operation_key"] = uuid.NewString()
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusConflict, "appointment_changed")
+}
+
+func TestPublicReschedulingPreservesOriginalOnConflictAndFailedAudit(t *testing.T) {
+	fixture := newPublicReschedulingFixture(t)
+	blockedStart := fixture.now.Add(time.Hour)
+	input := fixture.confirmationInput(t, blockedStart)
+	seedAvailabilityBlock(t, t.Context(), integrationPool, fixture.pair, blockedStart, blockedStart.Add(15*time.Minute), false)
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusConflict, "slot_unavailable")
+	assertReschedulingState(t, fixture, 0, fixture.now.Add(15*time.Minute))
+
+	occupiedStart := blockedStart.Add(30 * time.Minute).Format(time.RFC3339)
+	otherBooking := maps.Clone(fixture.input)
+	otherBooking["operation_key"], otherBooking["starts_at"] = uuid.NewString(), occupiedStart
+	decodePublicAppointment(t, fixture.post(t, otherBooking))
+	input["starts_at"] = occupiedStart
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusConflict, "slot_unavailable")
+	assertReschedulingState(t, fixture, 0, fixture.now.Add(15*time.Minute))
+
+	input["starts_at"] = blockedStart.Add(time.Hour).Format(time.RFC3339)
+	runLookupSQL(t, "ALTER TABLE appointment_reschedule_revisions ADD CONSTRAINT test_revision_failure CHECK (false) NOT VALID")
+	t.Cleanup(func() {
+		if _, err := integrationPool.Exec(context.Background(), "ALTER TABLE appointment_reschedule_revisions DROP CONSTRAINT test_revision_failure"); err != nil {
+			t.Error(err)
+		}
+	})
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusInternalServerError, "internal_error")
+	assertReschedulingState(t, fixture, 0, fixture.now.Add(15*time.Minute))
+}
+
+func TestPublicReschedulingSerializesConcurrentReplaysAndRejectsStaleVersions(t *testing.T) {
+	fixture := newPublicReschedulingFixture(t)
+	runLookupSQL(t, "UPDATE services SET price_cents = 2000, duration_minutes = 45 WHERE id = $1", fixture.pair.serviceID)
+	start := fixture.now.Add(time.Hour)
+	input := fixture.confirmationInput(t, start)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	first := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
+	second := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
+	for _, response := range []*http.Response{finishScheduleRequest(t, ctx, first), finishScheduleRequest(t, ctx, second)} {
+		assertStatus(t, response, http.StatusOK)
+		response.Body.Close()
+	}
+	assertReschedulingState(t, fixture, 1, start)
+
+	next := fixture.confirmationInput(t, start.Add(15*time.Minute))
+	other := maps.Clone(next)
+	other["operation_key"] = uuid.NewString()
+	other["starts_at"] = start.Add(30 * time.Minute).Format(time.RFC3339)
+	first = startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, next))
+	second = startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, other))
+	winners := 0
+	for _, response := range []*http.Response{finishScheduleRequest(t, ctx, first), finishScheduleRequest(t, ctx, second)} {
+		if response.StatusCode == http.StatusOK {
+			winners++
+			response.Body.Close()
+			continue
+		}
+		assertScheduleError(t, response, http.StatusConflict, "appointment_changed")
+	}
+	if winners != 1 {
+		t.Fatalf("expected exactly one write from the current version, got %d", winners)
+	}
+	assertScheduleError(t, fixture.postRescheduling(t, input), http.StatusConflict, "appointment_changed")
+}
+
+func TestPublicReschedulingRechecksDeadlineAndTrialAfterProfessionalLock(t *testing.T) {
+	for _, scenario := range []struct {
+		name, code string
+		status     int
+		advance    func(*testing.T, publicReschedulingFixture)
+	}{
+		{"deadline", "rescheduling_deadline_passed", http.StatusConflict, func(t *testing.T, fixture publicReschedulingFixture) {
+			fixture.clock.Store(fixture.now.Add(time.Second).Unix())
+		}},
+		{"trial", "schedule_unavailable", http.StatusForbidden, func(t *testing.T, fixture publicReschedulingFixture) {
+			expireAvailabilityTrialAt(t, fixture.pair, fixture.now)
+		}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := newPublicReschedulingFixture(t)
+			runLookupSQL(t, "UPDATE establishments SET customer_change_deadline_minutes = 15 WHERE id = $1", fixture.pair.establishmentID)
+			input := fixture.confirmationInput(t, fixture.now.Add(time.Hour))
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			tx, err := integrationPool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(t.Context())
+			if _, err := tx.Exec(ctx, "SELECT id FROM users WHERE id = $1 FOR UPDATE", fixture.pair.professionalID); err != nil {
+				t.Fatal(err)
+			}
+			pending := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
+			waitForBlockedDatabaseQuery(t, ctx, "LockProfessionalUser")
+			scenario.advance(t, fixture)
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			assertScheduleError(t, finishScheduleRequest(t, ctx, pending), scenario.status, scenario.code)
+			assertReschedulingState(t, fixture, 0, fixture.now.Add(15*time.Minute))
+		})
+	}
+}
+
+func TestPublicReschedulingRollsBackWhenTemporalLimitsExpireDuringOccupancyWait(t *testing.T) {
+	for _, scenario := range []struct {
+		name, code       string
+		deadline, notice int
+	}{
+		{"source deadline", "rescheduling_deadline_passed", 15, 0},
+		{"destination notice", "slot_unavailable", 0, 60},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := newPublicReschedulingFixture(t)
+			runLookupSQL(t, "UPDATE establishments SET customer_change_deadline_minutes = $1, minimum_booking_notice_minutes = $2 WHERE id = $3",
+				scenario.deadline, scenario.notice, fixture.pair.establishmentID)
+			input := fixture.confirmationInput(t, fixture.now.Add(time.Hour))
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			tx, err := integrationPool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(t.Context())
+			if _, err := tx.Exec(ctx, "LOCK TABLE professional_schedule_blocks IN ACCESS EXCLUSIVE MODE"); err != nil {
+				t.Fatal(err)
+			}
+			move := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
+			waitForBlockedDatabaseQuery(t, ctx, "ListUnblockedPublicAvailabilityCandidates")
+			fixture.clock.Store(fixture.now.Add(time.Second).Unix())
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			assertScheduleError(t, finishScheduleRequest(t, ctx, move), http.StatusConflict, scenario.code)
+			assertReschedulingState(t, fixture, 0, fixture.now.Add(15*time.Minute))
+		})
+	}
+}
+
+func TestPublicReschedulingAndCancellationKeepOneConsistentReservation(t *testing.T) {
+	fixture := newPublicReschedulingFixture(t)
+	start := fixture.now.Add(time.Hour)
+	input := fixture.confirmationInput(t, start)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	cancellation := fixture.publicBookingFixture
+	cancellation.path += "/cancel"
+	move := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
+	stop := startScheduleRequest(fixture.anonymous.client, cancellation.start(t, ctx, fixture.reservationInput()))
+	response := finishScheduleRequest(t, ctx, move)
+	wantVersion, wantStart := int64(0), fixture.now.Add(15*time.Minute)
+	if response.StatusCode == http.StatusOK {
+		wantVersion, wantStart = 1, start
+		response.Body.Close()
+	} else {
+		assertScheduleError(t, response, http.StatusNotFound, "not_found")
+	}
+	response = finishScheduleRequest(t, ctx, stop)
+	assertStatus(t, response, http.StatusNoContent)
+	response.Body.Close()
+	var startsAt time.Time
+	var version, revisions, cancellations int64
+	if err := integrationPool.QueryRow(t.Context(), `SELECT schedule_version, starts_at,
+		(SELECT count(*) FROM appointment_reschedule_revisions WHERE appointment_id = $1),
+		(SELECT count(*) FROM appointment_state_changes WHERE appointment_id = $1 AND new_state = 'canceled')
+		FROM appointments WHERE id = $1 AND state = 'canceled'`, fixture.appointmentID).
+		Scan(&version, &startsAt, &revisions, &cancellations); err != nil {
+		t.Fatal(err)
+	}
+	if version != wantVersion || !startsAt.Equal(wantStart) || revisions != wantVersion || cancellations != 1 {
+		t.Fatalf("unexpected persisted state: version %d, start %s, revisions %d, cancellations %d", version, startsAt, revisions, cancellations)
+	}
+}
+
+func assertReschedulingState(t *testing.T, fixture publicReschedulingFixture, wantVersion int64, wantStart time.Time) {
+	t.Helper()
+	var version, revisions int64
+	var startsAt time.Time
+	var duration, price int
+	if err := integrationPool.QueryRow(t.Context(), `SELECT schedule_version, starts_at, price_cents, duration_minutes,
+		(SELECT count(*) FROM appointment_reschedule_revisions WHERE appointment_id = $1)
+		FROM appointments WHERE id = $1 AND state = 'scheduled'`, fixture.appointmentID).
+		Scan(&version, &startsAt, &price, &duration, &revisions); err != nil {
+		t.Fatal(err)
+	}
+	if version != wantVersion || revisions != wantVersion || !startsAt.Equal(wantStart) || price != 1000 || duration != 30 {
+		t.Fatalf("unexpected booking after rescheduling, version %d, start %s, revisions %d, price %d, duration %d",
+			version, startsAt, revisions, price, duration)
+	}
 }
 
 func TestPublicReschedulingAvailabilityTimesOutWaitingForDatabase(t *testing.T) {

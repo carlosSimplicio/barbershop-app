@@ -219,7 +219,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	appointmentCancellationQuota := appointments.NewCancellationRateLimit(publicLimiter, availabilityClock)
 	appointmentCancellation := appointments.NewCancellationService(appointmentStore, appointmentCancellationQuota, entitlementService, availabilityClock)
 	appointmentReschedulingQuota := appointments.NewReschedulingRateLimit(publicLimiter, availabilityClock)
-	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, entitlementService, availabilityClock)
+	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, availabilityClock)
 	publicAvailabilityHandler := availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),

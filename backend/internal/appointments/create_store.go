@@ -92,7 +92,7 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 	if profile.TimeZone != input.TimeZone {
 		return Confirmation{}, ErrTimeZoneChanged
 	}
-	slot, free, err := checkBookingSlot(ctx, queries, tenant, professional, profile.TimeZone, input.StartsAt, at, pair)
+	slot, free, err := checkBookingSlot(ctx, queries, tenant, professional, profile.TimeZone, input.StartsAt, at, pair, pair.DurationMinutes, pgtype.UUID{})
 	if err != nil {
 		return Confirmation{}, err
 	}
@@ -176,7 +176,7 @@ func lockBookingTarget(ctx context.Context, queries *db.Queries, resolver *estab
 	return lockedBookingTarget{tenant: tenant, professional: professional, profile: current, active: active, operational: lockedEstablishment.OperationalDataStartedAt.Valid}, nil
 }
 
-func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, zone string, start, now time.Time, pair db.LockPublicBookingPairRow) (availability.Slot, bool, error) {
+func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, zone string, start, now time.Time, pair db.LockPublicBookingPairRow, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
 	location, err := time.LoadLocation(zone)
 	if err != nil {
 		return availability.Slot{}, false, err
@@ -190,11 +190,11 @@ func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professi
 		periods = append(periods, schedule.Period(row))
 	}
 	window := availability.NewBookingWindow(now, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
-	slot, covered := window.SlotAt(start, pair.DurationMinutes, periods)
+	slot, covered := window.SlotAt(start, durationMinutes, periods)
 	if !covered {
 		return availability.Slot{}, false, nil
 	}
-	free, err := availability.FilterFreeSlots(ctx, queries, tenant, professional, []availability.Slot{slot})
+	free, err := availability.FilterFreeSlots(ctx, queries, tenant, professional, []availability.Slot{slot}, ignoredAppointmentID)
 	return slot, len(free) == 1, err
 }
 

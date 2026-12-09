@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"barbershop-app/backend/internal/availability"
+	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/establishment"
 	"barbershop-app/backend/internal/platform/httpserver"
@@ -137,6 +138,57 @@ func readReschedulingFields(httpContext *gin.Context, fieldCount int) (map[strin
 	return fields, nil
 }
 
+func (handler *Handler) PostRescheduling(httpContext *gin.Context, slug string) {
+	input, err := readReschedulingInput(httpContext)
+	if err != nil {
+		writeReschedulingError(httpContext, err)
+		return
+	}
+	result, err := handler.rescheduling.Reschedule(httpContext.Request.Context(), slug, httpContext.ClientIP(), input)
+	if err != nil {
+		writeReschedulingError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, api.PublicReschedulingConfirmation{
+		Reservation: reschedulingReservationResponse(result.Reservation), TimeZone: result.TimeZone,
+	})
+}
+
+func readReschedulingInput(httpContext *gin.Context) (ReschedulingInput, error) {
+	fields, err := readReschedulingFields(httpContext, 10)
+	if err != nil {
+		return ReschedulingInput{}, err
+	}
+	destination, err := readReschedulingDestination(fields)
+	if err != nil {
+		return ReschedulingInput{}, err
+	}
+	var operationKey, startsAt, timeZone string
+	var price, duration *int32
+	if json.Unmarshal(fields["operation_key"], &operationKey) != nil ||
+		json.Unmarshal(fields["starts_at"], &startsAt) != nil ||
+		json.Unmarshal(fields["time_zone"], &timeZone) != nil ||
+		json.Unmarshal(fields["expected_price_cents"], &price) != nil ||
+		json.Unmarshal(fields["expected_duration_minutes"], &duration) != nil {
+		return ReschedulingInput{}, errInvalidReschedulingRequest
+	}
+	key := parseBookingID(operationKey)
+	if key.Version() != 4 || key.Variant() != uuid.RFC4122 ||
+		price == nil || *price < catalog.MinPriceCents || *price > catalog.MaxPriceCents ||
+		duration == nil || *duration < catalog.MinDurationMinutes || *duration > catalog.MaxDurationMinutes ||
+		!establishment.IsTimeZoneValid(timeZone) || !bookingInstantPattern.MatchString(startsAt) {
+		return ReschedulingInput{}, errInvalidReschedulingRequest
+	}
+	start, err := time.Parse(time.RFC3339Nano, startsAt)
+	if err != nil {
+		return ReschedulingInput{}, errInvalidReschedulingRequest
+	}
+	return ReschedulingInput{
+		reschedulingDestination: destination, OperationKey: key, StartsAt: start.UTC(), TimeZone: timeZone,
+		Expected: BookingTerms{PriceCents: *price, DurationMinutes: *duration},
+	}, nil
+}
+
 func reschedulingReservationInput(fields map[string]json.RawMessage) (ReschedulingReservationInput, error) {
 	var rawPhone, rawID string
 	if json.Unmarshal(fields["phone"], &rawPhone) != nil || json.Unmarshal(fields["appointment_id"], &rawID) != nil {
@@ -163,6 +215,7 @@ func reschedulingReservationResponse(reservation ReschedulingReservation) api.Pu
 func writeReschedulingError(httpContext *gin.Context, err error) {
 	var tooLarge *http.MaxBytesError
 	var limited ratelimit.Error
+	var termsChanged TermsChangedError
 	switch {
 	case errors.As(err, &tooLarge):
 		writeError(httpContext, http.StatusRequestEntityTooLarge, "request_too_large", "A solicitação excede o tamanho aceito.")
@@ -179,6 +232,20 @@ func writeReschedulingError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusConflict, "rescheduling_deadline_passed", "O prazo para reagendar esta reserva terminou.")
 	case errors.Is(err, errReschedulingVersionChanged):
 		writeError(httpContext, http.StatusConflict, "appointment_changed", "A reserva mudou. Consulte seus agendamentos novamente.")
+	case errors.As(err, &termsChanged):
+		httpContext.JSON(http.StatusConflict, api.PublicReschedulingConflictResponse{
+			Code: "terms_changed", Message: "O preço ou a duração do serviço mudou. Confira os valores atuais.", RequestId: httpserver.RequestID(httpContext),
+			CurrentTerms:  &api.PublicAppointmentTerms{PriceCents: termsChanged.Current.PriceCents, DurationMinutes: termsChanged.Current.DurationMinutes},
+			SlotAvailable: &termsChanged.SlotAvailable,
+		})
+	case errors.Is(err, ErrTimeZoneChanged):
+		writeError(httpContext, http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Consulte os agendamentos novamente.")
+	case errors.Is(err, ErrSlotUnavailable):
+		writeError(httpContext, http.StatusConflict, "slot_unavailable", "Este horário está indisponível. Escolha outro horário.")
+	case errors.Is(err, ErrOperationConflict):
+		writeError(httpContext, http.StatusConflict, "operation_conflict", "Esta tentativa já foi confirmada com outros dados.")
+	case errors.Is(err, errReschedulingUnchanged):
+		writeError(httpContext, http.StatusConflict, "appointment_unchanged", "Altere o serviço, o profissional ou o horário para reagendar.")
 	case errors.Is(err, availability.ErrLookupBusy), errors.Is(err, context.DeadlineExceeded):
 		writeError(httpContext, http.StatusServiceUnavailable, "availability_busy", "A consulta de horários está temporariamente indisponível. Tente novamente em instantes.")
 	default:

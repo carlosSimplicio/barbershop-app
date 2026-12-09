@@ -83,7 +83,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - A API pública consulta somente agendamentos `scheduled` daquele cliente no estabelecimento, com início estritamente posterior ao horário do servidor. Retorna o fuso IANA e, por agendamento, apenas identificador, nomes do serviço e do profissional e início em UTC. As páginas têm até 20 itens em ordem de início e identificador. Telefones sem cadastro e cadastros sem próximos agendamentos retornam a mesma lista vazia.
 - Não exponha ao cliente, por telefone, atendimentos concluídos, cancelados, `no_show` ou horários já passados; esse histórico permanece no painel autenticado.
 - A consulta limita cada IP a 10 buscas por minuto e 60 por hora entre estabelecimentos e cada telefone a cinco buscas em 15 minutos no mesmo estabelecimento. Cada página carregada conta como busca, inclusive quando o resultado é vazio; voltar a uma página já exibida na mesma consulta não gera nova busca.
-- Risco aceito no MVP: como a consulta não tem verificação, quem conhece o telefone e o estabelecimento pode esgotar a cota daquele telefone e impedir a consulta do cliente por até 15 minutos. A cota por telefone continua necessária para limitar buscas do mesmo cadastro a partir de muitos IPs. O cancelamento tem cota própria somente por IP. O reagendamento deve reavaliar o risco antes de reutilizar a cota por telefone.
+- Risco aceito no MVP: como a consulta não tem verificação, quem conhece o telefone e o estabelecimento pode esgotar a cota daquele telefone e impedir a consulta do cliente por até 15 minutos. A cota por telefone continua necessária para limitar buscas do mesmo cadastro a partir de muitos IPs. Cancelamento e reagendamento têm cotas independentes somente por IP. A cota de reagendamento aceita 10 tentativas por minuto e 60 por hora entre estabelecimentos.
 - Não há fluxo automatizado de exclusão ou anonimização no MVP. Não remova dados pessoais de forma improvisada.
 
 ## Localização
@@ -143,7 +143,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Valide novamente no backend ao criar ou reagendar e impeça condições de corrida e dupla ocupação do profissional.
 - Copie para o agendamento o preço e a duração do serviço no momento da criação.
 - Alterar preço ou duração no catálogo afeta somente novos agendamentos e não modifica valores nem intervalos já registrados.
-- Cancelar ou reagendar preserva os snapshots originais de preço e duração do agendamento.
+- Cancelar ou reagendar preserva os snapshots de preço e duração do agendamento. No reagendamento público, quando o cliente troca de serviço, a reserva passa a usar o preço e a duração vigentes do novo serviço e o histórico preserva os valores anteriores. O cliente deve conferir os termos aplicáveis antes de confirmar.
 
 ### Administração do catálogo
 
@@ -169,7 +169,7 @@ O proprietário pode configurar por estabelecimento:
 
 As três configurações são opcionais e aplicam-se apenas ao cliente. O início deve ser igual ou posterior ao instante atual mais a antecedência em minutos decorridos. Antecedência ausente ou zero mantém a exigência de um início igual ou posterior ao instante atual. Um horizonte de N dias permite inícios até o fim da data local de hoje mais N dias, no fuso do estabelecimento. Um dia permite até o fim de amanhã. Horizonte ausente deixa as datas futuras sem limite de produto. O prazo mínimo para cancelar ou reagendar vale nos fluxos correspondentes. Proprietários e profissionais podem ajustar a agenda a qualquer momento, respeitando jornada, bloqueios e conflitos.
 
-O proprietário pode atualizar esses limites e os dados opcionais do perfil por `PATCH /api/v1/establishment/settings`. Os campos omitidos permanecem inalterados, `null` limpa dados opcionais e uma lista de links vazia remove os links. O backend aplica a janela de início na disponibilidade e na criação públicas. A API de cancelamento aplica o prazo em minutos decorridos e aceita a antecedência mínima exata. Com prazo ausente ou zero, o cliente pode cancelar até antes do início. O reagendamento aplicará o prazo no respectivo fluxo.
+O proprietário pode atualizar esses limites e os dados opcionais do perfil por `PATCH /api/v1/establishment/settings`. Os campos omitidos permanecem inalterados, `null` limpa dados opcionais e uma lista de links vazia remove os links. O backend aplica a janela de início na disponibilidade, na criação e no reagendamento públicos. As APIs de cancelamento e reagendamento aplicam o prazo em minutos decorridos e aceitam a antecedência mínima exata enquanto o agendamento for futuro. Com prazo ausente ou zero, o cliente pode alterar a reserva até antes do início.
 
 ## Estado e alteração de agendamentos
 
@@ -202,6 +202,8 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - O cliente não passa por login, OTP, SMS ou WhatsApp para cancelar ou reagendar no MVP.
 - A API pública cancela com o telefone do cliente e o ID da reserva no mesmo estabelecimento. A agenda deve estar ativa. Risco aceito no MVP: quem conhece o telefone e o estabelecimento pode localizar o ID pela consulta pública e cancelar a reserva.
 - Um cancelamento público preserva a reserva, seus horários, preço e duração, registra o cliente e o instante no histórico e libera seu intervalo quando as demais regras de disponibilidade permitirem. Uma repetição com os mesmos dados confirma a operação já gravada enquanto a agenda estiver ativa, inclusive depois do início previsto.
+- A API de reagendamento público autoriza o cliente pelo telefone e ID da reserva no mesmo estabelecimento e exige agenda ativa. O cliente pode escolher outro serviço, profissional, data e horário. Quem conhece o telefone e o estabelecimento pode localizar o ID pela consulta pública. O mesmo modelo de acesso sem conta vale para reagendar.
+- O reagendamento mantém o ID, o cliente e o estado da reserva e registra os horários, profissionais, serviços e termos anteriores e novos. Se os termos exibidos mudarem antes da gravação, o backend informa os valores vigentes e se o horário ainda está disponível, para nova confirmação. Repetir a mesma tentativa recupera a última revisão confirmada enquanto ela for a atual, a reserva continuar `scheduled` e a agenda estiver ativa. Uma versão obsoleta recebe uma recusa que orienta o cliente a consultar novamente.
 
 ## Serviços e profissionais inativos
 

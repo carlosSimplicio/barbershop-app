@@ -496,6 +496,29 @@ func (q *Queries) LockPublicBookingPair(ctx context.Context, arg LockPublicBooki
 	return i, err
 }
 
+const lockPublicReschedulingReservation = `-- name: LockPublicReschedulingReservation :one
+SELECT appointment.id
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+WHERE appointment.establishment_id = $1
+  AND appointment.id = $2 AND client.normalized_phone = $3
+FOR UPDATE OF appointment
+FOR SHARE OF client
+`
+
+type LockPublicReschedulingReservationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	NormalizedPhone string      `json:"normalized_phone"`
+}
+
+func (q *Queries) LockPublicReschedulingReservation(ctx context.Context, arg LockPublicReschedulingReservationParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPublicReschedulingReservation, arg.EstablishmentID, arg.AppointmentID, arg.NormalizedPhone)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const recordAppointmentCreation = `-- name: RecordAppointmentCreation :exec
 INSERT INTO appointment_creation_operations (establishment_id, operation_key, appointment_id, request_digest)
 VALUES ($1, $2, $3, $4)
@@ -575,4 +598,47 @@ func (q *Queries) RecordAppointmentReschedule(ctx context.Context, arg RecordApp
 		arg.NewDurationMinutes,
 	)
 	return err
+}
+
+const rescheduleAppointment = `-- name: RescheduleAppointment :one
+UPDATE appointments
+SET service_id = $1, professional_id = $2,
+    starts_at = $3, ends_at = $4,
+    price_cents = $5, duration_minutes = $6,
+    schedule_version = schedule_version + 1
+WHERE establishment_id = $7
+  AND id = $8 AND client_id = $9
+  AND state = 'scheduled' AND schedule_version = $10
+RETURNING schedule_version
+`
+
+type RescheduleAppointmentParams struct {
+	ServiceID       pgtype.UUID        `json:"service_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+	ClientID        pgtype.UUID        `json:"client_id"`
+	PreviousVersion int64              `json:"previous_version"`
+}
+
+func (q *Queries) RescheduleAppointment(ctx context.Context, arg RescheduleAppointmentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rescheduleAppointment,
+		arg.ServiceID,
+		arg.ProfessionalID,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.PriceCents,
+		arg.DurationMinutes,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+		arg.ClientID,
+		arg.PreviousVersion,
+	)
+	var schedule_version int64
+	err := row.Scan(&schedule_version)
+	return schedule_version, err
 }

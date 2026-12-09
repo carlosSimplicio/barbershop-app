@@ -40,6 +40,26 @@ JOIN establishments AS establishment ON establishment.id = appointment.establish
 WHERE appointment.establishment_id = sqlc.arg(establishment_id)
   AND appointment.id = sqlc.arg(appointment_id) AND client.normalized_phone = sqlc.arg(normalized_phone);
 
+-- name: LockPublicReschedulingReservation :one
+SELECT appointment.id
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id) AND client.normalized_phone = sqlc.arg(normalized_phone)
+FOR UPDATE OF appointment
+FOR SHARE OF client;
+
+-- name: RescheduleAppointment :one
+UPDATE appointments
+SET service_id = sqlc.arg(service_id), professional_id = sqlc.arg(professional_id),
+    starts_at = sqlc.arg(starts_at), ends_at = sqlc.arg(ends_at),
+    price_cents = sqlc.arg(price_cents), duration_minutes = sqlc.arg(duration_minutes),
+    schedule_version = schedule_version + 1
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND id = sqlc.arg(appointment_id) AND client_id = sqlc.arg(client_id)
+  AND state = 'scheduled' AND schedule_version = sqlc.arg(previous_version)
+RETURNING schedule_version;
+
 -- name: RecordAppointmentReschedule :exec
 INSERT INTO appointment_reschedule_revisions (
     establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,

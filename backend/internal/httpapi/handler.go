@@ -131,6 +131,10 @@ func (handler *Handler) PostPublicReschedulingAvailability(httpContext *gin.Cont
 	handler.appointments.PostReschedulingAvailability(httpContext, slug)
 }
 
+func (handler *Handler) PostPublicRescheduling(httpContext *gin.Context, slug string) {
+	handler.appointments.PostRescheduling(httpContext, slug)
+}
+
 func (handler *Handler) GetPublicEstablishmentLogo(httpContext *gin.Context, slug string, _ api.GetPublicEstablishmentLogoParams) {
 	handler.establishment.GetPublicEstablishmentLogo(httpContext, slug)
 }
