@@ -50,6 +50,7 @@ type agendaWriteCheck func(context.Context, string, entitlements.Store) error
 
 type agendaStore interface {
 	readAgenda(context.Context, uuid.UUID, AgendaQuery, func() time.Time, agendaWriteCheck) (agendaPage, error)
+	readAgendaOptions(context.Context, uuid.UUID, uuid.NullUUID) (BookingOptions, error)
 }
 
 type AgendaService struct {
@@ -63,21 +64,11 @@ func NewAgendaService(store agendaStore, access *entitlements.Service, now func(
 }
 
 func (service *AgendaService) list(ctx context.Context, principal auth.Principal, query AgendaQuery) (agendaPage, error) {
-	tenant, err := uuid.Parse(principal.EstablishmentID)
-	if err != nil || principal.PasswordChangeRequired {
-		return agendaPage{}, errAgendaForbidden
+	tenant, professional, err := resolveAgendaScope(principal, query.ProfessionalID)
+	if err != nil {
+		return agendaPage{}, err
 	}
-	switch principal.Role {
-	case "owner":
-	case "professional":
-		professional, err := uuid.Parse(principal.UserID)
-		if err != nil || query.ProfessionalID.Valid && query.ProfessionalID.UUID != professional {
-			return agendaPage{}, errAgendaForbidden
-		}
-		query.ProfessionalID = uuid.NullUUID{UUID: professional, Valid: true}
-	default:
-		return agendaPage{}, errAgendaForbidden
-	}
+	query.ProfessionalID = professional
 	if query.Limit < pagination.MinLimit || query.Limit > pagination.MaxLimit {
 		return agendaPage{}, errAgendaInvalidLimit
 	}
@@ -85,4 +76,31 @@ func (service *AgendaService) list(ctx context.Context, principal auth.Principal
 		return agendaPage{}, errAgendaInvalidOffset
 	}
 	return service.store.readAgenda(ctx, tenant, query, service.now, service.access.RequireWriteWithStore)
+}
+
+func (service *AgendaService) options(ctx context.Context, principal auth.Principal) (BookingOptions, error) {
+	tenant, professional, err := resolveAgendaScope(principal, uuid.NullUUID{})
+	if err != nil {
+		return BookingOptions{}, err
+	}
+	return service.store.readAgendaOptions(ctx, tenant, professional)
+}
+
+func resolveAgendaScope(principal auth.Principal, requestedProfessional uuid.NullUUID) (uuid.UUID, uuid.NullUUID, error) {
+	tenant, err := uuid.Parse(principal.EstablishmentID)
+	if err != nil || principal.PasswordChangeRequired {
+		return uuid.Nil, uuid.NullUUID{}, errAgendaForbidden
+	}
+	switch principal.Role {
+	case "owner":
+		return tenant, requestedProfessional, nil
+	case "professional":
+		professional, err := uuid.Parse(principal.UserID)
+		if err != nil || requestedProfessional.Valid && requestedProfessional.UUID != professional {
+			return uuid.Nil, uuid.NullUUID{}, errAgendaForbidden
+		}
+		return tenant, uuid.NullUUID{UUID: professional, Valid: true}, nil
+	default:
+		return uuid.Nil, uuid.NullUUID{}, errAgendaForbidden
+	}
 }

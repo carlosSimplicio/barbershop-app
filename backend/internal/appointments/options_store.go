@@ -44,11 +44,29 @@ func readOptionsSnapshot(ctx context.Context, tx pgx.Tx, slug string, requireAcc
 	if err != nil {
 		return BookingOptions{}, err
 	}
-	return readBookableCatalog(ctx, db.New(tx), dbUUID(tenant), profile.TimeZone)
+	return readBookableCatalog(ctx, db.New(tx), dbUUID(tenant), pgtype.UUID{}, profile.TimeZone)
 }
 
-func readBookableCatalog(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, timeZone string) (BookingOptions, error) {
-	pairs, err := queries.ListPublicBookingPairs(ctx, tenant)
+func (store *PostgresStore) readAgendaOptions(ctx context.Context, tenant uuid.UUID, professional uuid.NullUUID) (BookingOptions, error) {
+	var result BookingOptions
+	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+		tenantID := dbUUID(tenant)
+		zone, err := queries.GetOperationalAgendaTimeZone(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		result, err = readBookableCatalog(ctx, queries, tenantID, pgtype.UUID{Bytes: professional.UUID, Valid: professional.Valid}, zone)
+		return err
+	})
+	return result, err
+}
+
+func readBookableCatalog(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, timeZone string) (BookingOptions, error) {
+	pairs, err := queries.ListActiveBookingPairs(ctx, db.ListActiveBookingPairsParams{
+		EstablishmentID: tenant,
+		ProfessionalID:  professional,
+	})
 	if err != nil {
 		return BookingOptions{}, err
 	}

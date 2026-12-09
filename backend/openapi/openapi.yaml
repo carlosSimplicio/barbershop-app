@@ -1199,6 +1199,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/options:
+    get:
+      operationId: getOperationalBookingOptions
+      summary: Consulta as combinações disponíveis para agendar no painel
+      description: Lista serviços, profissionais e vínculos ativos do estabelecimento. O profissional recebe somente suas próprias ofertas. A leitura continua disponível depois da expiração do acesso.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Opções no escopo do papel, incluindo preço em centavos e duração em minutos
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicBookingOptionsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals

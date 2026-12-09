@@ -64,6 +64,20 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 	})
 }
 
+func (handler *AgendaHandler) GetOptions(httpContext *gin.Context) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	options, err := handler.service.options(httpContext.Request.Context(), principal)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, bookingOptionsResponse(options))
+}
+
 func writeAgendaError(httpContext *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errAgendaForbidden):

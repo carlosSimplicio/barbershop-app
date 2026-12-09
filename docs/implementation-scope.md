@@ -435,6 +435,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar a visualização diária mobile-first para proprietário e profissional.
 - [x] Permitir ao proprietário visualizar os agendamentos de todos os profissionais e filtrar por profissional.
 - [x] Restringir a consulta do profissional aos próprios agendamentos.
+- [x] Oferecer os pares ativos de profissional e serviço à equipe, limitando o profissional às próprias ofertas.
 - [ ] Permitir ao proprietário operar os agendamentos de todos os profissionais e restringir o profissional às operações sobre os próprios agendamentos.
 - [ ] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
 - [ ] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.

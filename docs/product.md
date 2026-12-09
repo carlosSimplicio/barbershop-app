@@ -174,6 +174,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 ## Estado e alteração de agendamentos
 
 - A Agenda em `/painel/agenda` e sua API em `GET /api/v1/appointments` listam os agendamentos dos quatro estados pelo dia civil de início. A tela abre em hoje no fuso do estabelecimento, permite escolher outra data e mostra o deslocamento junto dos horários. O proprietário acessa a Agenda pela navegação do painel, pode consultar todos ou filtrar por profissional, inclusive inativo. O profissional acessa a Agenda pela área de sessão em `/testes` e consulta somente os próprios agendamentos depois de concluir eventual troca obrigatória de senha. Quando o acesso expira, a consulta exibe o aviso de modo somente leitura.
+- A API da Agenda oferece combinações de profissional, serviço e vínculo ativos para a equipe, com os termos vigentes do serviço. O profissional consulta apenas suas próprias ofertas. As reservas continuam na lista diária quando sua combinação sai das opções.
 - Estados válidos: `scheduled`, `completed`, `canceled` e `no_show`, apresentados em português na interface.
 - Não crie outros estados nem transições automáticas sem decisão de produto.
 - Proprietário, profissional e cliente podem cancelar ou reagendar dentro do próprio escopo.

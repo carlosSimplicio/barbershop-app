@@ -1275,6 +1275,9 @@ type ServerInterface interface {
 	// GetAppointments Lista os agendamentos da equipe em um dia do estabelecimento
 	// (GET /appointments)
 	GetAppointments(c *gin.Context, params GetAppointmentsParams)
+	// GetOperationalBookingOptions Consulta as combinações disponíveis para agendar no painel
+	// (GET /appointments/options)
+	GetOperationalBookingOptions(c *gin.Context)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário
 	// (POST /auth/email-confirmation)
 	PostAuthEmailConfirmation(c *gin.Context)
@@ -1464,6 +1467,19 @@ func (siw *ServerInterfaceWrapper) GetAppointments(c *gin.Context) {
 	}
 
 	siw.Handler.GetAppointments(c, params)
+}
+
+// GetOperationalBookingOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalBookingOptions(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalBookingOptions(c)
 }
 
 // PostAuthEmailConfirmation operation middleware
@@ -2502,6 +2518,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	}
 
 	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
+	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)
 	router.POST(options.BaseURL+"/auth/email-confirmation/verify", wrapper.PostAuthEmailConfirmationVerify)
 	router.POST(options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
