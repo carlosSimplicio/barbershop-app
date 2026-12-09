@@ -100,25 +100,58 @@ func (e ProfessionalScheduleBlockStatus) Valid() bool {
 
 // Defines values for PublicAppointmentConflictResponseCode.
 const (
-	AppointmentNotScheduled PublicAppointmentConflictResponseCode = "appointment_not_scheduled"
-	OperationConflict       PublicAppointmentConflictResponseCode = "operation_conflict"
-	SlotUnavailable         PublicAppointmentConflictResponseCode = "slot_unavailable"
-	TermsChanged            PublicAppointmentConflictResponseCode = "terms_changed"
-	TimeZoneChanged         PublicAppointmentConflictResponseCode = "time_zone_changed"
+	PublicAppointmentConflictResponseCodeAppointmentNotScheduled PublicAppointmentConflictResponseCode = "appointment_not_scheduled"
+	PublicAppointmentConflictResponseCodeOperationConflict       PublicAppointmentConflictResponseCode = "operation_conflict"
+	PublicAppointmentConflictResponseCodeSlotUnavailable         PublicAppointmentConflictResponseCode = "slot_unavailable"
+	PublicAppointmentConflictResponseCodeTermsChanged            PublicAppointmentConflictResponseCode = "terms_changed"
+	PublicAppointmentConflictResponseCodeTimeZoneChanged         PublicAppointmentConflictResponseCode = "time_zone_changed"
 )
 
 // Valid indicates whether the value is a known member of the PublicAppointmentConflictResponseCode enum.
 func (e PublicAppointmentConflictResponseCode) Valid() bool {
 	switch e {
-	case AppointmentNotScheduled:
+	case PublicAppointmentConflictResponseCodeAppointmentNotScheduled:
 		return true
-	case OperationConflict:
+	case PublicAppointmentConflictResponseCodeOperationConflict:
 		return true
-	case SlotUnavailable:
+	case PublicAppointmentConflictResponseCodeSlotUnavailable:
 		return true
-	case TermsChanged:
+	case PublicAppointmentConflictResponseCodeTermsChanged:
 		return true
-	case TimeZoneChanged:
+	case PublicAppointmentConflictResponseCodeTimeZoneChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicReschedulingConflictResponseCode.
+const (
+	PublicReschedulingConflictResponseCodeAppointmentChanged         PublicReschedulingConflictResponseCode = "appointment_changed"
+	PublicReschedulingConflictResponseCodeAppointmentUnchanged       PublicReschedulingConflictResponseCode = "appointment_unchanged"
+	PublicReschedulingConflictResponseCodeOperationConflict          PublicReschedulingConflictResponseCode = "operation_conflict"
+	PublicReschedulingConflictResponseCodeReschedulingDeadlinePassed PublicReschedulingConflictResponseCode = "rescheduling_deadline_passed"
+	PublicReschedulingConflictResponseCodeSlotUnavailable            PublicReschedulingConflictResponseCode = "slot_unavailable"
+	PublicReschedulingConflictResponseCodeTermsChanged               PublicReschedulingConflictResponseCode = "terms_changed"
+	PublicReschedulingConflictResponseCodeTimeZoneChanged            PublicReschedulingConflictResponseCode = "time_zone_changed"
+)
+
+// Valid indicates whether the value is a known member of the PublicReschedulingConflictResponseCode enum.
+func (e PublicReschedulingConflictResponseCode) Valid() bool {
+	switch e {
+	case PublicReschedulingConflictResponseCodeAppointmentChanged:
+		return true
+	case PublicReschedulingConflictResponseCodeAppointmentUnchanged:
+		return true
+	case PublicReschedulingConflictResponseCodeOperationConflict:
+		return true
+	case PublicReschedulingConflictResponseCodeReschedulingDeadlinePassed:
+		return true
+	case PublicReschedulingConflictResponseCodeSlotUnavailable:
+		return true
+	case PublicReschedulingConflictResponseCodeTermsChanged:
+		return true
+	case PublicReschedulingConflictResponseCodeTimeZoneChanged:
 		return true
 	default:
 		return false
@@ -569,16 +602,24 @@ type PublicAppointmentCancellationInput struct {
 
 	// Phone Telefone brasileiro fixo ou celular com DDD associado à reserva.
 	Phone string `json:"phone"`
+
+	// Version Versão opaca retornada pela consulta para a reserva exibida na confirmação.
+	Version string `json:"version"`
 }
 
 // PublicAppointmentConfirmation defines model for PublicAppointmentConfirmation.
 type PublicAppointmentConfirmation struct {
-	DurationMinutes int32              `json:"duration_minutes"`
-	EndsAt          time.Time          `json:"ends_at"`
-	Id              openapi_types.UUID `json:"id"`
-	PriceCents      int32              `json:"price_cents"`
-	StartsAt        time.Time          `json:"starts_at"`
-	TimeZone        string             `json:"time_zone"`
+	DurationMinutes  int32              `json:"duration_minutes"`
+	EndsAt           time.Time          `json:"ends_at"`
+	Id               openapi_types.UUID `json:"id"`
+	PriceCents       int32              `json:"price_cents"`
+	ProfessionalName string             `json:"professional_name"`
+
+	// Rescheduled Indica que a confirmação reflete uma revisão da reserva desde a criação.
+	Rescheduled bool      `json:"rescheduled"`
+	ServiceName string    `json:"service_name"`
+	StartsAt    time.Time `json:"starts_at"`
+	TimeZone    string    `json:"time_zone"`
 }
 
 // PublicAppointmentConflictResponse defines model for PublicAppointmentConflictResponse.
@@ -633,6 +674,9 @@ type PublicAppointmentLookupItem struct {
 
 	// StartsAt Início em UTC.
 	StartsAt time.Time `json:"starts_at"`
+
+	// Version Versão opaca correspondente aos dados exibidos da reserva.
+	Version string `json:"version"`
 }
 
 // PublicAppointmentLookupResponse defines model for PublicAppointmentLookupResponse.
@@ -702,6 +746,90 @@ type PublicEstablishmentProfileResponse struct {
 	Name         string                     `json:"name"`
 	Slug         string                     `json:"slug"`
 	SocialLinks  *[]EstablishmentSocialLink `json:"social_links,omitempty"`
+}
+
+// PublicReschedulingAvailabilityInput defines model for PublicReschedulingAvailabilityInput.
+type PublicReschedulingAvailabilityInput struct {
+	AppointmentId openapi_types.UUID `json:"appointment_id"`
+
+	// Date Data civil no fuso do estabelecimento.
+	Date           openapi_types.Date `json:"date"`
+	Phone          string             `json:"phone"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+	ServiceId      openapi_types.UUID `json:"service_id"`
+	Version        string             `json:"version"`
+}
+
+// PublicReschedulingAvailabilityResponse defines model for PublicReschedulingAvailabilityResponse.
+type PublicReschedulingAvailabilityResponse struct {
+	Date     openapi_types.Date       `json:"date"`
+	Slots    []PublicAvailabilitySlot `json:"slots"`
+	Terms    PublicAppointmentTerms   `json:"terms"`
+	TimeZone string                   `json:"time_zone"`
+}
+
+// PublicReschedulingConfirmation defines model for PublicReschedulingConfirmation.
+type PublicReschedulingConfirmation struct {
+	Reservation PublicReschedulingReservation `json:"reservation"`
+	TimeZone    string                        `json:"time_zone"`
+}
+
+// PublicReschedulingConflictResponse defines model for PublicReschedulingConflictResponse.
+type PublicReschedulingConflictResponse struct {
+	Code         PublicReschedulingConflictResponseCode `json:"code"`
+	CurrentTerms *PublicAppointmentTerms                `json:"current_terms,omitempty"`
+	Message      string                                 `json:"message"`
+	RequestId    string                                 `json:"request_id"`
+
+	// SlotAvailable Presente quando o código é terms_changed e indica se o intervalo comporta os termos atualizados.
+	SlotAvailable *bool `json:"slot_available,omitempty"`
+}
+
+// PublicReschedulingConflictResponseCode defines model for PublicReschedulingConflictResponse.Code.
+type PublicReschedulingConflictResponseCode string
+
+// PublicReschedulingInput defines model for PublicReschedulingInput.
+type PublicReschedulingInput struct {
+	AppointmentId           openapi_types.UUID `json:"appointment_id"`
+	ExpectedDurationMinutes int32              `json:"expected_duration_minutes"`
+	ExpectedPriceCents      int32              `json:"expected_price_cents"`
+	OperationKey            openapi_types.UUID `json:"operation_key"`
+	Phone                   string             `json:"phone"`
+	ProfessionalId          openapi_types.UUID `json:"professional_id"`
+	ServiceId               openapi_types.UUID `json:"service_id"`
+	StartsAt                time.Time          `json:"starts_at"`
+	TimeZone                string             `json:"time_zone"`
+	Version                 string             `json:"version"`
+}
+
+// PublicReschedulingOptionsResponse defines model for PublicReschedulingOptionsResponse.
+type PublicReschedulingOptionsResponse struct {
+	Catalog     PublicBookingOptionsResponse  `json:"catalog"`
+	Reservation PublicReschedulingReservation `json:"reservation"`
+}
+
+// PublicReschedulingReservation defines model for PublicReschedulingReservation.
+type PublicReschedulingReservation struct {
+	DurationMinutes  int32              `json:"duration_minutes"`
+	EndsAt           time.Time          `json:"ends_at"`
+	Id               openapi_types.UUID `json:"id"`
+	PriceCents       int32              `json:"price_cents"`
+	ProfessionalId   openapi_types.UUID `json:"professional_id"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceId        openapi_types.UUID `json:"service_id"`
+	ServiceName      string             `json:"service_name"`
+	StartsAt         time.Time          `json:"starts_at"`
+
+	// Version Versão opaca da reserva para ler ou confirmar mudanças.
+	Version string `json:"version"`
+}
+
+// PublicReschedulingReservationInput defines model for PublicReschedulingReservationInput.
+type PublicReschedulingReservationInput struct {
+	AppointmentId openapi_types.UUID `json:"appointment_id"`
+
+	// Phone Telefone brasileiro com DDD associado à reserva.
+	Phone string `json:"phone"`
 }
 
 // ReactivateProfessionalRequest defines model for ReactivateProfessionalRequest.
@@ -924,6 +1052,15 @@ type PostPublicAppointmentCancellationJSONRequestBody = PublicAppointmentCancell
 
 // PostPublicAppointmentLookupJSONRequestBody defines body for PostPublicAppointmentLookup for application/json ContentType.
 type PostPublicAppointmentLookupJSONRequestBody = PublicAppointmentLookupInput
+
+// PostPublicReschedulingJSONRequestBody defines body for PostPublicRescheduling for application/json ContentType.
+type PostPublicReschedulingJSONRequestBody = PublicReschedulingInput
+
+// PostPublicReschedulingAvailabilityJSONRequestBody defines body for PostPublicReschedulingAvailability for application/json ContentType.
+type PostPublicReschedulingAvailabilityJSONRequestBody = PublicReschedulingAvailabilityInput
+
+// PostPublicReschedulingOptionsJSONRequestBody defines body for PostPublicReschedulingOptions for application/json ContentType.
+type PostPublicReschedulingOptionsJSONRequestBody = PublicReschedulingReservationInput
 
 // PostServicesJSONRequestBody defines body for PostServices for application/json ContentType.
 type PostServicesJSONRequestBody = CreateServiceRequest
@@ -1156,6 +1293,15 @@ type ServerInterface interface {
 	// PostPublicAppointmentLookup Consulta os próximos agendamentos públicos pelo telefone
 	// (POST /public/establishments/{slug}/appointments/lookup)
 	PostPublicAppointmentLookup(c *gin.Context, slug string)
+	// PostPublicRescheduling Confirma o reagendamento público
+	// (POST /public/establishments/{slug}/appointments/reschedule)
+	PostPublicRescheduling(c *gin.Context, slug string)
+	// PostPublicReschedulingAvailability Consulta horários e termos para reagendar uma reserva
+	// (POST /public/establishments/{slug}/appointments/reschedule/availability)
+	PostPublicReschedulingAvailability(c *gin.Context, slug string)
+	// PostPublicReschedulingOptions Consulta a reserva e os destinos elegíveis para reagendamento público
+	// (POST /public/establishments/{slug}/appointments/reschedule/options)
+	PostPublicReschedulingOptions(c *gin.Context, slug string)
 	// GetPublicEstablishmentAvailability Consulta horários disponíveis para um profissional, serviço e dia
 	// (GET /public/establishments/{slug}/availability)
 	GetPublicEstablishmentAvailability(c *gin.Context, slug string)
@@ -1902,6 +2048,81 @@ func (siw *ServerInterfaceWrapper) PostPublicAppointmentLookup(c *gin.Context) {
 	siw.Handler.PostPublicAppointmentLookup(c, slug)
 }
 
+// PostPublicRescheduling operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicRescheduling(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicRescheduling(c, slug)
+}
+
+// PostPublicReschedulingAvailability operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicReschedulingAvailability(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicReschedulingAvailability(c, slug)
+}
+
+// PostPublicReschedulingOptions operation middleware
+func (siw *ServerInterfaceWrapper) PostPublicReschedulingOptions(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", c.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter slug: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostPublicReschedulingOptions(c, slug)
+}
+
 // GetPublicEstablishmentAvailability operation middleware
 func (siw *ServerInterfaceWrapper) GetPublicEstablishmentAvailability(c *gin.Context) {
 
@@ -2183,6 +2404,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments", wrapper.PostPublicAppointment)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/cancel", wrapper.PostPublicAppointmentCancellation)
 	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/lookup", wrapper.PostPublicAppointmentLookup)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/reschedule", wrapper.PostPublicRescheduling)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/reschedule/availability", wrapper.PostPublicReschedulingAvailability)
+	router.POST(options.BaseURL+"/public/establishments/:slug/appointments/reschedule/options", wrapper.PostPublicReschedulingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)

@@ -144,6 +144,7 @@ func run() error {
 	publicAvailabilityStore := availability.NewPostgresStore(pool)
 	publicLimiter := ratelimit.New(rateLimitStore, rateKeys)
 	publicAvailability := availability.NewService(publicAvailabilityStore, publicLimiter, entitlementService, time.Now)
+	publicAvailabilityHandler := availability.NewHandler(publicAvailability, pool.Config().MaxConns)
 	appointmentStore := appointments.NewPostgresStore(pool)
 	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, time.Now)
 	appointmentCreation := appointments.NewCreationService(appointmentStore, publicLimiter, rateKeys, entitlementService, time.Now)
@@ -151,6 +152,8 @@ func run() error {
 	appointmentLookup := appointments.NewLookupService(appointmentStore, appointmentLookupQuota, rateKeys, time.Now)
 	appointmentCancellationQuota := appointments.NewCancellationRateLimit(publicLimiter, time.Now)
 	appointmentCancellation := appointments.NewCancellationService(appointmentStore, appointmentCancellationQuota, entitlementService, time.Now)
+	appointmentReschedulingQuota := appointments.NewReschedulingRateLimit(publicLimiter, time.Now)
+	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -161,8 +164,8 @@ func run() error {
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
-		availability.NewHandler(publicAvailability, pool.Config().MaxConns),
-		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation),
+		publicAvailabilityHandler,
+		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

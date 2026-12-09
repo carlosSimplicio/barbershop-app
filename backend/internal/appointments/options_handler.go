@@ -19,14 +19,16 @@ type bookingOptionsFinder interface {
 }
 
 type Handler struct {
-	options      bookingOptionsFinder
-	creation     appointmentCreator
-	lookup       appointmentLookupFinder
-	cancellation appointmentCanceler
+	options               bookingOptionsFinder
+	creation              appointmentCreator
+	lookup                appointmentLookupFinder
+	cancellation          appointmentCanceler
+	rescheduling          *ReschedulingService
+	runAvailabilityLookup func(context.Context, func(context.Context) error) error
 }
 
-func NewHandler(options bookingOptionsFinder, creation appointmentCreator, lookup appointmentLookupFinder, cancellation appointmentCanceler) *Handler {
-	return &Handler{options: options, creation: creation, lookup: lookup, cancellation: cancellation}
+func NewHandler(options bookingOptionsFinder, creation appointmentCreator, lookup appointmentLookupFinder, cancellation appointmentCanceler, rescheduling *ReschedulingService, runAvailabilityLookup func(context.Context, func(context.Context) error) error) *Handler {
+	return &Handler{options: options, creation: creation, lookup: lookup, cancellation: cancellation, rescheduling: rescheduling, runAvailabilityLookup: runAvailabilityLookup}
 }
 
 func (handler *Handler) GetOptions(httpContext *gin.Context, slug string) {
@@ -35,6 +37,10 @@ func (handler *Handler) GetOptions(httpContext *gin.Context, slug string) {
 		writeOptionsError(httpContext, err)
 		return
 	}
+	httpContext.JSON(http.StatusOK, bookingOptionsResponse(options))
+}
+
+func bookingOptionsResponse(options BookingOptions) api.PublicBookingOptionsResponse {
 	services := make([]api.PublicBookableService, 0, len(options.Services))
 	for _, service := range options.Services {
 		professionals := make([]api.PublicBookableProfessional, 0, len(service.Professionals))
@@ -45,7 +51,7 @@ func (handler *Handler) GetOptions(httpContext *gin.Context, slug string) {
 			Id: service.ID, Name: service.Name, PriceCents: service.PriceCents, DurationMinutes: service.DurationMinutes, Professionals: professionals,
 		})
 	}
-	httpContext.JSON(http.StatusOK, api.PublicBookingOptionsResponse{TimeZone: options.TimeZone, Services: services})
+	return api.PublicBookingOptionsResponse{TimeZone: options.TimeZone, Services: services}
 }
 
 func writeOptionsError(httpContext *gin.Context, err error) {

@@ -88,6 +88,9 @@ test("confirms a booking with only the required customer fields", async () => {
           time_zone: timezone,
           price_cents: 2500,
           duration_minutes: 30,
+          service_name: "Corte",
+          professional_name: "Ana",
+          rescheduled: false,
         },
         { status: 201 },
       ),
@@ -135,6 +138,39 @@ async function fillBooking() {
   });
   return screen.getByRole("form", { name: "Confirmar reserva" });
 }
+
+test("uses the persisted service, professional and time when a creation retry was rescheduled", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(availability(day, "2027-11-07T14:00:00Z"))
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          id: first,
+          starts_at: "2027-11-07T16:00:00Z",
+          ends_at: "2027-11-07T16:20:00Z",
+          time_zone: timezone,
+          price_cents: 1500,
+          duration_minutes: 20,
+          service_name: "Barba",
+          professional_name: "Luís",
+          rescheduled: true,
+        },
+        { status: 201 },
+      ),
+    );
+  vi.stubGlobal("fetch", fetch);
+  await fillBooking();
+  const confirm = screen.getByRole("button", { name: "Confirmar agendamento" });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  expect(await screen.findByText("Agendamento confirmado")).toBeVisible();
+  expect(screen.getByText("Barba com Luís")).toBeVisible();
+  expect(screen.getByText(/11:00/)).toBeVisible();
+  expect(screen.getByText(/R\$\s*15,00 · 20 min/)).toBeVisible();
+});
 
 function bookingError(code: string, status: number, details: object = {}) {
   return Response.json(

@@ -1,5 +1,5 @@
 -- name: GetPublicAvailabilityPair :one
-SELECT e.time_zone, e.minimum_booking_notice_minutes, e.booking_horizon_days, s.duration_minutes
+SELECT e.time_zone, e.minimum_booking_notice_minutes, e.booking_horizon_days, s.duration_minutes, s.price_cents
 FROM professional_services AS ps
 JOIN establishments AS e ON e.id = ps.establishment_id
 JOIN services AS s ON s.id = ps.service_id AND s.establishment_id = ps.establishment_id
@@ -35,6 +35,7 @@ LEFT JOIN LATERAL (
     WHERE appointment.establishment_id = sqlc.arg(establishment_id)
       AND appointment.professional_id = sqlc.arg(professional_id)
       AND appointment.state = 'scheduled'
+      AND (sqlc.narg(ignored_appointment_id)::uuid IS NULL OR appointment.id <> sqlc.narg(ignored_appointment_id)::uuid)
       AND tstzrange(appointment.starts_at, appointment.ends_at, '[)') && candidate.during
     LIMIT 1
 ) AS appointment_conflict ON true

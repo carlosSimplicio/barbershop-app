@@ -218,6 +218,9 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	appointmentLookup := appointments.NewLookupService(appointmentStore, appointmentLookupQuota, rateKeys, availabilityClock)
 	appointmentCancellationQuota := appointments.NewCancellationRateLimit(publicLimiter, availabilityClock)
 	appointmentCancellation := appointments.NewCancellationService(appointmentStore, appointmentCancellationQuota, entitlementService, availabilityClock)
+	appointmentReschedulingQuota := appointments.NewReschedulingRateLimit(publicLimiter, availabilityClock)
+	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, availabilityClock)
+	publicAvailabilityHandler := availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -228,8 +231,8 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),
 		blocks.NewHandler(scheduleBlocks),
-		availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns),
-		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation),
+		publicAvailabilityHandler,
+		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

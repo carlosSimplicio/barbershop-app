@@ -47,7 +47,7 @@ func TestBookingWindow(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			window := NewBookingWindow(now, location, test.lead, test.horizon)
-			if got := window.allows(test.start); got != test.want {
+			if got := window.AllowsStart(test.start); got != test.want {
 				t.Fatalf("allows(%v) = %t, want %t", test.start, got, test.want)
 			}
 		})

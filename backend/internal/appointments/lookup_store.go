@@ -45,7 +45,7 @@ func (store *PostgresStore) readLookup(ctx context.Context, slug, normalizedPhon
 		page.appointments = make([]lookupItem, 0, len(rows))
 		for _, row := range rows {
 			page.appointments = append(page.appointments, lookupItem{
-				id: row.ID.Bytes, startsAt: row.StartsAt.Time.UTC(),
+				id: row.ID.Bytes, version: row.ScheduleVersion, startsAt: row.StartsAt.Time.UTC(),
 				serviceName: row.ServiceName, professionalName: row.ProfessionalName,
 			})
 		}

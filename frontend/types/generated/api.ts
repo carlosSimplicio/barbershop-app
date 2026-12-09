@@ -297,9 +297,69 @@ export interface paths {
         put?: never;
         /**
          * Cancela um agendamento público a pedido do cliente
-         * @description Exige origem confiável. O telefone e o ID da reserva vão no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota independente aceita 10 tentativas válidas por minuto e 60 por hora por IP entre estabelecimentos.
+         * @description Exige origem confiável. O telefone, o ID e a versão da reserva obtida na consulta vão no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota independente aceita 10 tentativas válidas por minuto e 60 por hora por IP entre estabelecimentos.
          */
         post: operations["postPublicAppointmentCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/establishments/{slug}/appointments/reschedule/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consulta a reserva e os destinos elegíveis para reagendamento público
+         * @description Exige origem confiável. Recebe telefone e ID da reserva no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota de reagendamento é compartilhada por IP entre estabelecimentos.
+         */
+        post: operations["postPublicReschedulingOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/establishments/{slug}/appointments/reschedule/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Consulta horários e termos para reagendar uma reserva
+         * @description Exige origem confiável, agenda ativa e reserva elegível. A consulta desconsidera somente a ocupação da própria reserva e usa os termos aplicáveis ao serviço de destino. Usa cota própria de 60 consultas por minuto por IP entre estabelecimentos, separada das opções e da confirmação.
+         */
+        post: operations["postPublicReschedulingAvailability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/establishments/{slug}/appointments/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirma o reagendamento público
+         * @description Exige origem confiável, agenda ativa e reserva elegível. Confirma o mesmo agendamento e aceita a repetição idempotente da revisão atual com a mesma chave e conteúdo.
+         */
+        post: operations["postPublicRescheduling"];
         delete?: never;
         options?: never;
         head?: never;
@@ -973,6 +1033,91 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        PublicReschedulingInput: {
+            phone: string;
+            /** Format: uuid */
+            appointment_id: string;
+            version: string;
+            /** Format: uuid */
+            service_id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: date-time */
+            starts_at: string;
+            time_zone: string;
+            /** Format: int32 */
+            expected_price_cents: number;
+            /** Format: int32 */
+            expected_duration_minutes: number;
+            /** Format: uuid */
+            operation_key: string;
+        };
+        PublicReschedulingConfirmation: {
+            reservation: components["schemas"]["PublicReschedulingReservation"];
+            time_zone: string;
+        };
+        PublicReschedulingConflictResponse: {
+            /** @enum {string} */
+            code: "rescheduling_deadline_passed" | "appointment_changed" | "terms_changed" | "time_zone_changed" | "slot_unavailable" | "operation_conflict" | "appointment_unchanged";
+            message: string;
+            request_id: string;
+            /** @description Termos vigentes, presentes quando o código é terms_changed. */
+            current_terms?: components["schemas"]["PublicAppointmentTerms"];
+            /** @description Presente quando o código é terms_changed e indica se o intervalo comporta os termos atualizados. */
+            slot_available?: boolean;
+        };
+        PublicReschedulingAvailabilityInput: {
+            phone: string;
+            /** Format: uuid */
+            appointment_id: string;
+            version: string;
+            /** Format: uuid */
+            service_id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /**
+             * Format: date
+             * @description Data civil no fuso do estabelecimento.
+             */
+            date: string;
+        };
+        PublicReschedulingAvailabilityResponse: {
+            /** Format: date */
+            date: string;
+            time_zone: string;
+            terms: components["schemas"]["PublicAppointmentTerms"];
+            slots: components["schemas"]["PublicAvailabilitySlot"][];
+        };
+        PublicReschedulingReservationInput: {
+            /** @description Telefone brasileiro com DDD associado à reserva. */
+            phone: string;
+            /** Format: uuid */
+            appointment_id: string;
+        };
+        PublicReschedulingReservation: {
+            /** Format: uuid */
+            id: string;
+            /** @description Versão opaca da reserva para ler ou confirmar mudanças. */
+            version: string;
+            /** Format: uuid */
+            service_id: string;
+            service_name: string;
+            /** Format: uuid */
+            professional_id: string;
+            professional_name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+        };
+        PublicReschedulingOptionsResponse: {
+            reservation: components["schemas"]["PublicReschedulingReservation"];
+            catalog: components["schemas"]["PublicBookingOptionsResponse"];
+        };
         PublicAppointmentCancellationInput: {
             /** @description Telefone brasileiro fixo ou celular com DDD associado à reserva. */
             phone: string;
@@ -981,6 +1126,8 @@ export interface components {
              * @description Identificador da reserva retornado pela consulta pública.
              */
             appointment_id: string;
+            /** @description Versão opaca retornada pela consulta para a reserva exibida na confirmação. */
+            version: string;
         };
         PublicAppointmentLookupInput: {
             /** @description Telefone brasileiro fixo ou celular com DDD. */
@@ -1005,6 +1152,8 @@ export interface components {
              * @description Início em UTC.
              */
             starts_at: string;
+            /** @description Versão opaca correspondente aos dados exibidos da reserva. */
+            version: string;
         };
         PublicAppointmentInput: {
             /**
@@ -1049,6 +1198,10 @@ export interface components {
             price_cents: number;
             /** Format: int32 */
             duration_minutes: number;
+            service_name: string;
+            professional_name: string;
+            /** @description Indica que a confirmação reflete uma revisão da reserva desde a criação. */
+            rescheduled: boolean;
         };
         PublicAppointmentConflictResponse: {
             /** @enum {string} */
@@ -1845,7 +1998,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Reserva cancelada pelo cliente, inclusive repetição de um cancelamento público já confirmado. */
+            /** @description Reserva cancelada pelo cliente, inclusive repetição com a mesma versão de um cancelamento público já confirmado. */
             204: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
@@ -1883,7 +2036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description A reserva ainda não começou, mas a antecedência de cancelamento é insuficiente. Código cancellation_deadline_passed. */
+            /** @description Prazo de cancelamento encerrado ou versão desatualizada da reserva. Códigos cancellation_deadline_passed e appointment_changed. */
             409: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
@@ -1915,6 +2068,310 @@ export interface operations {
                 };
             };
             /** @description Falha interna ao cancelar a reserva. Código internal_error. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postPublicReschedulingOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicReschedulingReservationInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva atual e catálogo elegível. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingOptionsResponse"];
+                };
+            };
+            /** @description Corpo da solicitação inválido. Código validation_failed. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Perfil não publicável ou reserva indisponível. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva ainda não começou e o prazo mínimo para reagendar passou. Código rescheduling_deadline_passed. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna na consulta de opções. Código internal_error. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postPublicReschedulingAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicReschedulingAvailabilityInput"];
+            };
+        };
+        responses: {
+            /** @description Horários disponíveis e termos da seleção. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingAvailabilityResponse"];
+                };
+            };
+            /** @description Corpo da solicitação inválido. Código validation_failed. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Perfil, reserva ou par de destino indisponível. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Versão da reserva obsoleta ou prazo ultrapassado. Códigos appointment_changed e rescheduling_deadline_passed. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna na consulta de disponibilidade. Código internal_error. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fila de disponibilidade cheia ou prazo esgotado. Código availability_busy. */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    postPublicRescheduling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicReschedulingInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva reagendada ou confirmação recuperada. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingConfirmation"];
+                };
+            };
+            /** @description Corpo inválido. Código validation_failed. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origem não confiável ou direito à agenda ausente. Códigos csrf_failed e schedule_unavailable. */
+            403: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Perfil, reserva ou par de destino indisponível. Código not_found. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Prazo encerrado, versão obsoleta, destino indisponível ou confirmação divergente. O código identifica a recusa. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cota do IP esgotada. Código rate_limited. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna ao reagendar a reserva. Código internal_error. */
             500: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

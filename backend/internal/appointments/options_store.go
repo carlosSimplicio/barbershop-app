@@ -44,11 +44,15 @@ func readOptionsSnapshot(ctx context.Context, tx pgx.Tx, slug string, requireAcc
 	if err != nil {
 		return BookingOptions{}, err
 	}
-	pairs, err := db.New(tx).ListPublicBookingPairs(ctx, pgtype.UUID{Bytes: tenant, Valid: true})
+	return readBookableCatalog(ctx, db.New(tx), dbUUID(tenant), profile.TimeZone)
+}
+
+func readBookableCatalog(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, timeZone string) (BookingOptions, error) {
+	pairs, err := queries.ListPublicBookingPairs(ctx, tenant)
 	if err != nil {
 		return BookingOptions{}, err
 	}
-	options := BookingOptions{TimeZone: profile.TimeZone, Services: make([]BookableService, 0)}
+	options := BookingOptions{TimeZone: timeZone, Services: make([]BookableService, 0)}
 	for _, pair := range pairs {
 		id := uuid.UUID(pair.ServiceID.Bytes)
 		last := len(options.Services) - 1

@@ -20,6 +20,7 @@ type Appointment struct {
 	DurationMinutes int32              `json:"duration_minutes"`
 	State           string             `json:"state"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	ScheduleVersion int64              `json:"schedule_version"`
 }
 
 type AppointmentCreationOperation struct {
@@ -27,6 +28,29 @@ type AppointmentCreationOperation struct {
 	OperationKey    pgtype.UUID `json:"operation_key"`
 	AppointmentID   pgtype.UUID `json:"appointment_id"`
 	RequestDigest   []byte      `json:"request_digest"`
+}
+
+type AppointmentRescheduleRevision struct {
+	EstablishmentID         pgtype.UUID        `json:"establishment_id"`
+	AppointmentID           pgtype.UUID        `json:"appointment_id"`
+	ClientID                pgtype.UUID        `json:"client_id"`
+	ChangedAt               pgtype.Timestamptz `json:"changed_at"`
+	OperationKey            pgtype.UUID        `json:"operation_key"`
+	RequestDigest           []byte             `json:"request_digest"`
+	PreviousVersion         int64              `json:"previous_version"`
+	NewVersion              int64              `json:"new_version"`
+	PreviousStartsAt        pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt          pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousServiceID       pgtype.UUID        `json:"previous_service_id"`
+	PreviousProfessionalID  pgtype.UUID        `json:"previous_professional_id"`
+	PreviousPriceCents      int32              `json:"previous_price_cents"`
+	PreviousDurationMinutes int32              `json:"previous_duration_minutes"`
+	NewStartsAt             pgtype.Timestamptz `json:"new_starts_at"`
+	NewEndsAt               pgtype.Timestamptz `json:"new_ends_at"`
+	NewServiceID            pgtype.UUID        `json:"new_service_id"`
+	NewProfessionalID       pgtype.UUID        `json:"new_professional_id"`
+	NewPriceCents           int32              `json:"new_price_cents"`
+	NewDurationMinutes      int32              `json:"new_duration_minutes"`
 }
 
 type AppointmentStateChange struct {

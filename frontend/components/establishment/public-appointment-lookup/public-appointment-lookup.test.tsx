@@ -21,6 +21,7 @@ function appointment(id: number, service: string, startsAt: string) {
     service_name: service,
     professional_name: "Ana",
     starts_at: startsAt,
+    version: "0",
   };
 }
 
@@ -51,6 +52,297 @@ function deferredResponse() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+const rescheduleService = "00000000-0000-4000-8000-000000000010";
+const rescheduleProfessional = "00000000-0000-4000-8000-000000000011";
+const targetService = "00000000-0000-4000-8000-000000000012";
+const targetProfessional = "00000000-0000-4000-8000-000000000013";
+const targetStart = "2027-11-08T14:30:00Z";
+const targetEnd = "2027-11-08T15:15:00Z";
+const targetTerms = { price_cents: 3500, duration_minutes: 45 };
+
+function reschedulingFixture() {
+  const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const reservation = {
+    ...item,
+    version: "0",
+    ends_at: "2027-11-07T06:00:00Z",
+    service_id: rescheduleService,
+    professional_id: rescheduleProfessional,
+    price_cents: 2000,
+    duration_minutes: 30,
+  };
+  const options = {
+    reservation,
+    catalog: {
+      time_zone: timeZone,
+      services: [
+        {
+          id: rescheduleService,
+          name: "Corte",
+          price_cents: 2000,
+          duration_minutes: 30,
+          professionals: [{ id: rescheduleProfessional, name: "Ana" }],
+        },
+        {
+          id: targetService,
+          name: "Barba",
+          ...targetTerms,
+          professionals: [{ id: targetProfessional, name: "Luís" }],
+        },
+      ],
+    },
+  };
+  const confirmation = {
+    time_zone: timeZone,
+    reservation: {
+      ...reservation,
+      version: "1",
+      service_id: targetService,
+      service_name: "Barba",
+      professional_id: targetProfessional,
+      professional_name: "Luís",
+      starts_at: targetStart,
+      ends_at: targetEnd,
+      ...targetTerms,
+    },
+  };
+  const initialAvailability = {
+    time_zone: timeZone,
+    date: "2027-11-07",
+    slots: [],
+    terms: { price_cents: 2000, duration_minutes: 30 },
+  };
+  const targetAvailability = {
+    time_zone: timeZone,
+    date: "2027-11-08",
+    slots: [{ starts_at: targetStart, ends_at: targetEnd }],
+    terms: targetTerms,
+  };
+  return {
+    item,
+    options,
+    confirmation,
+    initialAvailability,
+    targetAvailability,
+  };
+}
+
+test("reagenda para outro serviço, profissional e dia, repete a tentativa e invalida a paginação após sucesso", async () => {
+  const {
+    item,
+    options,
+    confirmation,
+    initialAvailability,
+    targetAvailability,
+  } = reschedulingFixture();
+  const pending = deferredResponse();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item], "next-page"))
+    .mockResolvedValueOnce(Response.json(options))
+    .mockResolvedValueOnce(Response.json(initialAvailability))
+    .mockResolvedValueOnce(Response.json(targetAvailability))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(Response.json(confirmation))
+    .mockResolvedValueOnce(page([confirmation.reservation]));
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Reagendar Corte com Ana/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Reagendar agendamento" }),
+  );
+  await dialog.findByText("Nenhum horário disponível nesta data.");
+  fireEvent.change(dialog.getByLabelText("Serviço"), {
+    target: { value: targetService },
+  });
+  fireEvent.change(dialog.getByLabelText("Data"), {
+    target: { value: "2027-11-08" },
+  });
+  fireEvent.change(dialog.getByLabelText("Profissional"), {
+    target: { value: targetProfessional },
+  });
+  fireEvent.click(await dialog.findByRole("button", { name: /09:30/ }));
+  expect(dialog.getByText(/R\$\s*35,00 · 45 min/)).toBeVisible();
+  const confirm = dialog.getByRole("button", { name: "Confirmar" });
+  fireEvent.click(confirm);
+  expect(dialog.getByRole("button", { name: "Voltar" })).toBeDisabled();
+  await act(async () =>
+    pending.resolve(
+      Response.json(
+        { code: "internal_error", message: "bruta", request_id: "req" },
+        { status: 500 },
+      ),
+    ),
+  );
+  expect(await dialog.findByText("Não foi possível reagendar")).toBeVisible();
+  expect(dialog.queryByText("bruta")).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByText("Agendamento reagendado.")).toBeVisible();
+  expect(screen.getByText(/Barba com Luís/)).toBeVisible();
+  await waitFor(() =>
+    expect(screen.getByLabelText("Telefone com DDD")).toHaveFocus(),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Próxima" }),
+  ).not.toBeInTheDocument();
+  const [path, request] = fetch.mock.calls[4];
+  expect(path).toBe(
+    "/api/v1/public/establishments/barbearia/appointments/reschedule",
+  );
+  expect(request).toMatchObject({ method: "POST", credentials: "omit" });
+  expect(JSON.parse(request.body)).toEqual({
+    appointment_id: item.id,
+    phone: formattedPhone,
+    version: "0",
+    service_id: targetService,
+    professional_id: targetProfessional,
+    starts_at: targetStart,
+    time_zone: timeZone,
+    expected_price_cents: 3500,
+    expected_duration_minutes: 45,
+    operation_key: expect.any(String),
+  });
+  expect(fetch.mock.calls[5][1].body).toBe(request.body);
+  expect(fetch).toHaveBeenCalledTimes(6);
+  submit();
+  expect(
+    await screen.findByRole("button", { name: /Reagendar Barba com Luís/ }),
+  ).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[6][1].body)).toEqual({
+    phone: formattedPhone,
+  });
+});
+
+test("ignora horários de outra data e cancela a consulta ao sair da página", async () => {
+  const { item, options, initialAvailability, targetAvailability } =
+    reschedulingFixture();
+  const oldRead = deferredResponse();
+  const pending = deferredResponse();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item]))
+    .mockResolvedValueOnce(Response.json(options))
+    .mockReturnValueOnce(oldRead.promise)
+    .mockResolvedValueOnce(Response.json(targetAvailability))
+    .mockReturnValueOnce(pending.promise);
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Reagendar Corte com Ana/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Reagendar agendamento" }),
+  );
+  await dialog.findByText("Consultando horários…");
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  fireEvent.change(dialog.getByLabelText("Data"), {
+    target: { value: "2027-11-08" },
+  });
+  const slot = await dialog.findByRole("button", { name: /09:30/ });
+  expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
+  await act(async () => oldRead.resolve(Response.json(initialAvailability)));
+  expect(slot).toBeVisible();
+  fireEvent.change(dialog.getByLabelText("Data"), {
+    target: { value: "2027-11-09" },
+  });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
+  fireEvent(window, new Event("pagehide"));
+  expect(fetch.mock.calls[4][1].signal.aborted).toBe(true);
+  await act(async () => pending.resolve(Response.json(targetAvailability)));
+  expect(
+    screen.queryByRole("dialog", { name: "Reagendar agendamento" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Telefone com DDD")).toHaveValue("");
+});
+
+test("exige nova confirmação quando os termos do serviço de destino mudam", async () => {
+  const {
+    item,
+    options,
+    initialAvailability,
+    targetAvailability,
+    confirmation,
+  } = reschedulingFixture();
+  const newTerms = { price_cents: 4200, duration_minutes: 50 };
+  const newEnd = "2027-11-08T15:20:00Z";
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item]))
+    .mockResolvedValueOnce(Response.json(options))
+    .mockResolvedValueOnce(Response.json(initialAvailability))
+    .mockResolvedValueOnce(Response.json(targetAvailability))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "terms_changed",
+          message: "bruta",
+          request_id: "req",
+          current_terms: { price_cents: 4000, duration_minutes: 48 },
+          slot_available: true,
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...targetAvailability,
+        terms: newTerms,
+        slots: [{ starts_at: targetStart, ends_at: newEnd }],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...confirmation,
+        reservation: {
+          ...confirmation.reservation,
+          ...newTerms,
+          ends_at: newEnd,
+        },
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Reagendar Corte com Ana/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Reagendar agendamento" }),
+  );
+  await dialog.findByText("Nenhum horário disponível nesta data.");
+  fireEvent.change(dialog.getByLabelText("Serviço"), {
+    target: { value: targetService },
+  });
+  fireEvent.change(dialog.getByLabelText("Data"), {
+    target: { value: "2027-11-08" },
+  });
+  fireEvent.change(dialog.getByLabelText("Profissional"), {
+    target: { value: targetProfessional },
+  });
+  fireEvent.click(await dialog.findByRole("button", { name: /09:30/ }));
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await dialog.findByText("O preço ou a duração mudou")).toBeVisible();
+  expect(await dialog.findByText(/^R\$\s*42,00 · 50 min$/)).toBeVisible();
+  expect(dialog.queryByText(/R\$\s*40,00/)).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(6);
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByText("Agendamento reagendado.")).toBeVisible();
+  const firstAttempt = JSON.parse(fetch.mock.calls[4][1].body);
+  const secondAttempt = JSON.parse(fetch.mock.calls[6][1].body);
+  expect(secondAttempt).toMatchObject({
+    expected_price_cents: 4200,
+    expected_duration_minutes: 50,
+  });
+  expect(secondAttempt.operation_key).not.toBe(firstAttempt.operation_key);
+});
 
 test("permite conferir a reserva e voltar sem cancelar", async () => {
   const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
@@ -127,6 +419,7 @@ test("confirma uma vez e remove a reserva das páginas em memória", async () =>
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
     phone: formattedPhone,
     appointment_id: first.id,
+    version: first.version,
   });
   await act(async () => pending.resolve(new Response(null, { status: 204 })));
   expect(announcement).toHaveTextContent("Agendamento cancelado.");
@@ -143,6 +436,66 @@ test("confirma uma vez e remove a reserva das páginas em memória", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
   expect(screen.queryByText("Corte")).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test("descarta as páginas quando a reserva muda enquanto o cancelamento está aberto", async () => {
+  const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const updated = { ...item, starts_at: "2027-11-08T14:30:00Z", version: "1" };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item], "next-page"))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "appointment_changed",
+          message: "erro da API",
+          request_id: "req",
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(page([updated]))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Cancelar agendamento?" }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await dialog.findByText("Agendamento atualizado")).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Voltar" }));
+  expect(
+    screen.queryByRole("button", { name: "Próxima" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /Cancelar agendamento de Corte/ }),
+  ).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Telefone com DDD")).toHaveFocus(),
+  );
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByText("Agendamento cancelado.")).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    phone: formattedPhone,
+  });
+  expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({
+    version: updated.version,
+  });
 });
 
 test.each([
@@ -570,4 +923,40 @@ test("leva o foco aos resultados quando o botão de nova tentativa some durante 
   expect(
     screen.getByRole("region", { name: "Resultados da consulta" }),
   ).toHaveFocus();
+});
+
+test("repete a consulta de horários após falha e pede nova consulta quando o fuso muda", async () => {
+  const { item, options, initialAvailability } = reschedulingFixture();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item]))
+    .mockResolvedValueOnce(Response.json(options))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(
+      Response.json({ ...initialAvailability, time_zone: "America/Manaus" }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Reagendar Corte com Ana/ }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Reagendar agendamento" }),
+  );
+  fireEvent.click(
+    await dialog.findByRole("button", { name: "Consultar horários" }),
+  );
+  expect(await dialog.findByText("Agendamento atualizado")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(
+    dialog.queryByRole("button", { name: "Consultar horários" }),
+  ).not.toBeInTheDocument();
+  expect(
+    dialog.getByRole("button", { name: "Voltar à consulta" }),
+  ).toBeVisible();
+  expect(
+    dialog.queryByRole("button", { name: "Confirmar" }),
+  ).not.toBeInTheDocument();
 });

@@ -110,7 +110,7 @@ export async function confirmPublicBooking(
     if (
       error.code === "terms_changed" &&
       isRecord(failure) &&
-      isTerms(failure.current_terms) &&
+      isBookingTerms(failure.current_terms) &&
       typeof failure.slot_available === "boolean"
     ) {
       return {
@@ -134,7 +134,7 @@ export async function confirmPublicBooking(
   return { state: "error" };
 }
 
-function isTerms(value: unknown): value is BookingTerms {
+export function isBookingTerms(value: unknown): value is BookingTerms {
   return (
     isRecord(value) &&
     typeof value.price_cents === "number" &&
@@ -152,18 +152,25 @@ function isConfirmation(
   value: unknown,
   input: BookingInput,
 ): value is BookingConfirmation {
+  if (!isRecord(value)) return false;
+  const { rescheduled } = value;
   return (
-    isRecord(value) &&
     typeof value.id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
       value.id,
     ) &&
     value.time_zone === input.time_zone &&
-    isTerms(value) &&
+    typeof value.service_name === "string" &&
+    value.service_name.trim() !== "" &&
+    typeof value.professional_name === "string" &&
+    value.professional_name.trim() !== "" &&
+    typeof rescheduled === "boolean" &&
+    isBookingTerms(value) &&
     isBookingSlot(value) &&
-    value.price_cents === input.expected_price_cents &&
-    value.duration_minutes === input.expected_duration_minutes &&
-    Date.parse(value.starts_at) === Date.parse(input.starts_at) &&
+    (rescheduled ||
+      (value.price_cents === input.expected_price_cents &&
+        value.duration_minutes === input.expected_duration_minutes &&
+        Date.parse(value.starts_at) === Date.parse(input.starts_at))) &&
     Date.parse(value.ends_at) - Date.parse(value.starts_at) ===
       value.duration_minutes * 60_000
   );

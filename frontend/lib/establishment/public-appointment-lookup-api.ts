@@ -84,6 +84,8 @@ function isLookupItem(value: unknown): value is LookupItem {
   return (
     isRecord(value) &&
     isBookingID(value.id) &&
+    typeof value.version === "string" &&
+    value.version !== "" &&
     typeof value.service_name === "string" &&
     typeof value.professional_name === "string" &&
     isBookingInstant(value.starts_at)

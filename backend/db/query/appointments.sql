@@ -6,20 +6,75 @@ RETURNING id, starts_at, ends_at, price_cents, duration_minutes;
 
 -- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
-       appointment.duration_minutes, appointment.state, operation.request_digest
+       appointment.duration_minutes, appointment.state, appointment.schedule_version,
+       service.name AS service_name, professional.name AS professional_name, operation.request_digest
 FROM appointment_creation_operations AS operation
 JOIN appointments AS appointment
   ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
+JOIN services AS service ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
 WHERE operation.establishment_id = $1 AND operation.operation_key = $2;
 
 -- name: RecordAppointmentCreation :exec
 INSERT INTO appointment_creation_operations (establishment_id, operation_key, appointment_id, request_digest)
 VALUES ($1, $2, $3, $4);
 
+-- name: GetAppointmentReschedulingOperation :one
+SELECT appointment_id, client_id, new_version, request_digest
+FROM appointment_reschedule_revisions
+WHERE establishment_id = $1 AND operation_key = $2;
+
+-- name: GetPublicReschedulingReservation :one
+SELECT appointment.id, appointment.client_id, appointment.schedule_version, appointment.state,
+       appointment.starts_at, appointment.ends_at, appointment.price_cents, appointment.duration_minutes,
+       appointment.service_id, service.name AS service_name,
+       appointment.professional_id, professional.name AS professional_name,
+       establishment.customer_change_deadline_minutes
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+JOIN services AS service ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+JOIN establishments AS establishment ON establishment.id = appointment.establishment_id
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id) AND client.normalized_phone = sqlc.arg(normalized_phone);
+
+-- name: LockPublicReschedulingReservation :one
+SELECT appointment.id
+FROM appointments AS appointment
+JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id) AND client.normalized_phone = sqlc.arg(normalized_phone)
+FOR UPDATE OF appointment
+FOR SHARE OF client;
+
+-- name: RescheduleAppointment :one
+UPDATE appointments
+SET service_id = sqlc.arg(service_id), professional_id = sqlc.arg(professional_id),
+    starts_at = sqlc.arg(starts_at), ends_at = sqlc.arg(ends_at),
+    price_cents = sqlc.arg(price_cents), duration_minutes = sqlc.arg(duration_minutes),
+    schedule_version = schedule_version + 1
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND id = sqlc.arg(appointment_id) AND client_id = sqlc.arg(client_id)
+  AND state = 'scheduled' AND schedule_version = sqlc.arg(previous_version)
+RETURNING schedule_version;
+
+-- name: RecordAppointmentReschedule :exec
+INSERT INTO appointment_reschedule_revisions (
+    establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,
+    previous_version, new_version, previous_starts_at, previous_ends_at,
+    previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
+    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
+
 -- name: LockPublicBookingPair :one
-SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
+SELECT service.price_cents, service.duration_minutes, service.name AS service_name,
+       professional.name AS professional_name, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
 FROM professional_services AS pair
 JOIN services AS service ON (service.id, service.establishment_id) = (pair.service_id, pair.establishment_id)
+JOIN professionals AS professional ON (professional.user_id, professional.establishment_id) = (pair.professional_id, pair.establishment_id)
 JOIN establishments AS establishment ON establishment.id = pair.establishment_id
 WHERE pair.establishment_id = sqlc.arg(establishment_id) AND pair.professional_id = sqlc.arg(professional_id)
   AND pair.service_id = sqlc.arg(service_id) AND pair.active AND service.active
@@ -53,7 +108,7 @@ WHERE id = $1
 FOR SHARE;
 
 -- name: LockPublicAppointmentForCancellation :one
-SELECT appointment.client_id, appointment.starts_at, appointment.state
+SELECT appointment.client_id, appointment.starts_at, appointment.state, appointment.schedule_version
 FROM appointments AS appointment
 JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
 WHERE appointment.establishment_id = sqlc.arg(establishment_id)
@@ -93,9 +148,11 @@ WHERE establishment_id = sqlc.arg(establishment_id)
 ORDER BY id;
 
 -- name: ListPublicAppointmentLookup :many
-SELECT appointment.id, appointment.starts_at, service.name AS service_name, professional.name AS professional_name
+SELECT appointment.id, appointment.starts_at, appointment.schedule_version,
+       service.name AS service_name, professional.name AS professional_name
 FROM (
-    SELECT reservation.id, reservation.starts_at, reservation.service_id, reservation.professional_id, reservation.establishment_id
+    SELECT reservation.id, reservation.starts_at, reservation.schedule_version, reservation.service_id,
+           reservation.professional_id, reservation.establishment_id
     FROM appointments AS reservation
     WHERE reservation.establishment_id = sqlc.arg(establishment_id)
       AND reservation.client_id = (

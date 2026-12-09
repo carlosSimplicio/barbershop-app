@@ -54,15 +54,16 @@ func readCancellationInput(httpContext *gin.Context) (CancellationInput, error) 
 		return CancellationInput{}, errInvalidCancellationRequest
 	}
 	var rawPhone, rawID string
-	if len(fields) != 2 || json.Unmarshal(fields["phone"], &rawPhone) != nil || json.Unmarshal(fields["appointment_id"], &rawID) != nil {
+	if len(fields) != 3 || json.Unmarshal(fields["phone"], &rawPhone) != nil || json.Unmarshal(fields["appointment_id"], &rawID) != nil {
 		return CancellationInput{}, errInvalidCancellationRequest
 	}
 	normalizedPhone, ok := phone.NormalizeBrazilian(rawPhone)
 	appointmentID := parseBookingID(rawID)
-	if !ok || appointmentID == uuid.Nil {
+	version, validVersion := parseAppointmentVersion(fields["version"])
+	if !ok || appointmentID == uuid.Nil || !validVersion {
 		return CancellationInput{}, errInvalidCancellationRequest
 	}
-	return CancellationInput{AppointmentID: appointmentID, NormalizedPhone: normalizedPhone}, nil
+	return CancellationInput{AppointmentID: appointmentID, NormalizedPhone: normalizedPhone, Version: version}, nil
 }
 
 func writeCancellationError(httpContext *gin.Context, err error) {
@@ -82,6 +83,8 @@ func writeCancellationError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusNotFound, "not_found", "A reserva está indisponível para cancelamento.")
 	case errors.Is(err, errCancellationDeadlinePassed):
 		writeError(httpContext, http.StatusConflict, "cancellation_deadline_passed", "O prazo para cancelar esta reserva terminou.")
+	case errors.Is(err, errCancellationVersionChanged):
+		writeError(httpContext, http.StatusConflict, "appointment_changed", "A reserva mudou. Consulte seus agendamentos novamente.")
 	default:
 		slog.Error("public_appointment_cancellation_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível cancelar a reserva.")

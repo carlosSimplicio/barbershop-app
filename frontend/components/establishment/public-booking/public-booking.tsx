@@ -13,10 +13,10 @@ import {
   bookingTimeFormatter,
   isBookingDate,
   type BookingCatalog,
-  type BookingSlot,
 } from "@/lib/establishment/public-booking";
 
 import styles from "./public-booking.module.css";
+import { BookingSlots } from "./booking-slots";
 import {
   BookingCustomerForm,
   type BookingAttempt,
@@ -114,11 +114,7 @@ function BookingSelector({
     catalog: typeof catalog;
     byService: Record<string, BookingTerms>;
   }>();
-  const [confirmation, setConfirmation] = useState<{
-    booking: BookingConfirmation;
-    service: string;
-    professional: string;
-  }>();
+  const [confirmation, setConfirmation] = useState<BookingConfirmation>();
   const { services, time_zone: timeZone } = catalog.options;
   const service = services.find(({ id }) => id === selection.serviceId);
   const professional = service?.professionals.find(
@@ -161,7 +157,7 @@ function BookingSelector({
   }
 
   if (confirmation) {
-    const { booking } = confirmation;
+    const booking = confirmation;
     const starts = new Date(booking.starts_at);
     const date = new Intl.DateTimeFormat("pt-BR", {
       dateStyle: "long",
@@ -181,7 +177,7 @@ function BookingSelector({
         }
       >
         <p>
-          {confirmation.service} com {confirmation.professional}
+          {booking.service_name} com {booking.professional_name}
         </p>
         <p>
           {date.format(starts)} às{" "}
@@ -286,7 +282,7 @@ function BookingSelector({
       ) : null}
       {availability.state === "ready" ? (
         availability.slots.length ? (
-          <Slots
+          <BookingSlots
             slots={availability.slots}
             timeZone={timeZone}
             selected={selection.startsAt}
@@ -336,14 +332,8 @@ function BookingSelector({
         }}
         onSlotConflict={() => changeSelection({})}
         onConfirmed={(booking) => {
-          if (service && professional) {
-            changeSelection({});
-            setConfirmation({
-              booking,
-              service: service.name,
-              professional: professional.name,
-            });
-          }
+          changeSelection({});
+          setConfirmation(booking);
         }}
       />
     </div>
@@ -355,39 +345,5 @@ function ScheduleUnavailable() {
     <Feedback variant="warning" title="Agenda indisponível">
       Este estabelecimento está com os agendamentos indisponíveis no momento.
     </Feedback>
-  );
-}
-
-function Slots({
-  slots,
-  timeZone,
-  selected,
-  disabled,
-  onSelect,
-}: {
-  slots: BookingSlot[];
-  timeZone: string;
-  selected: string;
-  disabled: boolean;
-  onSelect: (startsAt: string) => void;
-}) {
-  const format = bookingTimeFormatter(timeZone);
-  return (
-    <fieldset className={styles.hours}>
-      <legend>Horários disponíveis</legend>
-      <div className={styles.slots}>
-        {slots.map(({ starts_at: startsAt }) => (
-          <Button
-            key={startsAt}
-            variant={selected === startsAt ? "primary" : "secondary"}
-            aria-pressed={selected === startsAt}
-            disabled={disabled}
-            onClick={() => onSelect(startsAt)}
-          >
-            {format.format(new Date(startsAt))}
-          </Button>
-        ))}
-      </div>
-    </fieldset>
   );
 }

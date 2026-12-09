@@ -72,33 +72,38 @@ func readDaySnapshot(ctx context.Context, tx pgx.Tx, query Query, requireAccess 
 		return Day{}, fmt.Errorf("load availability time zone: %w", err)
 	}
 	window := NewBookingWindow(at, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
-	candidates := window.candidatesOn(query.Date, pair.DurationMinutes)
-	result := Day{TimeZone: location.String()}
+	slots, err := window.ListFreeSlotsOn(ctx, queries, ids.EstablishmentID, ids.ProfessionalID, query.Date, pair.DurationMinutes, pgtype.UUID{})
+	return Day{TimeZone: location.String(), Slots: slots}, err
+}
+
+// ListFreeSlotsOn applies the booking window, work periods, and occupancy in the caller's snapshot.
+// The caller may exclude a reservation only after authorizing a change to that reservation.
+func (window BookingWindow) ListFreeSlotsOn(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, date time.Time, durationMinutes int32, ignoredAppointmentID pgtype.UUID) ([]Slot, error) {
+	candidates := window.candidatesOn(date, durationMinutes)
 	if len(candidates) == 0 {
-		return result, nil
+		return nil, nil
 	}
 	periods, err := queries.ListPublicAvailabilityWorkPeriods(ctx, db.ListPublicAvailabilityWorkPeriodsParams{
-		EstablishmentID: ids.EstablishmentID, ProfessionalID: ids.ProfessionalID,
-		Weekdays: candidateWeekdays(candidates, location),
+		EstablishmentID: establishmentID, ProfessionalID: professionalID,
+		Weekdays: candidateWeekdays(candidates, window.location),
 	})
 	if err != nil {
-		return Day{}, fmt.Errorf("list public availability work periods: %w", err)
+		return nil, fmt.Errorf("list public availability work periods: %w", err)
 	}
 	workPeriods := make([]schedule.Period, 0, len(periods))
 	for _, period := range periods {
 		workPeriods = append(workPeriods, schedule.Period(period))
 	}
-	workingSlots := slotsWithinWorkPeriods(candidates, workPeriods, location)
+	workingSlots := slotsWithinWorkPeriods(candidates, workPeriods, window.location)
 	if len(workingSlots) == 0 {
-		return result, nil
+		return nil, nil
 	}
 
-	result.Slots, err = FilterFreeSlots(ctx, queries, ids.EstablishmentID, ids.ProfessionalID, workingSlots)
-	return result, err
+	return FilterFreeSlots(ctx, queries, establishmentID, professionalID, workingSlots, ignoredAppointmentID)
 }
 
-// FilterFreeSlots uses the caller's transaction to check the same occupancy for reads and bookings.
-func FilterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, slots []Slot) ([]Slot, error) {
+// FilterFreeSlots may exclude the reservation the caller has authorized to move.
+func FilterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, professionalID pgtype.UUID, slots []Slot, ignoredAppointmentID pgtype.UUID) ([]Slot, error) {
 	ranges := make([]pgtype.Range[pgtype.Timestamptz], len(slots))
 	for index, slot := range slots {
 		ranges[index] = pgtype.Range[pgtype.Timestamptz]{
@@ -109,7 +114,7 @@ func FilterFreeSlots(ctx context.Context, queries *db.Queries, establishmentID, 
 	}
 	freeCandidates, err := queries.ListUnblockedPublicAvailabilityCandidates(ctx, db.ListUnblockedPublicAvailabilityCandidatesParams{
 		EstablishmentID: establishmentID, ProfessionalID: professionalID,
-		CandidateRanges: ranges,
+		CandidateRanges: ranges, IgnoredAppointmentID: ignoredAppointmentID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("filter public availability candidates by blocks and appointments: %w", err)
