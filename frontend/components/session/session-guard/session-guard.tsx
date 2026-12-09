@@ -21,7 +21,7 @@ export function SessionGuard({
   require,
 }: {
   children: ReactNode;
-  require: "authenticated" | "anonymous" | "owner" | "professional";
+  require: "authenticated" | "anonymous" | "owner" | "professional" | "staff";
 }) {
   const { state, reload } = useAuthSession();
   const router = useRouter();
@@ -30,6 +30,7 @@ export function SessionGuard({
       ? state.status === "anonymous"
       : state.status === "authenticated" &&
         (require === "authenticated" ||
+          (require === "staff" && !state.principal.password_change_required) ||
           (require === "owner" && state.principal.role === "owner") ||
           (require === "professional" &&
             canAccessProfessionalPanel(state.principal)));

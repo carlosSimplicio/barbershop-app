@@ -38,9 +38,14 @@ export function SessionPanel() {
         Consultar sessão novamente
       </Button>
       {canAccessProfessionalPanel(principal) ? (
-        <ActionLink href="/painel/minha-jornada" variant="secondary">
-          Minha jornada
-        </ActionLink>
+        <>
+          <ActionLink href="/painel/agenda" variant="secondary">
+            Agenda
+          </ActionLink>
+          <ActionLink href="/painel/minha-jornada" variant="secondary">
+            Minha jornada
+          </ActionLink>
+        </>
       ) : null}
     </section>
   );

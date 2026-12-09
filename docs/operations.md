@@ -83,6 +83,11 @@ Os roteiros abaixo detalham os procedimentos por área.
 - Na modal de edição do inativo, use “Reativar”, confira a identificação e a regra da troca obrigatória, preencha a senha temporária e cancele: reabrir deve apresentar entrada vazia. Confirme a reativação com uma senha válida diferente da anterior e, em outro ciclo de desativação/reativação, com o mesmo valor anterior. Após `200`, lista e editor indicam ativo, a entrada é limpa e o profissional consegue entrar apenas em sessão restrita até concluir a troca obrigatória por uma senha diferente da temporária. Confira a recusa das sessões antigas em ambos os ciclos.
 - Simule conflito `professional_already_active`: informar que a tentativa não alterou senha nem sessões, limpar a senha e permitir cancelar sem exigir consulta. Simule erro de rede e `5xx` na reativação: exibir erro, manter senha somente na memória, liberar cancelamento, fechamento e nova tentativa explícita sem GET ou POST automático. Cancelar ou sair deve descartar a entrada. Confira troca de identidade, sessão ausente, modo somente leitura, teclado, temas claro/escuro e tela estreita; nunca coloque a senha em URL, logs, armazenamento persistente ou capturas públicas.
 
+### Validação local da Agenda Operacional
+
+- Em tela estreita, navegue por teclado até “Agenda”, selecione uma data e volte ao dia atual com “Hoje”. Como proprietário, filtre por um profissional inativo com registros históricos. Como profissional com senha definitiva, abra a Agenda pela área de sessão e confira apenas os próprios horários.
+- Verifique se o dia inicial e os horários seguem o fuso do estabelecimento, incluindo o deslocamento. Com trial expirado, confira o aviso de modo somente leitura e a consulta por data.
+
 ### Validação local dos serviços do profissional
 
 - Aplique a migration `00010_professional_services.sql` e use a API atualizada, preservando os volumes. Em Profissionais, abra a edição, altere o nome sem salvar e abra “Serviços”. Confira identificação do profissional, preço BRL, duração, estado ativo/inativo e associado/não associado; cadastros inativos continuam consultáveis. Cada ação “Associar” ou “Remover” salva imediatamente apenas aquele vínculo. Faça uma associação, remova e reassocie; feche e reabra para conferir os resultados e confirme que o nome editado não foi salvo.

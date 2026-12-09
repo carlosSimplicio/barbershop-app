@@ -216,6 +216,7 @@
 
 - `GET /appointments` usa o tenant do `Principal` e exige sessão apta. O filtro opcional `professional_id` delimita a leitura do proprietário. Para o profissional, a API deriva o filtro pelo usuário da sessão e recusa identificadores diferentes. A leitura inclui os quatro estados, inclusive reservas com profissional ou serviço inativo, e envia `Cache-Control: no-store`.
 - A transação de leitura obtém fuso, direito de escrita e reservas no mesmo snapshot. Filtra pelo começo da reserva no intervalo civil inclusivo no início e exclusivo no fim, no fuso IANA do estabelecimento. A ausência de `date` usa a data civil atual. A query pagina por início e ID com `limit` e `offset` do módulo comum de paginação. A resposta inclui data, fuso, `can_write` e versão opaca da reserva, sem telefone ou e-mail.
+- `/painel/agenda` usa a guarda de sessão da equipe e monta a lista no cliente com a identidade da sessão como chave. A entrada e “Hoje” pedem a data atual à API. Paginação, atualização e filtro preservam a data exibida. Ao trocar de data ou profissional, a lista inicia na primeira página e abandona respostas obsoletas. Só o proprietário consulta a lista paginada de profissionais para o filtro, com ativos e inativos. A agenda usa os campos e componentes de lista do design system e exibe horários no fuso retornado, com o deslocamento local. Falhas de leitura permitem nova tentativa e uma sessão inválida retira os dados da tela. A recusa `password_change_required` reconsulta a sessão e encaminha para `/testes`.
 
 ## Autenticação
 

@@ -173,7 +173,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 
 ## Estado e alteração de agendamentos
 
-- A API autenticada em `GET /api/v1/appointments` lista os agendamentos dos quatro estados pelo dia civil de início. A data padrão é hoje no fuso do estabelecimento. O proprietário pode consultar todos ou filtrar por profissional, inclusive inativo. O profissional consulta somente os próprios agendamentos depois de concluir eventual troca obrigatória de senha. A consulta permanece disponível em modo somente leitura quando o acesso expira. A tela da Agenda no painel será entregue na próxima etapa.
+- A Agenda em `/painel/agenda` e sua API em `GET /api/v1/appointments` listam os agendamentos dos quatro estados pelo dia civil de início. A tela abre em hoje no fuso do estabelecimento, permite escolher outra data e mostra o deslocamento junto dos horários. O proprietário acessa a Agenda pela navegação do painel, pode consultar todos ou filtrar por profissional, inclusive inativo. O profissional acessa a Agenda pela área de sessão em `/testes` e consulta somente os próprios agendamentos depois de concluir eventual troca obrigatória de senha. Quando o acesso expira, a consulta exibe o aviso de modo somente leitura.
 - Estados válidos: `scheduled`, `completed`, `canceled` e `no_show`, apresentados em português na interface.
 - Não crie outros estados nem transições automáticas sem decisão de produto.
 - Proprietário, profissional e cliente podem cancelar ou reagendar dentro do próprio escopo.

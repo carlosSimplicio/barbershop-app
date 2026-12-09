@@ -432,12 +432,13 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 ## 14. Agenda autenticada
 
 - [x] Entregar consulta autenticada de agendamentos por data civil, com paginação, escopo por papel, filtro do proprietário e leitura após expiração.
-- [ ] Criar agenda operacional mobile-first para proprietário e profissional.
-- [ ] Permitir ao proprietário visualizar e operar agendamentos de todos os profissionais.
-- [ ] Restringir o profissional aos próprios agendamentos.
+- [x] Criar a visualização diária mobile-first para proprietário e profissional.
+- [x] Permitir ao proprietário visualizar os agendamentos de todos os profissionais e filtrar por profissional.
+- [x] Restringir a consulta do profissional aos próprios agendamentos.
+- [ ] Permitir ao proprietário operar os agendamentos de todos os profissionais e restringir o profissional às operações sobre os próprios agendamentos.
 - [ ] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
 - [ ] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
-- [ ] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
+- [x] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
 - [ ] Permitir ao profissional concluir ou marcar `no_show` apenas nos próprios agendamentos.
 - [ ] Permitir ao proprietário concluir ou marcar `no_show` qualquer agendamento do estabelecimento.
 - [ ] Impedir cliente e profissional de reverter estados finais.
