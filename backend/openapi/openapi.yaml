@@ -2696,7 +2696,7 @@ components:
           format: int32
     PublicAppointmentConfirmation:
       type: object
-      required: [id, starts_at, ends_at, time_zone, price_cents, duration_minutes]
+      required: [id, starts_at, ends_at, time_zone, price_cents, duration_minutes, service_name, professional_name, rescheduled]
       properties:
         id:
           type: string
@@ -2715,6 +2715,13 @@ components:
         duration_minutes:
           type: integer
           format: int32
+        service_name:
+          type: string
+        professional_name:
+          type: string
+        rescheduled:
+          type: boolean
+          description: Indica que a confirmação reflete uma revisão da reserva desde a criação.
     PublicAppointmentConflictResponse:
       type: object
       required: [code, message, request_id]

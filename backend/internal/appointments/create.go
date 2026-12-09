@@ -50,11 +50,14 @@ type CreateInput struct {
 }
 
 type Confirmation struct {
-	ID       uuid.UUID
-	StartsAt time.Time
-	EndsAt   time.Time
-	TimeZone string
-	Terms    BookingTerms
+	ID               uuid.UUID
+	StartsAt         time.Time
+	EndsAt           time.Time
+	TimeZone         string
+	ServiceName      string
+	ProfessionalName string
+	Rescheduled      bool
+	Terms            BookingTerms
 }
 
 type creationStore interface {

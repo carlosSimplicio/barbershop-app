@@ -152,18 +152,25 @@ function isConfirmation(
   value: unknown,
   input: BookingInput,
 ): value is BookingConfirmation {
+  if (!isRecord(value)) return false;
+  const { rescheduled } = value;
   return (
-    isRecord(value) &&
     typeof value.id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
       value.id,
     ) &&
     value.time_zone === input.time_zone &&
+    typeof value.service_name === "string" &&
+    value.service_name.trim() !== "" &&
+    typeof value.professional_name === "string" &&
+    value.professional_name.trim() !== "" &&
+    typeof rescheduled === "boolean" &&
     isTerms(value) &&
     isBookingSlot(value) &&
-    value.price_cents === input.expected_price_cents &&
-    value.duration_minutes === input.expected_duration_minutes &&
-    Date.parse(value.starts_at) === Date.parse(input.starts_at) &&
+    (rescheduled ||
+      (value.price_cents === input.expected_price_cents &&
+        value.duration_minutes === input.expected_duration_minutes &&
+        Date.parse(value.starts_at) === Date.parse(input.starts_at))) &&
     Date.parse(value.ends_at) - Date.parse(value.starts_at) ===
       value.duration_minutes * 60_000
   );

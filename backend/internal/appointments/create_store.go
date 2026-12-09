@@ -64,6 +64,8 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 		confirmation := confirmationFromRecord(existing.ID, existing.StartsAt, existing.EndsAt, profile.TimeZone, BookingTerms{
 			PriceCents: existing.PriceCents, DurationMinutes: existing.DurationMinutes,
 		})
+		confirmation.ServiceName, confirmation.ProfessionalName = existing.ServiceName, existing.ProfessionalName
+		confirmation.Rescheduled = existing.ScheduleVersion > 0
 		_, err := requireAccess(ctx, profile.ID, trials)
 		return confirmation, err
 	}
@@ -135,7 +137,9 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 	if _, err := requireAccess(ctx, profile.ID, trials); err != nil {
 		return Confirmation{}, err
 	}
-	return confirmationFromRecord(booked.ID, booked.StartsAt, booked.EndsAt, profile.TimeZone, terms), nil
+	confirmation := confirmationFromRecord(booked.ID, booked.StartsAt, booked.EndsAt, profile.TimeZone, terms)
+	confirmation.ServiceName, confirmation.ProfessionalName = pair.ServiceName, pair.ProfessionalName
+	return confirmation, nil
 }
 
 func lockBookingTarget(ctx context.Context, queries *db.Queries, resolver *establishment.PublicEstablishmentResolver, slug string, professionalID uuid.UUID) (lockedBookingTarget, error) {

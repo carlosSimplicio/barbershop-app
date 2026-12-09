@@ -89,10 +89,14 @@ func (q *Queries) CancelPublicAppointment(ctx context.Context, arg CancelPublicA
 
 const getAppointmentCreation = `-- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
-       appointment.duration_minutes, appointment.state, operation.request_digest
+       appointment.duration_minutes, appointment.state, appointment.schedule_version,
+       service.name AS service_name, professional.name AS professional_name, operation.request_digest
 FROM appointment_creation_operations AS operation
 JOIN appointments AS appointment
   ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
+JOIN services AS service ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
 WHERE operation.establishment_id = $1 AND operation.operation_key = $2
 `
 
@@ -102,13 +106,16 @@ type GetAppointmentCreationParams struct {
 }
 
 type GetAppointmentCreationRow struct {
-	ID              pgtype.UUID        `json:"id"`
-	StartsAt        pgtype.Timestamptz `json:"starts_at"`
-	EndsAt          pgtype.Timestamptz `json:"ends_at"`
-	PriceCents      int32              `json:"price_cents"`
-	DurationMinutes int32              `json:"duration_minutes"`
-	State           string             `json:"state"`
-	RequestDigest   []byte             `json:"request_digest"`
+	ID               pgtype.UUID        `json:"id"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	PriceCents       int32              `json:"price_cents"`
+	DurationMinutes  int32              `json:"duration_minutes"`
+	State            string             `json:"state"`
+	ScheduleVersion  int64              `json:"schedule_version"`
+	ServiceName      string             `json:"service_name"`
+	ProfessionalName string             `json:"professional_name"`
+	RequestDigest    []byte             `json:"request_digest"`
 }
 
 func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointmentCreationParams) (GetAppointmentCreationRow, error) {
@@ -121,6 +128,9 @@ func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointment
 		&i.PriceCents,
 		&i.DurationMinutes,
 		&i.State,
+		&i.ScheduleVersion,
+		&i.ServiceName,
+		&i.ProfessionalName,
 		&i.RequestDigest,
 	)
 	return i, err
@@ -446,9 +456,11 @@ func (q *Queries) LockPublicAppointmentForCancellation(ctx context.Context, arg 
 }
 
 const lockPublicBookingPair = `-- name: LockPublicBookingPair :one
-SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
+SELECT service.price_cents, service.duration_minutes, service.name AS service_name,
+       professional.name AS professional_name, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
 FROM professional_services AS pair
 JOIN services AS service ON (service.id, service.establishment_id) = (pair.service_id, pair.establishment_id)
+JOIN professionals AS professional ON (professional.user_id, professional.establishment_id) = (pair.professional_id, pair.establishment_id)
 JOIN establishments AS establishment ON establishment.id = pair.establishment_id
 WHERE pair.establishment_id = $1 AND pair.professional_id = $2
   AND pair.service_id = $3 AND pair.active AND service.active
@@ -464,6 +476,8 @@ type LockPublicBookingPairParams struct {
 type LockPublicBookingPairRow struct {
 	PriceCents                  int32       `json:"price_cents"`
 	DurationMinutes             int32       `json:"duration_minutes"`
+	ServiceName                 string      `json:"service_name"`
+	ProfessionalName            string      `json:"professional_name"`
 	MinimumBookingNoticeMinutes pgtype.Int4 `json:"minimum_booking_notice_minutes"`
 	BookingHorizonDays          pgtype.Int4 `json:"booking_horizon_days"`
 }
@@ -474,6 +488,8 @@ func (q *Queries) LockPublicBookingPair(ctx context.Context, arg LockPublicBooki
 	err := row.Scan(
 		&i.PriceCents,
 		&i.DurationMinutes,
+		&i.ServiceName,
+		&i.ProfessionalName,
 		&i.MinimumBookingNoticeMinutes,
 		&i.BookingHorizonDays,
 	)

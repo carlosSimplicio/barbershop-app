@@ -1141,6 +1141,10 @@ export interface components {
             price_cents: number;
             /** Format: int32 */
             duration_minutes: number;
+            service_name: string;
+            professional_name: string;
+            /** @description Indica que a confirmação reflete uma revisão da reserva desde a criação. */
+            rescheduled: boolean;
         };
         PublicAppointmentConflictResponse: {
             /** @enum {string} */

@@ -52,6 +52,7 @@ func (handler *Handler) PostAppointment(httpContext *gin.Context, slug string) {
 	httpContext.JSON(http.StatusCreated, api.PublicAppointmentConfirmation{
 		Id: created.ID, StartsAt: created.StartsAt, EndsAt: created.EndsAt, TimeZone: created.TimeZone,
 		PriceCents: created.Terms.PriceCents, DurationMinutes: created.Terms.DurationMinutes,
+		ServiceName: created.ServiceName, ProfessionalName: created.ProfessionalName, Rescheduled: created.Rescheduled,
 	})
 }
 

@@ -114,11 +114,7 @@ function BookingSelector({
     catalog: typeof catalog;
     byService: Record<string, BookingTerms>;
   }>();
-  const [confirmation, setConfirmation] = useState<{
-    booking: BookingConfirmation;
-    service: string;
-    professional: string;
-  }>();
+  const [confirmation, setConfirmation] = useState<BookingConfirmation>();
   const { services, time_zone: timeZone } = catalog.options;
   const service = services.find(({ id }) => id === selection.serviceId);
   const professional = service?.professionals.find(
@@ -161,7 +157,7 @@ function BookingSelector({
   }
 
   if (confirmation) {
-    const { booking } = confirmation;
+    const booking = confirmation;
     const starts = new Date(booking.starts_at);
     const date = new Intl.DateTimeFormat("pt-BR", {
       dateStyle: "long",
@@ -181,7 +177,7 @@ function BookingSelector({
         }
       >
         <p>
-          {confirmation.service} com {confirmation.professional}
+          {booking.service_name} com {booking.professional_name}
         </p>
         <p>
           {date.format(starts)} às{" "}
@@ -336,14 +332,8 @@ function BookingSelector({
         }}
         onSlotConflict={() => changeSelection({})}
         onConfirmed={(booking) => {
-          if (service && professional) {
-            changeSelection({});
-            setConfirmation({
-              booking,
-              service: service.name,
-              professional: professional.name,
-            });
-          }
+          changeSelection({});
+          setConfirmation(booking);
         }}
       />
     </div>

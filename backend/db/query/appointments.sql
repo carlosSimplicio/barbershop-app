@@ -6,10 +6,14 @@ RETURNING id, starts_at, ends_at, price_cents, duration_minutes;
 
 -- name: GetAppointmentCreation :one
 SELECT appointment.id, appointment.starts_at, appointment.ends_at, appointment.price_cents,
-       appointment.duration_minutes, appointment.state, operation.request_digest
+       appointment.duration_minutes, appointment.state, appointment.schedule_version,
+       service.name AS service_name, professional.name AS professional_name, operation.request_digest
 FROM appointment_creation_operations AS operation
 JOIN appointments AS appointment
   ON (appointment.id, appointment.establishment_id) = (operation.appointment_id, operation.establishment_id)
+JOIN services AS service ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
 WHERE operation.establishment_id = $1 AND operation.operation_key = $2;
 
 -- name: RecordAppointmentCreation :exec
@@ -46,9 +50,11 @@ INSERT INTO appointment_reschedule_revisions (
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
 
 -- name: LockPublicBookingPair :one
-SELECT service.price_cents, service.duration_minutes, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
+SELECT service.price_cents, service.duration_minutes, service.name AS service_name,
+       professional.name AS professional_name, establishment.minimum_booking_notice_minutes, establishment.booking_horizon_days
 FROM professional_services AS pair
 JOIN services AS service ON (service.id, service.establishment_id) = (pair.service_id, pair.establishment_id)
+JOIN professionals AS professional ON (professional.user_id, professional.establishment_id) = (pair.professional_id, pair.establishment_id)
 JOIN establishments AS establishment ON establishment.id = pair.establishment_id
 WHERE pair.establishment_id = sqlc.arg(establishment_id) AND pair.professional_id = sqlc.arg(professional_id)
   AND pair.service_id = sqlc.arg(service_id) AND pair.active AND service.active

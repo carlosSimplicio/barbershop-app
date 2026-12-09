@@ -90,8 +90,9 @@ func decodePublicAppointment(t *testing.T, response *http.Response) map[string]a
 	decodeJSON(t, response, &result)
 	id, _ := result["id"].(string)
 	parsed, err := uuid.Parse(id)
-	if err != nil || parsed.Version() != 4 || len(result) != 6 || result["starts_at"] == nil || result["ends_at"] == nil ||
-		result["price_cents"] == nil || result["duration_minutes"] == nil || result["time_zone"] != saoPauloScheduleZone {
+	if err != nil || parsed.Version() != 4 || len(result) != 9 || result["starts_at"] == nil || result["ends_at"] == nil ||
+		result["price_cents"] == nil || result["duration_minutes"] == nil || result["time_zone"] != saoPauloScheduleZone ||
+		result["service_name"] == nil || result["professional_name"] == nil || result["rescheduled"] == nil {
 		t.Fatalf("unexpected confirmation fields: %v", result)
 	}
 	return result
@@ -131,6 +132,30 @@ func TestPublicAppointmentConfirmsAndReplaysWithoutReplacingClientName(t *testin
 		t.Fatal(err)
 	}
 	assertScheduleError(t, fixture.post(t, fixture.input), http.StatusNotFound, "not_found")
+	fixture.assertPersisted(t, 1, 1, true)
+}
+
+func TestPublicAppointmentReplayDescribesTheCurrentRescheduledReservation(t *testing.T) {
+	fixture := newPublicBookingFixture(t)
+	first := decodePublicAppointment(t, fixture.post(t, fixture.input))
+	professional := createServicesProfessional(t, fixture.owner, "Outra profissional", "replay-professional@example.test")
+	response := fixture.owner.request(t, http.MethodPost, "/api/v1/services", map[string]any{"name": "Outro serviço", "price_cents": 2400, "duration_minutes": 60})
+	assertStatus(t, response, http.StatusCreated)
+	var destination offeringRecord
+	decodeJSON(t, response, &destination)
+	newStart := fixture.now.Add(time.Hour)
+	runLookupSQL(t, `UPDATE appointments SET service_id = $1, professional_id = $2, starts_at = $3, ends_at = $4,
+		price_cents = 2400, duration_minutes = 60, schedule_version = 1 WHERE id = $5`,
+		destination.ID, professional, newStart, newStart.Add(time.Hour), first["id"])
+	response = fixture.post(t, fixture.input)
+	assertStatus(t, response, http.StatusCreated)
+	var replay map[string]any
+	decodeJSON(t, response, &replay)
+	if replay["id"] != first["id"] || replay["service_name"] != "Outro serviço" || replay["professional_name"] != "Outra profissional" ||
+		replay["starts_at"] != newStart.Format(time.RFC3339) || replay["ends_at"] != newStart.Add(time.Hour).Format(time.RFC3339) ||
+		replay["price_cents"] != float64(2400) || replay["duration_minutes"] != float64(60) || replay["rescheduled"] != true {
+		t.Fatalf("replay does not describe the current reservation: %v", replay)
+	}
 	fixture.assertPersisted(t, 1, 1, true)
 }
 

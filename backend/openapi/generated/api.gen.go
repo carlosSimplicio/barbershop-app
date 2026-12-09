@@ -573,12 +573,17 @@ type PublicAppointmentCancellationInput struct {
 
 // PublicAppointmentConfirmation defines model for PublicAppointmentConfirmation.
 type PublicAppointmentConfirmation struct {
-	DurationMinutes int32              `json:"duration_minutes"`
-	EndsAt          time.Time          `json:"ends_at"`
-	Id              openapi_types.UUID `json:"id"`
-	PriceCents      int32              `json:"price_cents"`
-	StartsAt        time.Time          `json:"starts_at"`
-	TimeZone        string             `json:"time_zone"`
+	DurationMinutes  int32              `json:"duration_minutes"`
+	EndsAt           time.Time          `json:"ends_at"`
+	Id               openapi_types.UUID `json:"id"`
+	PriceCents       int32              `json:"price_cents"`
+	ProfessionalName string             `json:"professional_name"`
+
+	// Rescheduled Indica que a confirmação reflete uma revisão da reserva desde a criação.
+	Rescheduled bool      `json:"rescheduled"`
+	ServiceName string    `json:"service_name"`
+	StartsAt    time.Time `json:"starts_at"`
+	TimeZone    string    `json:"time_zone"`
 }
 
 // PublicAppointmentConflictResponse defines model for PublicAppointmentConflictResponse.
