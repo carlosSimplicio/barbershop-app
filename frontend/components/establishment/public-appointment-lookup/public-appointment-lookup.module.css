@@ -12,6 +12,17 @@
   max-width: 24rem;
 }
 
+.rescheduleForm {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.rescheduleForm,
+.rescheduleSummary {
+  overflow-wrap: anywhere;
+}
+
 .form button {
   justify-self: start;
 }

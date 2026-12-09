@@ -4,7 +4,7 @@ Roteiro manual das funcionalidades já entregues. Execute os fluxos na ordem ind
 
 As referências são [escopo implementado](implementation-scope.md), [regras do produto](product.md), [arquitetura](architecture.md), [operação](operations.md) e [OpenAPI](../backend/openapi/openapi.yaml). Atualize este roteiro quando uma nova funcionalidade for entregue.
 
-A página pública já permite escolher e confirmar um agendamento, com cliente identificado pelo telefone e limites de antecedência e horizonte. A agenda operacional, as alterações públicas pelo cliente, os atendimentos, as comissões, o financeiro e a contratação ou renovação de assinatura permanecem em escopos futuros.
+A página pública permite escolher e confirmar um agendamento e usar “Meus agendamentos” para consultar, cancelar e reagendar reservas elegíveis pelo telefone. A agenda operacional, os atendimentos, as comissões, o financeiro e a contratação ou renovação de assinatura permanecem em escopos futuros.
 
 ## Como executar e preparar os dados
 
@@ -372,6 +372,16 @@ Use uma reserva fictícia futura com antecedência suficiente em um perfil com a
 - [ ] Em tela estreita, consulte a reserva em “Meus agendamentos” e abra “Cancelar agendamento” por teclado. Confira serviço, profissional, data, hora e deslocamento GMT. Percorra a modal com Tab e Shift+Tab. Use “Voltar” e confirme que a reserva permanece e o foco retorna ao acionador.
 - [ ] Abra novamente e acione “Confirmar”. Verifique que “Agendamento cancelado” aparece, apenas a reserva escolhida sai da lista e o foco volta aos resultados. Consulte o horário original em “Agendar horário” e confira que volta a aparecer quando jornada, bloqueios e limites permitem.
 - [ ] Simule uma falha temporária no envio e confira que a reserva continua na lista e a confirmação pode ser repetida explicitamente. A consulta permanece utilizável quando uma agenda expirada recusa o cancelamento.
+
+## Fluxo 20 — Reagendamento público de agendamentos
+
+Use uma reserva fictícia futura e prepare outro serviço com preço e duração diferentes, associado a um profissional com jornada no dia escolhido.
+
+- [ ] Abra “Reagendar” em “Meus agendamentos” e percorra a modal em tela estreita com Tab e Shift+Tab nos temas claro e escuro. Confira o retorno de foco à ação ao voltar, com a reserva original intacta.
+- [ ] Escolha o novo serviço, profissional, data e horário. Confira o preço e a duração de destino, o horário local e o deslocamento do fuso antes de confirmar.
+- [ ] Confirme e confira o resumo retornado. Consulte o telefone novamente e verifique a nova reserva. Abra “Agendar horário” e confira se o horário anterior volta a ficar disponível quando a jornada e a ocupação permitem.
+- [ ] Em outra reserva, simule uma falha de rede na confirmação. Repita explicitamente com os mesmos dados e confira que há uma única troca confirmada. Com duas abas sobre a mesma versão, confirme em uma e confira que a outra pede uma nova consulta.
+- [ ] Verifique as mensagens de prazo encerrado, agenda indisponível e conflito de horário sem perder a reserva original.
 
 ## Registro da rodada
 

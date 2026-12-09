@@ -110,7 +110,7 @@ export async function confirmPublicBooking(
     if (
       error.code === "terms_changed" &&
       isRecord(failure) &&
-      isTerms(failure.current_terms) &&
+      isBookingTerms(failure.current_terms) &&
       typeof failure.slot_available === "boolean"
     ) {
       return {
@@ -134,7 +134,7 @@ export async function confirmPublicBooking(
   return { state: "error" };
 }
 
-function isTerms(value: unknown): value is BookingTerms {
+export function isBookingTerms(value: unknown): value is BookingTerms {
   return (
     isRecord(value) &&
     typeof value.price_cents === "number" &&
@@ -165,7 +165,7 @@ function isConfirmation(
     typeof value.professional_name === "string" &&
     value.professional_name.trim() !== "" &&
     typeof rescheduled === "boolean" &&
-    isTerms(value) &&
+    isBookingTerms(value) &&
     isBookingSlot(value) &&
     (rescheduled ||
       (value.price_cents === input.expected_price_cents &&

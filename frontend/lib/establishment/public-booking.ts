@@ -8,6 +8,28 @@ export type BookingCatalog =
   | { state: "ready"; options: BookingOptions; today: string }
   | { state: "unavailable" | "error" };
 
+const secondsPerMinute = 60;
+const minuteFormat = new Intl.NumberFormat("pt-BR", {
+  style: "unit",
+  unit: "minute",
+  unitDisplay: "long",
+});
+const secondFormat = new Intl.NumberFormat("pt-BR", {
+  style: "unit",
+  unit: "second",
+  unitDisplay: "long",
+});
+
+export function formatBookingWait(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / secondsPerMinute);
+  const seconds = totalSeconds % secondsPerMinute;
+  if (minutes === 0) return secondFormat.format(seconds);
+  const duration = minuteFormat.format(minutes);
+  return seconds === 0
+    ? duration
+    : `${duration} e ${secondFormat.format(seconds)}`;
+}
+
 export function publicBookingEndpoint(
   slug: string,
   resource:
@@ -15,7 +37,10 @@ export function publicBookingEndpoint(
     | "availability"
     | "appointments"
     | "appointments/lookup"
-    | "appointments/cancel",
+    | "appointments/cancel"
+    | "appointments/reschedule/options"
+    | "appointments/reschedule/availability"
+    | "appointments/reschedule",
 ): `/api/v1/${string}` {
   return `/api/v1/public/establishments/${encodeURIComponent(slug)}/${resource}`;
 }

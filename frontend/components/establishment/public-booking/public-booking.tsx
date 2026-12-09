@@ -13,10 +13,10 @@ import {
   bookingTimeFormatter,
   isBookingDate,
   type BookingCatalog,
-  type BookingSlot,
 } from "@/lib/establishment/public-booking";
 
 import styles from "./public-booking.module.css";
+import { BookingSlots } from "./booking-slots";
 import {
   BookingCustomerForm,
   type BookingAttempt,
@@ -282,7 +282,7 @@ function BookingSelector({
       ) : null}
       {availability.state === "ready" ? (
         availability.slots.length ? (
-          <Slots
+          <BookingSlots
             slots={availability.slots}
             timeZone={timeZone}
             selected={selection.startsAt}
@@ -345,39 +345,5 @@ function ScheduleUnavailable() {
     <Feedback variant="warning" title="Agenda indisponível">
       Este estabelecimento está com os agendamentos indisponíveis no momento.
     </Feedback>
-  );
-}
-
-function Slots({
-  slots,
-  timeZone,
-  selected,
-  disabled,
-  onSelect,
-}: {
-  slots: BookingSlot[];
-  timeZone: string;
-  selected: string;
-  disabled: boolean;
-  onSelect: (startsAt: string) => void;
-}) {
-  const format = bookingTimeFormatter(timeZone);
-  return (
-    <fieldset className={styles.hours}>
-      <legend>Horários disponíveis</legend>
-      <div className={styles.slots}>
-        {slots.map(({ starts_at: startsAt }) => (
-          <Button
-            key={startsAt}
-            variant={selected === startsAt ? "primary" : "secondary"}
-            aria-pressed={selected === startsAt}
-            disabled={disabled}
-            onClick={() => onSelect(startsAt)}
-          >
-            {format.format(new Date(startsAt))}
-          </Button>
-        ))}
-      </div>
-    </fieldset>
   );
 }

@@ -28,9 +28,17 @@ import {
   lookupPublicAppointments,
   type ReadyAppointmentLookup,
 } from "@/lib/establishment/public-appointment-lookup-api";
-import { isBookingPhoneComplete } from "@/lib/establishment/public-booking";
+import type { ReschedulingConfirmation } from "@/lib/establishment/public-appointment-rescheduling-api";
+import {
+  formatBookingWait,
+  isBookingPhoneComplete,
+} from "@/lib/establishment/public-booking";
 
 import styles from "./public-appointment-lookup.module.css";
+import {
+  formatRescheduledStart,
+  PublicReschedulingEditor,
+} from "./public-rescheduling-editor";
 
 type Props = { slug: string };
 
@@ -60,6 +68,10 @@ type LookupResultsProps = {
   onPrevious: () => void;
   onNext: () => void;
   onCancel: (
+    selection: AppointmentSelection,
+    trigger: HTMLButtonElement,
+  ) => void;
+  onReschedule: (
     selection: AppointmentSelection,
     trigger: HTMLButtonElement,
   ) => void;
@@ -94,29 +106,6 @@ const cancellationMessages = {
   { title: string; message: string }
 >;
 
-const secondsPerMinute = 60;
-const minuteFormat = new Intl.NumberFormat("pt-BR", {
-  style: "unit",
-  unit: "minute",
-  unitDisplay: "long",
-});
-const secondFormat = new Intl.NumberFormat("pt-BR", {
-  style: "unit",
-  unit: "second",
-  unitDisplay: "long",
-});
-
-function formatCancellationWait(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / secondsPerMinute);
-  const seconds = totalSeconds % secondsPerMinute;
-  if (minutes === 0) return secondFormat.format(seconds);
-
-  const duration = minuteFormat.format(minutes);
-  return seconds === 0
-    ? duration
-    : `${duration} e ${secondFormat.format(seconds)}`;
-}
-
 export function PublicAppointmentLookup({ slug }: Props) {
   return <LookupForm key={slug} slug={slug} />;
 }
@@ -127,6 +116,7 @@ function LookupForm({ slug }: Props) {
   const phoneRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const cancellationTrigger = useRef<HTMLButtonElement | null>(null);
+  const reschedulingTrigger = useRef<HTMLButtonElement | null>(null);
   const focusOrigin = useRef<FocusOrigin | null>(null);
   const active = useRef<AbortController | null>(null);
   const [phone, setPhone] = useState("");
@@ -135,9 +125,14 @@ function LookupForm({ slug }: Props) {
   const [activity, setActivity] = useState<Activity>({ state: "idle" });
   const [cancellation, setCancellation] = useState<Cancellation>();
   const [cancellationConfirmed, setCancellationConfirmed] = useState(false);
+  const [rescheduling, setRescheduling] = useState<AppointmentSelection>();
+  const [reschedulingSubmitting, setReschedulingSubmitting] = useState(false);
+  const [reschedulingResult, setReschedulingResult] =
+    useState<ReschedulingConfirmation>();
   const loading = activity.state === "loading";
-  const submitting = cancellation?.state === "submitting";
-  const busy = loading || submitting;
+  const cancellationSubmitting = cancellation?.state === "submitting";
+  const submitting = cancellationSubmitting || reschedulingSubmitting;
+  const busy = loading || submitting || rescheduling !== undefined;
   const cancellationState = cancellation?.state;
   const cancellationMessage =
     cancellationState &&
@@ -165,6 +160,9 @@ function LookupForm({ slug }: Props) {
       cancellationTrigger.current = null;
       setCancellation(undefined);
       setCancellationConfirmed(false);
+      reschedulingTrigger.current = null;
+      setRescheduling(undefined);
+      setReschedulingResult(undefined);
     },
     [abortPendingRequest],
   );
@@ -202,7 +200,7 @@ function LookupForm({ slug }: Props) {
   }
 
   async function requestPage(request: PageRequest) {
-    if (active.current) return;
+    if (active.current || rescheduling) return;
     const controller = new AbortController();
     const origin = captureFocusOrigin();
     active.current = controller;
@@ -228,7 +226,7 @@ function LookupForm({ slug }: Props) {
 
   // Each request consumes the phone quota, so revisiting a loaded page reads it from memory.
   function showPage(index: number) {
-    if (active.current) return;
+    if (active.current || rescheduling) return;
     focusOrigin.current = captureFocusOrigin();
     setActivity({ state: "idle" });
     setLoaded((current) => current && { ...current, index });
@@ -247,7 +245,7 @@ function LookupForm({ slug }: Props) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current) return;
+    if (active.current || rescheduling) return;
     if (!isBookingPhoneComplete(phone)) {
       setInvalidPhone(true);
       phoneRef.current?.focus();
@@ -255,6 +253,7 @@ function LookupForm({ slug }: Props) {
     }
     setLoaded(undefined);
     setCancellationConfirmed(false);
+    setReschedulingResult(undefined);
     void requestPage({ position: 0 });
   }
 
@@ -262,7 +261,7 @@ function LookupForm({ slug }: Props) {
     selection: AppointmentSelection,
     trigger: HTMLButtonElement,
   ) {
-    if (active.current) return;
+    if (active.current || rescheduling) return;
     cancellationTrigger.current = trigger;
     setCancellationConfirmed(false);
     setCancellation({ ...selection, state: "ready" });
@@ -270,6 +269,28 @@ function LookupForm({ slug }: Props) {
 
   function closeCancellation() {
     if (!active.current) setCancellation(undefined);
+  }
+
+  function openRescheduling(
+    selection: AppointmentSelection,
+    trigger: HTMLButtonElement,
+  ) {
+    if (active.current || cancellation || rescheduling) return;
+    reschedulingTrigger.current = trigger;
+    setCancellationConfirmed(false);
+    setReschedulingResult(undefined);
+    setRescheduling(selection);
+  }
+
+  function closeRescheduling() {
+    if (!reschedulingSubmitting) setRescheduling(undefined);
+  }
+
+  function clearRescheduledPages() {
+    // A changed start invalidates the order of cached pages and their cursors.
+    setLoaded(undefined);
+    setActivity({ state: "idle" });
+    setRescheduling(undefined);
   }
 
   async function confirmCancellation() {
@@ -373,6 +394,20 @@ function LookupForm({ slug }: Props) {
       >
         {cancellationConfirmed ? "Agendamento cancelado." : null}
       </p>
+      {reschedulingResult ? (
+        <Feedback variant="success" title="Agendamento reagendado.">
+          <p className={styles.rescheduleSummary}>
+            {reschedulingResult.reservation.service_name} com{" "}
+            {reschedulingResult.reservation.professional_name}
+          </p>
+          <p>
+            {formatRescheduledStart(
+              reschedulingResult.reservation.starts_at,
+              reschedulingResult.time_zone,
+            )}
+          </p>
+        </Feedback>
+      ) : null}
       {loaded ? (
         <LookupResults
           resultsRef={resultsRef}
@@ -381,13 +416,37 @@ function LookupForm({ slug }: Props) {
           onPrevious={() => showPage(loaded.index - 1)}
           onNext={showNext}
           onCancel={openCancellation}
+          onReschedule={openRescheduling}
         />
       ) : null}
+      <Modal
+        open={rescheduling !== undefined}
+        title="Reagendar agendamento"
+        onClose={closeRescheduling}
+        closeDisabled={reschedulingSubmitting}
+        returnFocusRef={reschedulingTrigger}
+        fallbackFocusRef={phoneRef}
+      >
+        {rescheduling ? (
+          <PublicReschedulingEditor
+            slug={slug}
+            phone={phone}
+            appointmentID={rescheduling.item.id}
+            onClose={closeRescheduling}
+            onRefresh={clearRescheduledPages}
+            onBusyChange={setReschedulingSubmitting}
+            onConfirmed={(confirmation) => {
+              setReschedulingResult(confirmation);
+              clearRescheduledPages();
+            }}
+          />
+        ) : null}
+      </Modal>
       <Modal
         open={Boolean(cancellation)}
         title="Cancelar agendamento?"
         onClose={closeCancellation}
-        closeDisabled={submitting}
+        closeDisabled={cancellationSubmitting}
         returnFocusRef={cancellationTrigger}
         fallbackFocusRef={resultsRef}
       >
@@ -404,7 +463,7 @@ function LookupForm({ slug }: Props) {
               >
                 {cancellation?.state === "limited" &&
                 cancellation.retryAfterSeconds !== undefined
-                  ? `Aguarde ${formatCancellationWait(cancellation.retryAfterSeconds)} antes de tentar novamente.`
+                  ? `Aguarde ${formatBookingWait(cancellation.retryAfterSeconds)} antes de tentar novamente.`
                   : cancellationMessage.message}
               </Feedback>
             ) : null}
@@ -436,6 +495,7 @@ function LookupResults({
   onPrevious,
   onNext,
   onCancel,
+  onReschedule,
   busy,
 }: LookupResultsProps) {
   const { page, dateFormat } = pages[index];
@@ -464,16 +524,28 @@ function LookupResults({
               item={item}
               startsAtLabel={startsAtLabel}
               actions={
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  aria-label={`Cancelar agendamento de ${item.service_name} com ${item.professional_name} em ${startsAtLabel}`}
-                  onClick={(event) =>
-                    onCancel({ item, startsAtLabel }, event.currentTarget)
-                  }
-                >
-                  Cancelar agendamento
-                </Button>
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    aria-label={`Reagendar ${item.service_name} com ${item.professional_name} em ${startsAtLabel}`}
+                    onClick={(event) =>
+                      onReschedule({ item, startsAtLabel }, event.currentTarget)
+                    }
+                  >
+                    Reagendar
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    aria-label={`Cancelar agendamento de ${item.service_name} com ${item.professional_name} em ${startsAtLabel}`}
+                    onClick={(event) =>
+                      onCancel({ item, startsAtLabel }, event.currentTarget)
+                    }
+                  >
+                    Cancelar agendamento
+                  </Button>
+                </>
               }
             />
           );

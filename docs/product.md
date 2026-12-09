@@ -142,7 +142,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Uma chave aleatória por estabelecimento permite recuperar a confirmação após falha de rede. A repetição com os mesmos dados devolve a reserva confirmada, sujeita à publicação e ao direito à agenda. Se a reserva tiver sido cancelada depois da confirmação, a repetição informa que ela não está mais ativa e o cliente escolhe um novo horário. A confirmação preserva a privacidade dos dados do cliente e do cadastro anterior. A API aceita até 10 tentativas válidas por minuto por IP, compartilhadas entre estabelecimentos, incluindo replays e recusas de domínio.
 - Valide novamente no backend ao criar ou reagendar e impeça condições de corrida e dupla ocupação do profissional.
 - Copie para o agendamento o preço e a duração do serviço no momento da criação.
-- Alterar preço ou duração no catálogo afeta somente novos agendamentos e não modifica valores nem intervalos já registrados.
+- Alterar preço ou duração no catálogo mantém os valores e intervalos já registrados.
 - Cancelar ou reagendar preserva os snapshots de preço e duração do agendamento. No reagendamento público, quando o cliente troca de serviço, a reserva passa a usar o preço e a duração vigentes do novo serviço e o histórico preserva os valores anteriores. O cliente deve conferir os termos aplicáveis antes de confirmar.
 
 ### Administração do catálogo
@@ -204,6 +204,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Um cancelamento público preserva a reserva, seus horários, preço e duração, registra o cliente e o instante no histórico e libera seu intervalo quando as demais regras de disponibilidade permitirem. Uma repetição com os mesmos dados confirma a operação já gravada enquanto a agenda estiver ativa, inclusive depois do início previsto.
 - A API de reagendamento público autoriza o cliente pelo telefone e ID da reserva no mesmo estabelecimento e exige agenda ativa. O cliente pode escolher outro serviço, profissional, data e horário. Quem conhece o telefone e o estabelecimento pode localizar o ID pela consulta pública. O mesmo modelo de acesso sem conta vale para reagendar.
 - O reagendamento mantém o ID, o cliente e o estado da reserva e registra os horários, profissionais, serviços e termos anteriores e novos. Se os termos exibidos mudarem antes da gravação, o backend informa os valores vigentes e se o horário ainda está disponível, para nova confirmação. Repetir a mesma tentativa recupera a última revisão confirmada enquanto ela for a atual, a reserva continuar `scheduled` e a agenda estiver ativa. Uma versão obsoleta recebe uma recusa que orienta o cliente a consultar novamente.
+- Em “Meus agendamentos”, a ação “Reagendar” abre a reserva consultada e oferece as opções para mudar serviço, profissional, data e horário. Antes de confirmar, o cliente vê o destino com o fuso do estabelecimento, o preço e a duração aplicáveis. Após uma confirmação da API, a interface mostra a nova reserva e permite uma nova consulta pelo telefone.
 
 ## Serviços e profissionais inativos
 

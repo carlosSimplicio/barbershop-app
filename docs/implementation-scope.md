@@ -419,7 +419,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Entregar a API de cancelamento público por telefone e ID, com cota independente por IP, respostas uniformes, prazo, direito ativo, auditoria atômica e repetição idempotente.
 - [x] Aplicar a proteção contra abuso e enumeração no reagendamento público.
 - [x] Permitir cancelamento do cliente em “Meus agendamentos” sem exigir motivo, antes do início e dentro do prazo configurado.
-- [ ] Permitir reagendamento do cliente antes do início e dentro do prazo configurado.
+- [x] Permitir reagendamento do cliente em “Meus agendamentos” antes do início e dentro do prazo configurado, com troca de data, horário, profissional e serviço.
 - [x] Reagendar atomicamente o mesmo registro, preservar histórico e manter o horário original em caso de falha.
 - [x] Preservar os termos quando o serviço permanece e registrar os termos vigentes e os anteriores quando o cliente troca de serviço.
 - [x] Excluir histórico concluído, cancelado, `no_show` ou passado da consulta pública.
