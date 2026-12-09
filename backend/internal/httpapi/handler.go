@@ -18,6 +18,7 @@ import (
 )
 
 type Handler struct {
+	agenda               *appointments.AgendaHandler
 	appointments         *appointments.Handler
 	availability         *availability.Handler
 	scheduleBlocks       *blocks.Handler
@@ -31,7 +32,7 @@ type Handler struct {
 	professionals        *professionals.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -44,6 +45,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		scheduleBlocks:       scheduleBlocksHandler,
 		availability:         availabilityHandler,
 		appointments:         appointmentsHandler,
+		agenda:               agendaHandler,
 	}
 }
 
@@ -105,6 +107,10 @@ func (handler *Handler) PutEstablishmentLogo(httpContext *gin.Context) {
 
 func (handler *Handler) GetPublicEstablishmentAvailability(httpContext *gin.Context, slug string) {
 	handler.availability.Get(httpContext, slug)
+}
+
+func (handler *Handler) GetAppointments(httpContext *gin.Context, parameters api.GetAppointmentsParams) {
+	handler.agenda.GetAppointments(httpContext, parameters)
 }
 
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {

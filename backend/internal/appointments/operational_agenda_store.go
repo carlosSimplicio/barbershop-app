@@ -1,0 +1,65 @@
+package appointments
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	db "barbershop-app/backend/db/generated"
+	"barbershop-app/backend/internal/entitlements"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+func (store *PostgresStore) readAgenda(ctx context.Context, tenant uuid.UUID, query AgendaQuery, now func() time.Time, requireWrite agendaWriteCheck) (agendaPage, error) {
+	var page agendaPage
+	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+		zone, err := queries.GetOperationalAgendaTimeZone(ctx, dbUUID(tenant))
+		if err != nil {
+			return fmt.Errorf("read operational agenda time zone: %w", err)
+		}
+		var date time.Time
+		if query.Date == nil {
+			location, err := time.LoadLocation(zone)
+			if err != nil {
+				return fmt.Errorf("load operational agenda time zone: %w", err)
+			}
+			year, month, day := now().In(location).Date()
+			date = time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+		} else {
+			date = *query.Date
+		}
+		accessErr := requireWrite(ctx, tenant.String(), entitlements.NewPostgresStore(tx))
+		if accessErr != nil && !errors.Is(accessErr, entitlements.ErrReadOnly) {
+			return accessErr
+		}
+		rows, err := queries.ListOperationalAgenda(ctx, db.ListOperationalAgendaParams{
+			EstablishmentID: dbUUID(tenant),
+			ProfessionalID:  pgtype.UUID{Bytes: query.ProfessionalID.UUID, Valid: query.ProfessionalID.Valid},
+			LocalDate:       pgtype.Date{Time: date, Valid: true},
+			TimeZone:        zone,
+			PageSize:        int32(query.Limit + 1),
+			PageOffset:      int32(query.Offset),
+		})
+		if err != nil {
+			return fmt.Errorf("list operational agenda: %w", err)
+		}
+		page = agendaPage{
+			Date: date, TimeZone: zone, CanWrite: accessErr == nil, HasMore: len(rows) > query.Limit,
+			Appointments: make([]agendaAppointment, 0, min(len(rows), query.Limit)),
+		}
+		for _, row := range rows[:min(len(rows), query.Limit)] {
+			page.Appointments = append(page.Appointments, agendaAppointment{
+				ID: row.ID.Bytes, ProfessionalID: row.ProfessionalID.Bytes, ServiceID: row.ServiceID.Bytes,
+				ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName,
+				StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.ScheduleVersion,
+			})
+		}
+		return nil
+	})
+	return page, err
+}

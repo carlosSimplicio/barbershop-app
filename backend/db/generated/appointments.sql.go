@@ -166,6 +166,19 @@ func (q *Queries) GetAppointmentReschedulingOperation(ctx context.Context, arg G
 	return i, err
 }
 
+const getOperationalAgendaTimeZone = `-- name: GetOperationalAgendaTimeZone :one
+SELECT time_zone
+FROM establishments
+WHERE id = $1
+`
+
+func (q *Queries) GetOperationalAgendaTimeZone(ctx context.Context, establishmentID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getOperationalAgendaTimeZone, establishmentID)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
+}
+
 const getPublicReschedulingReservation = `-- name: GetPublicReschedulingReservation :one
 SELECT appointment.id, appointment.client_id, appointment.schedule_version, appointment.state,
        appointment.starts_at, appointment.ends_at, appointment.price_cents, appointment.duration_minutes,
@@ -295,6 +308,92 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 		&i.DurationMinutes,
 	)
 	return i, err
+}
+
+const listOperationalAgenda = `-- name: ListOperationalAgenda :many
+SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name,
+       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version
+FROM (
+    SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
+    FROM appointments AS appointment
+    WHERE appointment.establishment_id = $1
+      AND ($2::uuid IS NULL OR appointment.professional_id = $2)
+      -- Bound the index scan in UTC, then check the civil date so both occurrences of a repeated midnight are included.
+      AND appointment.starts_at >= (($3::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND appointment.starts_at < (($3::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (appointment.starts_at AT TIME ZONE $4::text)::date = $3::date
+    ORDER BY appointment.starts_at, appointment.id
+    LIMIT $6 OFFSET $5
+) AS reservation
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+ORDER BY reservation.starts_at, reservation.id
+`
+
+type ListOperationalAgendaParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	LocalDate       pgtype.Date `json:"local_date"`
+	TimeZone        string      `json:"time_zone"`
+	PageOffset      int32       `json:"page_offset"`
+	PageSize        int32       `json:"page_size"`
+}
+
+type ListOperationalAgendaRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	ProfessionalID   pgtype.UUID        `json:"professional_id"`
+	ServiceID        pgtype.UUID        `json:"service_id"`
+	ClientName       string             `json:"client_name"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceName      string             `json:"service_name"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	State            string             `json:"state"`
+	ScheduleVersion  int64              `json:"schedule_version"`
+}
+
+func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperationalAgendaParams) ([]ListOperationalAgendaRow, error) {
+	rows, err := q.db.Query(ctx, listOperationalAgenda,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.LocalDate,
+		arg.TimeZone,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOperationalAgendaRow{}
+	for rows.Next() {
+		var i ListOperationalAgendaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProfessionalID,
+			&i.ServiceID,
+			&i.ClientName,
+			&i.ProfessionalName,
+			&i.ServiceName,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.State,
+			&i.ScheduleVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPublicAppointmentLookup = `-- name: ListPublicAppointmentLookup :many

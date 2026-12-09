@@ -1145,6 +1145,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /appointments:
+    get:
+      operationId: getAppointments
+      summary: Lista os agendamentos da equipe em um dia do estabelecimento
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Data civil do início no fuso do estabelecimento. Quando omitida, usa a data atual nesse fuso.
+        - name: professional_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Identificador do profissional. O profissional só pode consultar os próprios agendamentos.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de agendamentos ordenados por início e identificador
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalAgendaResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -2769,6 +2823,70 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalAgendaResponse:
+      type: object
+      additionalProperties: false
+      required: [date, time_zone, appointments, limit, offset, has_more, can_write]
+      properties:
+        date:
+          type: string
+          format: date
+          description: Data civil da agenda no fuso do estabelecimento.
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        appointments:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/OperationalAgendaAppointment"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
+        can_write:
+          type: boolean
+          description: Indica o direito de escrita atual do estabelecimento.
+    OperationalAgendaAppointment:
+      type: object
+      additionalProperties: false
+      required: [id, professional_id, service_id, professional_name, service_name, client_name, starts_at, ends_at, state, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        professional_id:
+          type: string
+          format: uuid
+        service_id:
+          type: string
+          format: uuid
+        professional_name:
+          type: string
+        service_name:
+          type: string
+        client_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+          description: Início em UTC.
+        ends_at:
+          type: string
+          format: date-time
+          description: Fim em UTC.
+        state:
+          type: string
+          enum: [scheduled, completed, canceled, no_show]
+        version:
+          type: string
+          description: Versão opaca da reserva exibida.
     PublicAppointmentLookupResponse:
       type: object
       additionalProperties: false

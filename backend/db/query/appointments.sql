@@ -171,3 +171,33 @@ JOIN services AS service
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
 ORDER BY appointment.starts_at, appointment.id;
+
+-- name: GetOperationalAgendaTimeZone :one
+SELECT time_zone
+FROM establishments
+WHERE id = sqlc.arg(establishment_id);
+
+-- name: ListOperationalAgenda :many
+SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name,
+       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version
+FROM (
+    SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
+    FROM appointments AS appointment
+    WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+      AND (sqlc.narg(professional_id)::uuid IS NULL OR appointment.professional_id = sqlc.narg(professional_id))
+      -- Bound the index scan in UTC, then check the civil date so both occurrences of a repeated midnight are included.
+      AND appointment.starts_at >= ((sqlc.arg(local_date)::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND appointment.starts_at < ((sqlc.arg(local_date)::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (appointment.starts_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(local_date)::date
+    ORDER BY appointment.starts_at, appointment.id
+    LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)
+) AS reservation
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+ORDER BY reservation.starts_at, reservation.id;

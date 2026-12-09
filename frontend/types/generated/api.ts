@@ -406,6 +406,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista os agendamentos da equipe em um dia do estabelecimento */
+        get: operations["getAppointments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1134,6 +1151,46 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalAgendaResponse: {
+            /**
+             * Format: date
+             * @description Data civil da agenda no fuso do estabelecimento.
+             */
+            date: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            appointments: components["schemas"]["OperationalAgendaAppointment"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            /** @description Indica o direito de escrita atual do estabelecimento. */
+            can_write: boolean;
+        };
+        OperationalAgendaAppointment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: uuid */
+            service_id: string;
+            professional_name: string;
+            service_name: string;
+            client_name: string;
+            /**
+             * Format: date-time
+             * @description Início em UTC.
+             */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Fim em UTC.
+             */
+            ends_at: string;
+            /** @enum {string} */
+            state: "scheduled" | "completed" | "canceled" | "no_show";
+            /** @description Versão opaca da reserva exibida. */
+            version: string;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
@@ -2522,6 +2579,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    getAppointments: {
+        parameters: {
+            query?: {
+                /** @description Data civil do início no fuso do estabelecimento. Quando omitida, usa a data atual nesse fuso. */
+                date?: string;
+                /** @description Identificador do profissional. O profissional só pode consultar os próprios agendamentos. */
+                professional_id?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de agendamentos ordenados por início e identificador */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalAgendaResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
         };
     };
     getProfessionals: {

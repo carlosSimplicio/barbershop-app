@@ -74,6 +74,30 @@ func (e HealthResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for OperationalAgendaAppointmentState.
+const (
+	Canceled  OperationalAgendaAppointmentState = "canceled"
+	Completed OperationalAgendaAppointmentState = "completed"
+	NoShow    OperationalAgendaAppointmentState = "no_show"
+	Scheduled OperationalAgendaAppointmentState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaAppointmentState enum.
+func (e OperationalAgendaAppointmentState) Valid() bool {
+	switch e {
+	case Canceled:
+		return true
+	case Completed:
+		return true
+	case NoShow:
+		return true
+	case Scheduled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProfessionalScheduleBlockStatus.
 const (
 	ProfessionalScheduleBlockStatusCancelled ProfessionalScheduleBlockStatus = "cancelled"
@@ -449,6 +473,46 @@ type LoginRequest struct {
 
 	// Password Between 8 and 32 Unicode code points; excludes White_Space, control (Cc), format (Cf), and Default_Ignorable_Code_Point characters. Rejected without trimming, character removal, or normalization.
 	Password string `json:"password"`
+}
+
+// OperationalAgendaAppointment defines model for OperationalAgendaAppointment.
+type OperationalAgendaAppointment struct {
+	ClientName string `json:"client_name"`
+
+	// EndsAt Fim em UTC.
+	EndsAt           time.Time          `json:"ends_at"`
+	Id               openapi_types.UUID `json:"id"`
+	ProfessionalId   openapi_types.UUID `json:"professional_id"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceId        openapi_types.UUID `json:"service_id"`
+	ServiceName      string             `json:"service_name"`
+
+	// StartsAt Início em UTC.
+	StartsAt time.Time                         `json:"starts_at"`
+	State    OperationalAgendaAppointmentState `json:"state"`
+
+	// Version Versão opaca da reserva exibida.
+	Version string `json:"version"`
+}
+
+// OperationalAgendaAppointmentState defines model for OperationalAgendaAppointment.State.
+type OperationalAgendaAppointmentState string
+
+// OperationalAgendaResponse defines model for OperationalAgendaResponse.
+type OperationalAgendaResponse struct {
+	Appointments []OperationalAgendaAppointment `json:"appointments"`
+
+	// CanWrite Indica o direito de escrita atual do estabelecimento.
+	CanWrite bool `json:"can_write"`
+
+	// Date Data civil da agenda no fuso do estabelecimento.
+	Date    openapi_types.Date `json:"date"`
+	HasMore bool               `json:"has_more"`
+	Limit   int                `json:"limit"`
+	Offset  int                `json:"offset"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
 }
 
 // PasswordRecoveryRequest defines model for PasswordRecoveryRequest.
@@ -946,6 +1010,17 @@ type TooManyRequests = ErrorResponse
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = ErrorResponse
 
+// GetAppointmentsParams defines parameters for GetAppointments.
+type GetAppointmentsParams struct {
+	// Date Data civil do início no fuso do estabelecimento. Quando omitida, usa a data atual nesse fuso.
+	Date *openapi_types.Date `form:"date,omitempty" json:"date,omitempty"`
+
+	// ProfessionalId Identificador do profissional. O profissional só pode consultar os próprios agendamentos.
+	ProfessionalId *openapi_types.UUID `form:"professional_id,omitempty" json:"professional_id,omitempty"`
+	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset         *int                `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetProfessionalsParams defines parameters for GetProfessionals.
 type GetProfessionalsParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1197,6 +1272,9 @@ func (t *PatchProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []by
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAppointments Lista os agendamentos da equipe em um dia do estabelecimento
+	// (GET /appointments)
+	GetAppointments(c *gin.Context, params GetAppointmentsParams)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário
 	// (POST /auth/email-confirmation)
 	PostAuthEmailConfirmation(c *gin.Context)
@@ -1336,6 +1414,57 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// GetAppointments operation middleware
+func (siw *ServerInterfaceWrapper) GetAppointments(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAppointmentsParams
+
+	// ------------- Optional query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetAppointments(c, params)
+}
 
 // PostAuthEmailConfirmation operation middleware
 func (siw *ServerInterfaceWrapper) PostAuthEmailConfirmation(c *gin.Context) {
@@ -2372,6 +2501,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 		ErrorHandler:       errorHandler,
 	}
 
+	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)
 	router.POST(options.BaseURL+"/auth/email-confirmation/verify", wrapper.PostAuthEmailConfirmationVerify)
 	router.POST(options.BaseURL+"/auth/login", wrapper.PostAuthLogin)

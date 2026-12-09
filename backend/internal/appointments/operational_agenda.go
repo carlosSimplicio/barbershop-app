@@ -1,0 +1,88 @@
+package appointments
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
+	"barbershop-app/backend/internal/platform/pagination"
+
+	"github.com/google/uuid"
+)
+
+var (
+	errAgendaForbidden     = errors.New("operational agenda is outside the principal's scope")
+	errAgendaInvalidLimit  = errors.New("invalid operational agenda page limit")
+	errAgendaInvalidOffset = errors.New("invalid operational agenda page offset")
+)
+
+type AgendaQuery struct {
+	Date           *time.Time
+	ProfessionalID uuid.NullUUID
+	Limit          int
+	Offset         int
+}
+
+type agendaAppointment struct {
+	ID               uuid.UUID
+	ProfessionalID   uuid.UUID
+	ServiceID        uuid.UUID
+	ProfessionalName string
+	ServiceName      string
+	ClientName       string
+	StartsAt         time.Time
+	EndsAt           time.Time
+	State            string
+	Version          int64
+}
+
+type agendaPage struct {
+	Date         time.Time
+	TimeZone     string
+	Appointments []agendaAppointment
+	HasMore      bool
+	CanWrite     bool
+}
+
+type agendaWriteCheck func(context.Context, string, entitlements.Store) error
+
+type agendaStore interface {
+	readAgenda(context.Context, uuid.UUID, AgendaQuery, func() time.Time, agendaWriteCheck) (agendaPage, error)
+}
+
+type AgendaService struct {
+	store  agendaStore
+	access *entitlements.Service
+	now    func() time.Time
+}
+
+func NewAgendaService(store agendaStore, access *entitlements.Service, now func() time.Time) *AgendaService {
+	return &AgendaService{store: store, access: access, now: now}
+}
+
+func (service *AgendaService) list(ctx context.Context, principal auth.Principal, query AgendaQuery) (agendaPage, error) {
+	tenant, err := uuid.Parse(principal.EstablishmentID)
+	if err != nil || principal.PasswordChangeRequired {
+		return agendaPage{}, errAgendaForbidden
+	}
+	switch principal.Role {
+	case "owner":
+	case "professional":
+		professional, err := uuid.Parse(principal.UserID)
+		if err != nil || query.ProfessionalID.Valid && query.ProfessionalID.UUID != professional {
+			return agendaPage{}, errAgendaForbidden
+		}
+		query.ProfessionalID = uuid.NullUUID{UUID: professional, Valid: true}
+	default:
+		return agendaPage{}, errAgendaForbidden
+	}
+	if query.Limit < pagination.MinLimit || query.Limit > pagination.MaxLimit {
+		return agendaPage{}, errAgendaInvalidLimit
+	}
+	if query.Offset < pagination.MinOffset || query.Offset > pagination.MaxOffset {
+		return agendaPage{}, errAgendaInvalidOffset
+	}
+	return service.store.readAgenda(ctx, tenant, query, service.now, service.access.RequireWriteWithStore)
+}

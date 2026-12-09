@@ -146,6 +146,7 @@ func run() error {
 	publicAvailability := availability.NewService(publicAvailabilityStore, publicLimiter, entitlementService, time.Now)
 	publicAvailabilityHandler := availability.NewHandler(publicAvailability, pool.Config().MaxConns)
 	appointmentStore := appointments.NewPostgresStore(pool)
+	agendaService := appointments.NewAgendaService(appointmentStore, entitlementService, time.Now)
 	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, time.Now)
 	appointmentCreation := appointments.NewCreationService(appointmentStore, publicLimiter, rateKeys, entitlementService, time.Now)
 	appointmentLookupQuota := appointments.NewLookupRateLimit(publicLimiter, time.Now)
@@ -166,6 +167,7 @@ func run() error {
 		blocks.NewHandler(scheduleBlocks),
 		publicAvailabilityHandler,
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
+		appointments.NewAgendaHandler(agendaService),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())
