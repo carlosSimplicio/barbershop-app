@@ -113,6 +113,10 @@ func (handler *Handler) GetAppointments(httpContext *gin.Context, parameters api
 	handler.agenda.GetAppointments(httpContext, parameters)
 }
 
+func (handler *Handler) PostOperationalAppointment(httpContext *gin.Context) {
+	handler.agenda.PostAppointment(httpContext)
+}
+
 func (handler *Handler) GetOperationalBookingOptions(httpContext *gin.Context) {
 	handler.agenda.GetOptions(httpContext)
 }

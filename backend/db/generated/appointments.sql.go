@@ -87,6 +87,63 @@ func (q *Queries) CancelPublicAppointment(ctx context.Context, arg CancelPublicA
 	return result.RowsAffected(), nil
 }
 
+const getAgendaBooking = `-- name: GetAgendaBooking :one
+SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name, appointment.starts_at, appointment.ends_at,
+       appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes
+FROM appointments AS appointment
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+WHERE appointment.establishment_id = $1
+  AND appointment.id = $2
+  AND ($3::uuid IS NULL OR appointment.professional_id = $3)
+`
+
+type GetAgendaBookingParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+}
+
+type GetAgendaBookingRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	ProfessionalID   pgtype.UUID        `json:"professional_id"`
+	ServiceID        pgtype.UUID        `json:"service_id"`
+	ClientName       string             `json:"client_name"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceName      string             `json:"service_name"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	State            string             `json:"state"`
+	ScheduleVersion  int64              `json:"schedule_version"`
+	PriceCents       int32              `json:"price_cents"`
+	DurationMinutes  int32              `json:"duration_minutes"`
+}
+
+func (q *Queries) GetAgendaBooking(ctx context.Context, arg GetAgendaBookingParams) (GetAgendaBookingRow, error) {
+	row := q.db.QueryRow(ctx, getAgendaBooking, arg.EstablishmentID, arg.AppointmentID, arg.ProfessionalID)
+	var i GetAgendaBookingRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProfessionalID,
+		&i.ServiceID,
+		&i.ClientName,
+		&i.ProfessionalName,
+		&i.ServiceName,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.State,
+		&i.ScheduleVersion,
+		&i.PriceCents,
+		&i.DurationMinutes,
+	)
+	return i, err
+}
+
 const getAgendaReservation = `-- name: GetAgendaReservation :one
 SELECT id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
 FROM appointments

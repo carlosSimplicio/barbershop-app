@@ -51,16 +51,42 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 	}
 	items := make([]api.OperationalAgendaAppointment, 0, len(page.Appointments))
 	for _, item := range page.Appointments {
-		items = append(items, api.OperationalAgendaAppointment{
-			Id: item.ID, ProfessionalId: item.ProfessionalID, ServiceId: item.ServiceID,
-			ProfessionalName: item.ProfessionalName, ServiceName: item.ServiceName, ClientName: item.ClientName,
-			StartsAt: item.StartsAt, EndsAt: item.EndsAt, State: api.OperationalAgendaAppointmentState(item.State),
-			Version: strconv.FormatInt(item.Version, 10),
-		})
+		items = append(items, agendaAppointmentResponse(item))
 	}
 	httpContext.JSON(http.StatusOK, api.OperationalAgendaResponse{
 		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, Appointments: items,
 		Limit: query.Limit, Offset: query.Offset, HasMore: page.HasMore, CanWrite: page.CanWrite,
+	})
+}
+
+func agendaAppointmentResponse(item agendaAppointment) api.OperationalAgendaAppointment {
+	return api.OperationalAgendaAppointment{
+		Id: item.ID, ProfessionalId: item.ProfessionalID, ServiceId: item.ServiceID,
+		ProfessionalName: item.ProfessionalName, ServiceName: item.ServiceName, ClientName: item.ClientName,
+		StartsAt: item.StartsAt, EndsAt: item.EndsAt, State: api.OperationalAgendaAppointmentState(item.State),
+		Version: strconv.FormatInt(item.Version, 10),
+	}
+}
+
+func (handler *AgendaHandler) PostAppointment(httpContext *gin.Context) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	input, err := readAppointmentInput(httpContext)
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	result, err := handler.service.create(httpContext.Request.Context(), principal, input)
+	if err != nil {
+		writeCreationError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusCreated, api.OperationalBookingConfirmation{
+		Appointment: agendaAppointmentResponse(result.Appointment), TimeZone: result.TimeZone,
+		Terms: api.PublicAppointmentTerms{PriceCents: result.Terms.PriceCents, DurationMinutes: result.Terms.DurationMinutes},
 	})
 }
 

@@ -86,6 +86,7 @@ var publicPaths = []pathRule{
 }
 
 var csrfProtectedPaths = []pathRule{
+	{method: http.MethodPost, path: "/api/v1/appointments"},
 	{path: "/api/v1/services"},
 	{pattern: regexp.MustCompile(`^/api/v1/services/[^/]+(?:/status)?$`)},
 	{path: "/api/v1/auth/logout"},

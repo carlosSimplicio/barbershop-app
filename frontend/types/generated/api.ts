@@ -416,7 +416,11 @@ export interface paths {
         /** Lista os agendamentos da equipe em um dia do estabelecimento */
         get: operations["getAppointments"];
         put?: never;
-        post?: never;
+        /**
+         * Cria um agendamento pelo painel
+         * @description Este fluxo usa o tenant da sessão e vincula a tentativa de criação ao usuário que a iniciou.
+         */
+        post: operations["postOperationalAppointment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1191,6 +1195,11 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalBookingConfirmation: {
+            appointment: components["schemas"]["OperationalAgendaAppointment"];
+            time_zone: string;
+            terms: components["schemas"]["PublicAppointmentTerms"];
         };
         OperationalAgendaResponse: {
             /**
@@ -2650,6 +2659,62 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAppointmentInput"];
+            };
+        };
+        responses: {
+            /** @description Agendamento confirmado ou recuperado pela mesma tentativa */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Combinação indisponível ao usuário ou reserva fora de seu escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alteração dos termos ou fuso, horário indisponível ou conflito na chave de operação */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };

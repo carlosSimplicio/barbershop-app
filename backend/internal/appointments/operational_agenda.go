@@ -8,14 +8,16 @@ import (
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/pagination"
+	"barbershop-app/backend/internal/platform/ratelimit"
 
 	"github.com/google/uuid"
 )
 
 var (
-	errAgendaForbidden     = errors.New("operational agenda is outside the principal's scope")
-	errAgendaInvalidLimit  = errors.New("invalid operational agenda page limit")
-	errAgendaInvalidOffset = errors.New("invalid operational agenda page offset")
+	errAgendaForbidden      = errors.New("operational agenda is outside the principal's scope")
+	errAgendaStalePrincipal = errors.New("operational agenda principal credentials are stale")
+	errAgendaInvalidLimit   = errors.New("invalid operational agenda page limit")
+	errAgendaInvalidOffset  = errors.New("invalid operational agenda page offset")
 )
 
 type AgendaQuery struct {
@@ -52,16 +54,18 @@ type agendaStore interface {
 	readAgenda(context.Context, uuid.UUID, AgendaQuery, func() time.Time, agendaWriteCheck) (agendaPage, error)
 	readAgendaOptions(context.Context, uuid.UUID, uuid.NullUUID) (BookingOptions, error)
 	readAgendaAvailability(context.Context, uuid.UUID, uuid.NullUUID, agendaAvailabilityQuery, func() time.Time) (ReschedulingAvailability, error)
+	createAgendaAppointment(context.Context, agendaBookingScope, CreateInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 }
 
 type AgendaService struct {
 	store  agendaStore
 	access *entitlements.Service
+	keys   ratelimit.KeyGenerator
 	now    func() time.Time
 }
 
-func NewAgendaService(store agendaStore, access *entitlements.Service, now func() time.Time) *AgendaService {
-	return &AgendaService{store: store, access: access, now: now}
+func NewAgendaService(store agendaStore, access *entitlements.Service, keys ratelimit.KeyGenerator, now func() time.Time) *AgendaService {
+	return &AgendaService{store: store, access: access, keys: keys, now: now}
 }
 
 func (service *AgendaService) list(ctx context.Context, principal auth.Principal, query AgendaQuery) (agendaPage, error) {

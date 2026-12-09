@@ -515,6 +515,13 @@ type OperationalAgendaResponse struct {
 	TimeZone string `json:"time_zone"`
 }
 
+// OperationalBookingConfirmation defines model for OperationalBookingConfirmation.
+type OperationalBookingConfirmation struct {
+	Appointment OperationalAgendaAppointment `json:"appointment"`
+	Terms       PublicAppointmentTerms       `json:"terms"`
+	TimeZone    string                       `json:"time_zone"`
+}
+
 // PasswordRecoveryRequest defines model for PasswordRecoveryRequest.
 type PasswordRecoveryRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -1084,6 +1091,9 @@ type GetServicesParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// PostOperationalAppointmentJSONRequestBody defines body for PostOperationalAppointment for application/json ContentType.
+type PostOperationalAppointmentJSONRequestBody = PublicAppointmentInput
+
 // PostAuthEmailConfirmationJSONRequestBody defines body for PostAuthEmailConfirmation for application/json ContentType.
 type PostAuthEmailConfirmationJSONRequestBody = EmailConfirmationRequest
 
@@ -1288,6 +1298,9 @@ type ServerInterface interface {
 	// GetAppointments Lista os agendamentos da equipe em um dia do estabelecimento
 	// (GET /appointments)
 	GetAppointments(c *gin.Context, params GetAppointmentsParams)
+	// PostOperationalAppointment Cria um agendamento pelo painel
+	// (POST /appointments)
+	PostOperationalAppointment(c *gin.Context)
 	// GetOperationalAvailability Consulta horários disponíveis pela equipe
 	// (GET /appointments/availability)
 	GetOperationalAvailability(c *gin.Context, params GetOperationalAvailabilityParams)
@@ -1483,6 +1496,19 @@ func (siw *ServerInterfaceWrapper) GetAppointments(c *gin.Context) {
 	}
 
 	siw.Handler.GetAppointments(c, params)
+}
+
+// PostOperationalAppointment operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalAppointment(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalAppointment(c)
 }
 
 // GetOperationalAvailability operation middleware
@@ -2593,6 +2619,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	}
 
 	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
+	router.POST(options.BaseURL+"/appointments", wrapper.PostOperationalAppointment)
 	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
 	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)

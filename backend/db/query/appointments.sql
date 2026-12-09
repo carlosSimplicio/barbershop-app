@@ -208,3 +208,18 @@ FROM appointments
 WHERE establishment_id = sqlc.arg(establishment_id)
   AND id = sqlc.arg(appointment_id)
   AND (sqlc.narg(professional_id)::uuid IS NULL OR professional_id = sqlc.narg(professional_id));
+
+-- name: GetAgendaBooking :one
+SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name, appointment.starts_at, appointment.ends_at,
+       appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes
+FROM appointments AS appointment
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id)
+  AND (sqlc.narg(professional_id)::uuid IS NULL OR appointment.professional_id = sqlc.narg(professional_id));

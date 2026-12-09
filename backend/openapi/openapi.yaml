@@ -1199,6 +1199,57 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postOperationalAppointment
+      summary: Cria um agendamento pelo painel
+      description: Este fluxo usa o tenant da sessão e vincula a tentativa de criação ao usuário que a iniciou.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicAppointmentInput"
+      responses:
+        "201":
+          description: Agendamento confirmado ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Combinação indisponível ao usuário ou reserva fora de seu escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Alteração dos termos ou fuso, horário indisponível ou conflito na chave de operação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointmentConflictResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /appointments/options:
     get:
       operationId: getOperationalBookingOptions
@@ -2915,6 +2966,17 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalBookingConfirmation:
+      type: object
+      additionalProperties: false
+      required: [appointment, time_zone, terms]
+      properties:
+        appointment:
+          $ref: "#/components/schemas/OperationalAgendaAppointment"
+        time_zone:
+          type: string
+        terms:
+          $ref: "#/components/schemas/PublicAppointmentTerms"
     OperationalAgendaResponse:
       type: object
       additionalProperties: false
