@@ -22,6 +22,7 @@ type LookupInput struct {
 
 type lookupItem struct {
 	id               uuid.UUID
+	version          int64
 	serviceName      string
 	professionalName string
 	startsAt         time.Time

@@ -21,6 +21,7 @@ function appointment(id: number, service: string, startsAt: string) {
     service_name: service,
     professional_name: "Ana",
     starts_at: startsAt,
+    version: "0",
   };
 }
 
@@ -418,6 +419,7 @@ test("confirma uma vez e remove a reserva das páginas em memória", async () =>
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
     phone: formattedPhone,
     appointment_id: first.id,
+    version: first.version,
   });
   await act(async () => pending.resolve(new Response(null, { status: 204 })));
   expect(announcement).toHaveTextContent("Agendamento cancelado.");
@@ -434,6 +436,66 @@ test("confirma uma vez e remove a reserva das páginas em memória", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
   expect(screen.queryByText("Corte")).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test("descarta as páginas quando a reserva muda enquanto o cancelamento está aberto", async () => {
+  const item = appointment(1, "Corte", "2027-11-07T05:30:00Z");
+  const updated = { ...item, starts_at: "2027-11-08T14:30:00Z", version: "1" };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page([item], "next-page"))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "appointment_changed",
+          message: "erro da API",
+          request_id: "req",
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(page([updated]))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<PublicAppointmentLookup slug={slug} />);
+  changePhone();
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    }),
+  );
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Cancelar agendamento?" }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await dialog.findByText("Agendamento atualizado")).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Voltar" }));
+  expect(
+    screen.queryByRole("button", { name: "Próxima" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /Cancelar agendamento de Corte/ }),
+  ).not.toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Telefone com DDD")).toHaveFocus(),
+  );
+  submit();
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Corte/,
+    }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByText("Agendamento cancelado.")).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    phone: formattedPhone,
+  });
+  expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({
+    version: updated.version,
+  });
 });
 
 test.each([

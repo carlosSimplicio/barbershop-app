@@ -7,7 +7,14 @@ type CancellationInput =
   components["schemas"]["PublicAppointmentCancellationInput"];
 
 export type AppointmentCancellationFailure =
-  | { state: "deadline" | "schedule_unavailable" | "unavailable" | "error" }
+  | {
+      state:
+        | "changed"
+        | "deadline"
+        | "schedule_unavailable"
+        | "unavailable"
+        | "error";
+    }
   | { state: "limited"; retryAfterSeconds: number | undefined };
 
 type CancellationOutcome =
@@ -40,6 +47,9 @@ export async function cancelPublicAppointment(
     if (result.state !== "error") return { state: "error" };
 
     const { status, error } = result;
+    if (status === 409 && error.code === "appointment_changed") {
+      return { state: "changed" };
+    }
     if (status === 409 && error.code === "cancellation_deadline_passed") {
       return { state: "deadline" };
     }

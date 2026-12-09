@@ -372,6 +372,7 @@ Use uma reserva fictícia futura com antecedência suficiente em um perfil com a
 - [ ] Em tela estreita, consulte a reserva em “Meus agendamentos” e abra “Cancelar agendamento” por teclado. Confira serviço, profissional, data, hora e deslocamento GMT. Percorra a modal com Tab e Shift+Tab. Use “Voltar” e confirme que a reserva permanece e o foco retorna ao acionador.
 - [ ] Abra novamente e acione “Confirmar”. Verifique que “Agendamento cancelado” aparece, apenas a reserva escolhida sai da lista e o foco volta aos resultados. Consulte o horário original em “Agendar horário” e confira que volta a aparecer quando jornada, bloqueios e limites permitem.
 - [ ] Simule uma falha temporária no envio e confira que a reserva continua na lista e a confirmação pode ser repetida explicitamente. A consulta permanece utilizável quando uma agenda expirada recusa o cancelamento.
+- [ ] Abra a confirmação de cancelamento em uma aba e reagende a mesma reserva em outra. Confirme o cancelamento na primeira aba e confira que a interface pede nova consulta. Feche a confirmação, consulte novamente pelo telefone e verifique que o novo horário continua reservado.
 
 ## Fluxo 20 — Reagendamento público de agendamentos
 

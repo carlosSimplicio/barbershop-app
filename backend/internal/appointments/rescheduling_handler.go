@@ -113,19 +113,18 @@ func readReschedulingDestination(fields map[string]json.RawMessage) (reschedulin
 	if err != nil {
 		return reschedulingDestination{}, err
 	}
-	var version, service, professional string
-	if json.Unmarshal(fields["version"], &version) != nil ||
-		json.Unmarshal(fields["service_id"], &service) != nil ||
+	var service, professional string
+	if json.Unmarshal(fields["service_id"], &service) != nil ||
 		json.Unmarshal(fields["professional_id"], &professional) != nil {
 		return reschedulingDestination{}, errInvalidReschedulingRequest
 	}
-	versionNumber, err := strconv.ParseInt(version, 10, 64)
+	version, validVersion := parseAppointmentVersion(fields["version"])
 	serviceID, professionalID := parseBookingID(service), parseBookingID(professional)
-	if err != nil || versionNumber < 0 || strconv.FormatInt(versionNumber, 10) != version || serviceID == uuid.Nil || professionalID == uuid.Nil {
+	if !validVersion || serviceID == uuid.Nil || professionalID == uuid.Nil {
 		return reschedulingDestination{}, errInvalidReschedulingRequest
 	}
 	return reschedulingDestination{
-		ReschedulingReservationInput: reservation, Version: versionNumber, ServiceID: serviceID, ProfessionalID: professionalID,
+		ReschedulingReservationInput: reservation, Version: version, ServiceID: serviceID, ProfessionalID: professionalID,
 	}, nil
 }
 

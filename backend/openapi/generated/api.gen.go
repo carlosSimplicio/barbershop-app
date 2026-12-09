@@ -602,6 +602,9 @@ type PublicAppointmentCancellationInput struct {
 
 	// Phone Telefone brasileiro fixo ou celular com DDD associado à reserva.
 	Phone string `json:"phone"`
+
+	// Version Versão opaca retornada pela consulta para a reserva exibida na confirmação.
+	Version string `json:"version"`
 }
 
 // PublicAppointmentConfirmation defines model for PublicAppointmentConfirmation.
@@ -671,6 +674,9 @@ type PublicAppointmentLookupItem struct {
 
 	// StartsAt Início em UTC.
 	StartsAt time.Time `json:"starts_at"`
+
+	// Version Versão opaca correspondente aos dados exibidos da reserva.
+	Version string `json:"version"`
 }
 
 // PublicAppointmentLookupResponse defines model for PublicAppointmentLookupResponse.

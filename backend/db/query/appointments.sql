@@ -108,7 +108,7 @@ WHERE id = $1
 FOR SHARE;
 
 -- name: LockPublicAppointmentForCancellation :one
-SELECT appointment.client_id, appointment.starts_at, appointment.state
+SELECT appointment.client_id, appointment.starts_at, appointment.state, appointment.schedule_version
 FROM appointments AS appointment
 JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
 WHERE appointment.establishment_id = sqlc.arg(establishment_id)
@@ -148,9 +148,11 @@ WHERE establishment_id = sqlc.arg(establishment_id)
 ORDER BY id;
 
 -- name: ListPublicAppointmentLookup :many
-SELECT appointment.id, appointment.starts_at, service.name AS service_name, professional.name AS professional_name
+SELECT appointment.id, appointment.starts_at, appointment.schedule_version,
+       service.name AS service_name, professional.name AS professional_name
 FROM (
-    SELECT reservation.id, reservation.starts_at, reservation.service_id, reservation.professional_id, reservation.establishment_id
+    SELECT reservation.id, reservation.starts_at, reservation.schedule_version, reservation.service_id,
+           reservation.professional_id, reservation.establishment_id
     FROM appointments AS reservation
     WHERE reservation.establishment_id = sqlc.arg(establishment_id)
       AND reservation.client_id = (

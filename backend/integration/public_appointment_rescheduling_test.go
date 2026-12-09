@@ -280,39 +280,59 @@ func TestPublicReschedulingRollsBackWhenTemporalLimitsExpireDuringOccupancyWait(
 	}
 }
 
-func TestPublicReschedulingAndCancellationKeepOneConsistentReservation(t *testing.T) {
+func TestPublicCancellationRejectsTheVersionReadBeforeConcurrentRescheduling(t *testing.T) {
 	fixture := newPublicReschedulingFixture(t)
 	start := fixture.now.Add(time.Hour)
 	input := fixture.confirmationInput(t, start)
+	lookup := func() api.PublicAppointmentLookupItem {
+		page := readLookupPage(t, fixture.anonymous.request(t, http.MethodPost, lookupPath(fixture.pair.slug), lookupBody(fixture.input["phone"].(string), "")))
+		assertLookupIDs(t, page.Appointments, []uuid.UUID{uuid.MustParse(fixture.appointmentID)})
+		return page.Appointments[0]
+	}
+	before := lookup()
+	stale := fixture.reservationInput()
+	stale["version"] = before.Version
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
+	gate, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Rollback(context.Background())
+	if _, err := gate.Exec(ctx, "LOCK TABLE professional_schedule_blocks IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
 	cancellation := fixture.publicBookingFixture
 	cancellation.path += "/cancel"
 	move := startScheduleRequest(fixture.anonymous.client, fixture.startRescheduling(t, ctx, input))
-	stop := startScheduleRequest(fixture.anonymous.client, cancellation.start(t, ctx, fixture.reservationInput()))
-	response := finishScheduleRequest(t, ctx, move)
-	wantVersion, wantStart := int64(0), fixture.now.Add(15*time.Minute)
-	if response.StatusCode == http.StatusOK {
-		wantVersion, wantStart = 1, start
-		response.Body.Close()
-	} else {
-		assertScheduleError(t, response, http.StatusNotFound, "not_found")
-	}
-	response = finishScheduleRequest(t, ctx, stop)
-	assertStatus(t, response, http.StatusNoContent)
-	response.Body.Close()
-	var startsAt time.Time
-	var version, revisions, cancellations int64
-	if err := integrationPool.QueryRow(t.Context(), `SELECT schedule_version, starts_at,
-		(SELECT count(*) FROM appointment_reschedule_revisions WHERE appointment_id = $1),
-		(SELECT count(*) FROM appointment_state_changes WHERE appointment_id = $1 AND new_state = 'canceled')
-		FROM appointments WHERE id = $1 AND state = 'canceled'`, fixture.appointmentID).
-		Scan(&version, &startsAt, &revisions, &cancellations); err != nil {
+	waitForBlockedDatabaseQuery(t, ctx, "ListUnblockedPublicAvailabilityCandidates")
+	stop := startScheduleRequest(fixture.anonymous.client, cancellation.start(t, ctx, stale))
+	waitForBlockedDatabaseQuery(t, ctx, "LockEstablishmentForPublicCancellation")
+	if err := gate.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if version != wantVersion || !startsAt.Equal(wantStart) || revisions != wantVersion || cancellations != 1 {
-		t.Fatalf("unexpected persisted state: version %d, start %s, revisions %d, cancellations %d", version, startsAt, revisions, cancellations)
+	response := finishScheduleRequest(t, ctx, move)
+	assertStatus(t, response, http.StatusOK)
+	var confirmed api.PublicReschedulingConfirmation
+	decodeJSON(t, response, &confirmed)
+	response = finishScheduleRequest(t, ctx, stop)
+	assertAvailabilityNoStore(t, response)
+	assertScheduleError(t, response, http.StatusConflict, "appointment_changed")
+	assertReschedulingState(t, fixture, 1, start)
+	assertBlockImpactAppointment(t, before.Id, "scheduled", 0)
+	current := lookup()
+	if before.Version == current.Version || current.Version != confirmed.Reservation.Version || !current.StartsAt.Equal(start) {
+		t.Fatalf("lookup did not return the confirmed version and start: %+v", current)
 	}
+	accepted := maps.Clone(stale)
+	accepted["version"] = current.Version
+	for range 2 {
+		response := fixture.anonymous.request(t, http.MethodPost, cancellation.path, accepted)
+		assertStatus(t, response, http.StatusNoContent)
+		response.Body.Close()
+	}
+	assertScheduleError(t, fixture.anonymous.request(t, http.MethodPost, cancellation.path, stale), http.StatusConflict, "appointment_changed")
+	assertBlockImpactAppointment(t, before.Id, "canceled", 1)
 }
 
 func assertReschedulingState(t *testing.T, fixture publicReschedulingFixture, wantVersion int64, wantStart time.Time) {

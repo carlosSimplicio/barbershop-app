@@ -298,9 +298,11 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 }
 
 const listPublicAppointmentLookup = `-- name: ListPublicAppointmentLookup :many
-SELECT appointment.id, appointment.starts_at, service.name AS service_name, professional.name AS professional_name
+SELECT appointment.id, appointment.starts_at, appointment.schedule_version,
+       service.name AS service_name, professional.name AS professional_name
 FROM (
-    SELECT reservation.id, reservation.starts_at, reservation.service_id, reservation.professional_id, reservation.establishment_id
+    SELECT reservation.id, reservation.starts_at, reservation.schedule_version, reservation.service_id,
+           reservation.professional_id, reservation.establishment_id
     FROM appointments AS reservation
     WHERE reservation.establishment_id = $1
       AND reservation.client_id = (
@@ -333,6 +335,7 @@ type ListPublicAppointmentLookupParams struct {
 type ListPublicAppointmentLookupRow struct {
 	ID               pgtype.UUID        `json:"id"`
 	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	ScheduleVersion  int64              `json:"schedule_version"`
 	ServiceName      string             `json:"service_name"`
 	ProfessionalName string             `json:"professional_name"`
 }
@@ -356,6 +359,7 @@ func (q *Queries) ListPublicAppointmentLookup(ctx context.Context, arg ListPubli
 		if err := rows.Scan(
 			&i.ID,
 			&i.StartsAt,
+			&i.ScheduleVersion,
 			&i.ServiceName,
 			&i.ProfessionalName,
 		); err != nil {
@@ -426,7 +430,7 @@ func (q *Queries) LockEstablishmentForPublicCancellation(ctx context.Context, id
 }
 
 const lockPublicAppointmentForCancellation = `-- name: LockPublicAppointmentForCancellation :one
-SELECT appointment.client_id, appointment.starts_at, appointment.state
+SELECT appointment.client_id, appointment.starts_at, appointment.state, appointment.schedule_version
 FROM appointments AS appointment
 JOIN clients AS client ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
 WHERE appointment.establishment_id = $1
@@ -443,15 +447,21 @@ type LockPublicAppointmentForCancellationParams struct {
 }
 
 type LockPublicAppointmentForCancellationRow struct {
-	ClientID pgtype.UUID        `json:"client_id"`
-	StartsAt pgtype.Timestamptz `json:"starts_at"`
-	State    string             `json:"state"`
+	ClientID        pgtype.UUID        `json:"client_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	State           string             `json:"state"`
+	ScheduleVersion int64              `json:"schedule_version"`
 }
 
 func (q *Queries) LockPublicAppointmentForCancellation(ctx context.Context, arg LockPublicAppointmentForCancellationParams) (LockPublicAppointmentForCancellationRow, error) {
 	row := q.db.QueryRow(ctx, lockPublicAppointmentForCancellation, arg.EstablishmentID, arg.AppointmentID, arg.NormalizedPhone)
 	var i LockPublicAppointmentForCancellationRow
-	err := row.Scan(&i.ClientID, &i.StartsAt, &i.State)
+	err := row.Scan(
+		&i.ClientID,
+		&i.StartsAt,
+		&i.State,
+		&i.ScheduleVersion,
+	)
 	return i, err
 }
 

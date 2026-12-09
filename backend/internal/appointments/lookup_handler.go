@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"strconv"
 
 	"barbershop-app/backend/internal/establishment"
 	"barbershop-app/backend/internal/platform/httpserver"
@@ -37,7 +38,8 @@ func (handler *Handler) PostLookup(httpContext *gin.Context, slug string) {
 	appointments := make([]api.PublicAppointmentLookupItem, 0, len(page.appointments))
 	for _, item := range page.appointments {
 		appointments = append(appointments, api.PublicAppointmentLookupItem{
-			Id: item.id, ServiceName: item.serviceName, ProfessionalName: item.professionalName, StartsAt: item.startsAt,
+			Id: item.id, Version: strconv.FormatInt(item.version, 10), StartsAt: item.startsAt,
+			ServiceName: item.serviceName, ProfessionalName: item.professionalName,
 		})
 	}
 	httpContext.JSON(http.StatusOK, api.PublicAppointmentLookupResponse{

@@ -12,11 +12,13 @@ import (
 var (
 	errPublicCancellationNotFound = errors.New("public appointment unavailable for cancellation")
 	errCancellationDeadlinePassed = errors.New("public cancellation deadline passed")
+	errCancellationVersionChanged = errors.New("public cancellation version changed")
 )
 
 type CancellationInput struct {
 	AppointmentID   uuid.UUID
 	NormalizedPhone string
+	Version         int64
 }
 
 type cancellationStore interface {

@@ -81,6 +81,10 @@ type LookupResultsProps = {
 type AppointmentDetailsProps = AppointmentSelection & { actions?: ReactNode };
 
 const cancellationMessages = {
+  changed: {
+    title: "Agendamento atualizado",
+    message: "Consulte novamente para conferir os dados atuais da reserva.",
+  },
   deadline: {
     title: "Prazo para cancelamento encerrado",
     message: "O prazo definido pelo estabelecimento já passou.",
@@ -300,15 +304,19 @@ function LookupForm({ slug }: Props) {
     const { item, startsAtLabel } = cancellation;
     const selection = { item, startsAtLabel };
     setCancellation({ ...selection, state: "submitting" });
-    const { id } = item;
+    const { id, version } = item;
     const outcome = await cancelPublicAppointment(
       slug,
-      { phone, appointment_id: id },
+      { phone, appointment_id: id, version },
       controller.signal,
     );
     if (active.current !== controller) return;
     active.current = null;
     if (outcome.state !== "confirmed") {
+      if (outcome.state === "changed") {
+        setLoaded(undefined);
+        setActivity({ state: "idle" });
+      }
       setCancellation({ ...selection, ...outcome });
       return;
     }
@@ -448,7 +456,7 @@ function LookupForm({ slug }: Props) {
         onClose={closeCancellation}
         closeDisabled={cancellationSubmitting}
         returnFocusRef={cancellationTrigger}
-        fallbackFocusRef={resultsRef}
+        fallbackFocusRef={loaded ? resultsRef : phoneRef}
       >
         {cancellation ? (
           <>

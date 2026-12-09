@@ -58,7 +58,7 @@ func TestPublicAppointmentLookupFiltersTenantPhoneStateAndTimeAfterExpiration(t 
 		var actual map[string]any
 		decodeJSON(t, response, &actual)
 		expected := map[string]any{"time_zone": defaultOwnerRegistration().TimeZone, "appointments": []any{
-			map[string]any{"id": eligible.String(), "service_name": "Serviço", "professional_name": "Profissional", "starts_at": start.Format(time.RFC3339Nano)},
+			map[string]any{"id": eligible.String(), "service_name": "Serviço", "professional_name": "Profissional", "starts_at": start.Format(time.RFC3339Nano), "version": "0"},
 		}}
 		if !reflect.DeepEqual(actual, expected) {
 			t.Fatalf("lookup projection = %v, want %v", actual, expected)

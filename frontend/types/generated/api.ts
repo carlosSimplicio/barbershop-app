@@ -297,7 +297,7 @@ export interface paths {
         put?: never;
         /**
          * Cancela um agendamento público a pedido do cliente
-         * @description Exige origem confiável. O telefone e o ID da reserva vão no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota independente aceita 10 tentativas válidas por minuto e 60 por hora por IP entre estabelecimentos.
+         * @description Exige origem confiável. O telefone, o ID e a versão da reserva obtida na consulta vão no corpo JSON de até 1 KiB. A agenda deve estar ativa. A cota independente aceita 10 tentativas válidas por minuto e 60 por hora por IP entre estabelecimentos.
          */
         post: operations["postPublicAppointmentCancellation"];
         delete?: never;
@@ -1126,6 +1126,8 @@ export interface components {
              * @description Identificador da reserva retornado pela consulta pública.
              */
             appointment_id: string;
+            /** @description Versão opaca retornada pela consulta para a reserva exibida na confirmação. */
+            version: string;
         };
         PublicAppointmentLookupInput: {
             /** @description Telefone brasileiro fixo ou celular com DDD. */
@@ -1150,6 +1152,8 @@ export interface components {
              * @description Início em UTC.
              */
             starts_at: string;
+            /** @description Versão opaca correspondente aos dados exibidos da reserva. */
+            version: string;
         };
         PublicAppointmentInput: {
             /**
@@ -1994,7 +1998,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Reserva cancelada pelo cliente, inclusive repetição de um cancelamento público já confirmado. */
+            /** @description Reserva cancelada pelo cliente, inclusive repetição com a mesma versão de um cancelamento público já confirmado. */
             204: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
@@ -2032,7 +2036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description A reserva ainda não começou, mas a antecedência de cancelamento é insuficiente. Código cancellation_deadline_passed. */
+            /** @description Prazo de cancelamento encerrado ou versão desatualizada da reserva. Códigos cancellation_deadline_passed e appointment_changed. */
             409: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

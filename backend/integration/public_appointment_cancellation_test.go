@@ -31,7 +31,7 @@ func (fixture publicCancellationFixture) cancel(t *testing.T) *http.Response {
 }
 
 func (fixture publicCancellationFixture) body() map[string]any {
-	return map[string]any{"appointment_id": fixture.appointmentID, "phone": fixture.input["phone"]}
+	return map[string]any{"appointment_id": fixture.appointmentID, "phone": fixture.input["phone"], "version": "0"}
 }
 
 func (fixture publicCancellationFixture) startCancel(t *testing.T, ctx context.Context) *http.Request {
@@ -130,7 +130,15 @@ func TestPublicAppointmentCancellationValidatesBeforeQuotaAndCountsDomainRefusal
 	response := finishScheduleRequest(t, request.Context(), startScheduleRequest(fixture.anonymous.client, request))
 	assertScheduleError(t, response, http.StatusForbidden, "csrf_failed")
 	assertAvailabilityNoStore(t, response)
+	for _, version := range []any{nil, 0, "01", "-1", "9223372036854775808"} {
+		badBody := fixture.body()
+		badBody["version"] = version
+		assertScheduleError(t, fixture.anonymous.request(t, http.MethodPost, fixture.path+"/cancel", badBody), http.StatusBadRequest, "validation_failed")
+	}
 	badBody := fixture.body()
+	delete(badBody, "version")
+	assertScheduleError(t, fixture.anonymous.request(t, http.MethodPost, fixture.path+"/cancel", badBody), http.StatusBadRequest, "validation_failed")
+	badBody = fixture.body()
 	badBody["reason"] = "Motivo fictício"
 	assertScheduleError(t, fixture.anonymous.request(t, http.MethodPost, fixture.path+"/cancel", badBody), http.StatusBadRequest, "validation_failed")
 	badBody = fixture.body()
