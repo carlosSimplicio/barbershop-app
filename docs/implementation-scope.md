@@ -440,6 +440,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar agendamentos internos pela API, com permissão por papel, termos confirmados, idempotência e proteção contra concorrência.
 - [x] Criar agendamentos pela interface da Agenda com disponibilidade, termos e nova tentativa explícita.
 - [x] Reagendar pela API interna com escopo por papel, termos confirmados, mesma reserva e autoria no histórico.
+- [x] Reagendar pela interface da Agenda, com termos do destino, nova tentativa e orientação para versão obsoleta.
 - [ ] Permitir ao proprietário operar os agendamentos de todos os profissionais e restringir o profissional às operações sobre os próprios agendamentos.
 - [ ] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
 - [ ] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.

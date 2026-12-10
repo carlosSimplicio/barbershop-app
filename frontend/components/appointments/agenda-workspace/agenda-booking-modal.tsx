@@ -18,6 +18,8 @@ import {
   createAgendaBooking,
   getAgendaAvailability,
   listAgendaOptions,
+  rescheduleAgendaBooking,
+  type AgendaAppointment,
   type AgendaAvailability,
   type AgendaBooking,
   type AgendaTarget,
@@ -40,8 +42,10 @@ import {
 
 import styles from "./agenda-workspace.module.css";
 
-type CreateModalProps = {
+type BookingModalProps = {
   date: string;
+  initialTimeZone: string;
+  origin?: AgendaAppointment;
   professionalId?: string;
   canWrite: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
@@ -50,14 +54,17 @@ type CreateModalProps = {
   onConfirmed: (booking: AgendaBooking) => void;
   onReadOnly: () => void;
   onSessionRefused: (requiresPasswordChange: boolean) => void;
+  onRefreshAgenda: () => void;
 };
 
 type AvailabilityRead = { target: AgendaTarget; page?: AgendaAvailability };
 type BookingFailure = { message: string; warning?: boolean };
 type ConfirmedBooking = AgendaBooking & { scheduleChanged: boolean };
 
-export function AgendaCreateModal({
+export function AgendaBookingModal({
   date,
+  initialTimeZone,
+  origin,
   professionalId,
   canWrite,
   triggerRef,
@@ -66,10 +73,11 @@ export function AgendaCreateModal({
   onConfirmed,
   onReadOnly,
   onSessionRefused,
-}: CreateModalProps) {
+  onRefreshAgenda,
+}: BookingModalProps) {
   const [target, setTarget] = useState<AgendaTarget>({
-    serviceId: "",
-    professionalId: professionalId ?? "",
+    serviceId: origin?.service_id ?? "",
+    professionalId: professionalId ?? origin?.professional_id ?? "",
     date,
   });
   const [options, setOptions] = useState<BookingOptions | null>();
@@ -79,12 +87,13 @@ export function AgendaCreateModal({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [failure, setFailure] = useState<BookingFailure>();
+  const [stale, setStale] = useState(false);
   const [confirmed, setConfirmed] = useState<ConfirmedBooking>();
   const attempt = useRef<{ input: string; key: string } | undefined>(undefined);
   const { begin, submitting, isPending } = useMutationRequest();
   const sessionRefused = useEffectEvent(onSessionRefused);
   const optionsChanged = useEffectEvent(reloadChangedOptions);
-  const disabled = submitting || !canWrite;
+  const disabled = submitting || !canWrite || stale;
   const option = options?.services.find(
     (service) => service.id === target.serviceId,
   );
@@ -101,7 +110,13 @@ export function AgendaCreateModal({
     (slot) => slot.starts_at === startsAt,
   );
   const validClient =
-    name.trim() !== "" && !name.includes("\0") && isBookingPhoneComplete(phone);
+    !!origin ||
+    (name.trim() !== "" &&
+      !name.includes("\0") &&
+      isBookingPhoneComplete(phone));
+  const genericFailure = origin
+    ? "Não foi possível reagendar."
+    : "Não foi possível confirmar o agendamento.";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,9 +147,9 @@ export function AgendaCreateModal({
   }, [optionsReload]);
 
   useEffect(() => {
-    if (!validTarget || !canWrite || !options || confirmed) return;
+    if (!validTarget || !canWrite || !options || confirmed || stale) return;
     const controller = new AbortController();
-    void getAgendaAvailability(target, controller.signal)
+    void getAgendaAvailability(target, controller.signal, origin)
       .then((response) => {
         if (controller.signal.aborted) return;
         if (
@@ -149,6 +164,14 @@ export function AgendaCreateModal({
           response.state === "success" && response.status === 200
             ? response.data
             : undefined;
+        if (
+          origin &&
+          response.state === "error" &&
+          staleReservationCode(response.error.code)
+        ) {
+          setStale(true);
+          return;
+        }
         if (
           response.status === 404 ||
           (isAgendaTimeZone(page?.time_zone) &&
@@ -174,7 +197,7 @@ export function AgendaCreateModal({
         if (!controller.signal.aborted) setSlotRead({ target });
       });
     return () => controller.abort();
-  }, [target, options, validTarget, canWrite, confirmed]);
+  }, [target, options, validTarget, canWrite, confirmed, origin, stale]);
 
   function updateTarget(next: AgendaTarget) {
     setStartsAt("");
@@ -215,16 +238,24 @@ export function AgendaCreateModal({
         time_zone: availability.time_zone,
         expected_price_cents: availability.terms.price_cents,
         expected_duration_minutes: availability.terms.duration_minutes,
-        name: name.trim(),
-        phone,
       };
-      const fingerprint = JSON.stringify(input);
+      const requestFields = origin
+        ? { version: origin.version }
+        : { name: name.trim(), phone };
+      const fingerprint = JSON.stringify({ ...input, ...requestFields });
       if (attempt.current?.input !== fingerprint)
         attempt.current = { input: fingerprint, key: crypto.randomUUID() };
-      const result = await createAgendaBooking(
-        { ...input, operation_key: attempt.current.key },
-        request.signal,
-      );
+      const payload = { ...input, operation_key: attempt.current.key };
+      const result = origin
+        ? await rescheduleAgendaBooking(
+            origin.id,
+            { ...payload, version: origin.version },
+            request.signal,
+          )
+        : await createAgendaBooking(
+            { ...payload, name: name.trim(), phone },
+            request.signal,
+          );
       if (request.signal.aborted) return;
       if (
         result.status === 401 ||
@@ -236,9 +267,10 @@ export function AgendaCreateModal({
       }
       if (
         result.state === "success" &&
-        result.status === 201 &&
+        result.status === (origin ? 200 : 201) &&
         result.data?.time_zone === input.time_zone &&
         isAgendaAppointment(result.data.appointment) &&
+        (!origin || result.data.appointment.id === origin.id) &&
         (!professionalId ||
           result.data.appointment.professional_id === professionalId) &&
         isBookingTerms(result.data.terms)
@@ -257,6 +289,18 @@ export function AgendaCreateModal({
       }
       if (result.state === "error") {
         const error: unknown = result.error;
+        if (origin && staleReservationCode(result.error.code)) {
+          setStale(true);
+          return;
+        }
+        if (origin && result.error.code === "appointment_unchanged") {
+          setFailure({
+            message:
+              "Altere o serviço, o profissional ou o horário para reagendar.",
+            warning: true,
+          });
+          return;
+        }
         if (result.error.code === "read_only") {
           onReadOnly();
           setFailure({
@@ -306,10 +350,9 @@ export function AgendaCreateModal({
           return;
         }
       }
-      setFailure({ message: "Não foi possível confirmar o agendamento." });
+      setFailure({ message: genericFailure });
     } catch {
-      if (!request.signal.aborted)
-        setFailure({ message: "Não foi possível confirmar o agendamento." });
+      if (!request.signal.aborted) setFailure({ message: genericFailure });
     } finally {
       request.finish();
     }
@@ -318,7 +361,12 @@ export function AgendaCreateModal({
   return (
     <Modal
       open
-      title="Novo agendamento"
+      title={origin ? "Reagendar agendamento" : "Novo agendamento"}
+      description={
+        origin
+          ? `${origin.client_name} · ${origin.service_name} · ${bookingStartLabel(origin.starts_at, initialTimeZone)}`
+          : undefined
+      }
       onClose={close}
       closeDisabled={submitting}
       returnFocusRef={triggerRef}
@@ -329,9 +377,11 @@ export function AgendaCreateModal({
           <Feedback
             variant="success"
             title={
-              confirmed.appointment.state === "scheduled"
-                ? "Agendamento confirmado"
-                : "Agendamento localizado"
+              origin
+                ? "Agendamento reagendado"
+                : confirmed.appointment.state === "scheduled"
+                  ? "Agendamento confirmado"
+                  : "Agendamento localizado"
             }
           >
             <p>
@@ -437,7 +487,7 @@ export function AgendaCreateModal({
               updateTarget({ ...target, date: event.currentTarget.value })
             }
           />
-          {validTarget && !currentSlots && canWrite ? (
+          {validTarget && !currentSlots && canWrite && !stale ? (
             <p role="status">Carregando horários…</p>
           ) : null}
           {validTarget && currentSlots && !availability ? (
@@ -480,18 +530,35 @@ export function AgendaCreateModal({
               )}
             </>
           ) : null}
-          <TextField
-            label="Nome do cliente"
-            value={name}
-            disabled={disabled}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
-          <BrazilianPhoneField
-            label="Telefone"
-            value={phone}
-            disabled={disabled}
-            onValueChange={setPhone}
-          />
+          {!origin ? (
+            <>
+              <TextField
+                label="Nome do cliente"
+                value={name}
+                disabled={disabled}
+                onChange={(event) => setName(event.currentTarget.value)}
+              />
+              <BrazilianPhoneField
+                label="Telefone"
+                value={phone}
+                disabled={disabled}
+                onValueChange={setPhone}
+              />
+            </>
+          ) : null}
+          {stale ? (
+            <Feedback
+              variant="warning"
+              title="O agendamento mudou."
+              action={
+                <Button variant="secondary" onClick={onRefreshAgenda}>
+                  Atualizar agenda
+                </Button>
+              }
+            >
+              Carregue a versão atual para reagendar.
+            </Feedback>
+          ) : null}
           {failure ? (
             <Feedback
               title={failure.message}
@@ -508,7 +575,13 @@ export function AgendaCreateModal({
               type="submit"
               disabled={disabled || !selectedSlot || !validClient}
             >
-              {submitting ? "Agendando…" : "Agendar"}
+              {origin
+                ? submitting
+                  ? "Reagendando…"
+                  : "Reagendar"
+                : submitting
+                  ? "Agendando…"
+                  : "Agendar"}
             </Button>
           </ModalActions>
         </form>
@@ -517,15 +590,23 @@ export function AgendaCreateModal({
   );
 }
 
+function staleReservationCode(code: string) {
+  return code === "appointment_changed" || code === "appointment_not_found";
+}
+
 function ConfirmedTime({ booking }: { booking: AgendaBooking }) {
-  const { civilDate, time } = agendaTimeFormatters(booking.time_zone);
-  const start = new Date(booking.appointment.starts_at);
   return (
     <p>
       <time dateTime={booking.appointment.starts_at}>
-        {civilDate.format(start)} às {time.format(start)}
+        {bookingStartLabel(booking.appointment.starts_at, booking.time_zone)}
       </time>{" "}
       no fuso {booking.time_zone}.
     </p>
   );
+}
+
+function bookingStartLabel(startsAt: string, timeZone: string) {
+  const { civilDate, time } = agendaTimeFormatters(timeZone);
+  const start = new Date(startsAt);
+  return `${civilDate.format(start)} às ${time.format(start)}`;
 }
