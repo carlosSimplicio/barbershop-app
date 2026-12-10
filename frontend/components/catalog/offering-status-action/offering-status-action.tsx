@@ -1,10 +1,17 @@
 "use client";
 
-import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import { useRef, useState } from "react";
+
+import { DeactivationImpactPreview } from "@/components/appointments/deactivation-impact-preview";
 import { Button, Feedback, Modal, ModalActions } from "@/components/ui";
+import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
+import { useDeactivationImpact } from "@/lib/appointments/use-deactivation-impact";
 import { classifyOfferingOperation } from "@/lib/catalog/offering-operation-result";
-import { setOfferingStatus, type Offering } from "@/lib/catalog/catalog-api";
+import {
+  getOfferingDeactivationImpact,
+  setOfferingStatus,
+  type Offering,
+} from "@/lib/catalog/catalog-api";
 import styles from "./offering-status-action.module.css";
 
 export type OfferingStatusProps = {
@@ -34,9 +41,17 @@ export function OfferingStatusAction({
   const [notice, setNotice] = useState<Notice | null>(null);
   const action = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
+  const showImpact = desiredActive === false;
+  const impact = useDeactivationImpact(
+    showImpact ? record.id : undefined,
+    getOfferingDeactivationImpact,
+    onUnauthorized,
+  );
+  const canConfirm =
+    canWrite && (desiredActive === true || impact.state.status === "success");
 
   async function run() {
-    if (isPending() || !canWrite || desiredActive === null || missing) return;
+    if (isPending() || !canConfirm || desiredActive === null || missing) return;
     const request = begin();
     if (!request) return;
     try {
@@ -139,6 +154,12 @@ export function OfferingStatusAction({
               {desiredActive ? "Ativar" : "Desativar"} “{record.name}”? O
               serviço permanecerá no catálogo.
             </p>
+            {showImpact ? (
+              <DeactivationImpactPreview
+                state={impact.state}
+                onRetry={impact.retry}
+              />
+            ) : null}
             {notice ? (
               <Feedback variant={notice.variant} title={notice.title}>
                 {notice.message}
@@ -146,7 +167,7 @@ export function OfferingStatusAction({
             ) : null}
             <ModalActions>
               <Button
-                disabled={!canWrite || submitting}
+                disabled={!canConfirm || submitting}
                 onClick={() => void run()}
               >
                 Confirmar

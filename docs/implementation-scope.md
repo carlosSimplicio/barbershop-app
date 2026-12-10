@@ -454,6 +454,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
 - [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um profissional.
+- [x] Mostrar a contagem de agendamentos futuros antes de desativar um serviço.
 - [ ] Alertar sobre agendamentos futuros ligados a serviço ou profissional desativado.
 
 ## 15. Pagamentos dos atendimentos

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"time"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/entitlements"
@@ -24,6 +25,7 @@ type CreateInput struct {
 	DurationMinutes *int64
 }
 type Store interface {
+	DeactivationImpact(context.Context, string, string, time.Time) (int64, error)
 	SetStatus(context.Context, string, string, bool) (Offering, error)
 	Update(context.Context, string, string, UpdateInput) (Offering, error)
 	Get(context.Context, string, string) (Offering, error)
@@ -112,6 +114,13 @@ func (service *Service) Get(ctx context.Context, principal auth.Principal, offer
 		return Offering{}, ErrForbidden
 	}
 	return service.store.Get(ctx, principal.EstablishmentID, offeringID)
+}
+
+func (service *Service) DeactivationImpact(ctx context.Context, principal auth.Principal, offeringID string) (int64, error) {
+	if principal.Role != "owner" {
+		return 0, ErrForbidden
+	}
+	return service.store.DeactivationImpact(ctx, principal.EstablishmentID, offeringID, time.Now().UTC())
 }
 
 type UpdateInput struct {

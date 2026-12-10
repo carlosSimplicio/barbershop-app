@@ -1765,6 +1765,9 @@ type ServerInterface interface {
 	// PatchService Edita parcialmente um serviço do estabelecimento
 	// (PATCH /services/{service_id})
 	PatchService(c *gin.Context, serviceId openapi_types.UUID)
+	// GetServiceDeactivationImpact Conta os agendamentos futuros afetados pela desativação do serviço
+	// (GET /services/{service_id}/deactivation-impact)
+	GetServiceDeactivationImpact(c *gin.Context, serviceId openapi_types.UUID)
 	// PutServiceStatus Define o estado ativo do serviço de forma idempotente
 	// (PUT /services/{service_id}/status)
 	PutServiceStatus(c *gin.Context, serviceId openapi_types.UUID)
@@ -3067,6 +3070,31 @@ func (siw *ServerInterfaceWrapper) PatchService(c *gin.Context) {
 	siw.Handler.PatchService(c, serviceId)
 }
 
+// GetServiceDeactivationImpact operation middleware
+func (siw *ServerInterfaceWrapper) GetServiceDeactivationImpact(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", c.Param("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetServiceDeactivationImpact(c, serviceId)
+}
+
 // PutServiceStatus operation middleware
 func (siw *ServerInterfaceWrapper) PutServiceStatus(c *gin.Context) {
 
@@ -3171,5 +3199,6 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/services", wrapper.PostServices)
 	router.GET(options.BaseURL+"/services/:service_id", wrapper.GetService)
 	router.PATCH(options.BaseURL+"/services/:service_id", wrapper.PatchService)
+	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
 }

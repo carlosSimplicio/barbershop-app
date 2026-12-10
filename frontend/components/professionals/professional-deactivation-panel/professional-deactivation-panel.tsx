@@ -46,7 +46,7 @@ export function ProfessionalDeactivationPanel({
   const [finished, setFinished] = useState(false);
   const [missing, setMissing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const showImpact = canWrite && !finished && !missing;
+  const showImpact = !finished && !missing;
   const impact = useDeactivationImpact(
     showImpact ? record.id : undefined,
     getProfessionalDeactivationImpact,
@@ -60,7 +60,13 @@ export function ProfessionalDeactivationPanel({
     });
   }
   async function run() {
-    if (isPending() || !showImpact || impact.state.status !== "success") return;
+    if (
+      isPending() ||
+      !canWrite ||
+      !showImpact ||
+      impact.state.status !== "success"
+    )
+      return;
     const request = begin();
     if (!request) return;
     try {

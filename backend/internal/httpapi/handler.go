@@ -201,6 +201,10 @@ func (handler *Handler) GetService(httpContext *gin.Context, offeringID uuid.UUI
 	handler.catalog.GetService(httpContext, offeringID)
 }
 
+func (handler *Handler) GetServiceDeactivationImpact(httpContext *gin.Context, offeringID uuid.UUID) {
+	handler.catalog.GetServiceDeactivationImpact(httpContext, offeringID)
+}
+
 func (handler *Handler) PatchService(httpContext *gin.Context, offeringID uuid.UUID) {
 	handler.catalog.PatchService(httpContext, offeringID)
 }

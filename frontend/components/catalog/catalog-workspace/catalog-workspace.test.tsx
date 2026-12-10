@@ -10,6 +10,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import {
   getOffering,
+  getOfferingDeactivationImpact,
   setOfferingStatus,
   createOffering,
   listOfferings,
@@ -23,6 +24,7 @@ vi.mock("@/components/session/auth-provider/auth-provider", () => ({
 }));
 vi.mock("@/lib/catalog/catalog-api", () => ({
   getOffering: vi.fn(),
+  getOfferingDeactivationImpact: vi.fn(),
   setOfferingStatus: vi.fn(),
   updateOffering: vi.fn(),
   listOfferings: vi.fn(),
@@ -100,6 +102,11 @@ function page(items = records, offset = 0, has_more = false, can_write = true) {
   };
 }
 beforeEach(() => {
+  vi.mocked(getOfferingDeactivationImpact).mockResolvedValue({
+    state: "success",
+    status: 200,
+    data: { affected_count: 0 },
+  });
   vi.mocked(getOffering).mockReset();
   vi.mocked(setOfferingStatus).mockReset();
   vi.mocked(listOfferings).mockReset();
@@ -334,6 +341,7 @@ test("estado confirmado atualiza lista e editor aberto, bloqueando ações enqua
   const editor = await screen.findByRole("region", { name: "Editar serviço" });
   await within(editor).findByLabelText("Preço");
   fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
+  await screen.findByText("0 agendamentos futuros serão afetados.");
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   expect(within(editor).getByRole("button", { name: "Salvar" })).toBeDisabled();
   expect(
@@ -374,6 +382,7 @@ test("erro na mudança de estado libera fechamento e nova tentativa sem consulta
   fireEvent.click(
     await screen.findByRole("button", { name: "Desativar Corte" }),
   );
+  await screen.findByText("0 agendamentos futuros serão afetados.");
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   await screen.findByText("Não foi possível alterar o serviço");
   expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
@@ -390,6 +399,7 @@ test("erro na mudança de estado libera fechamento e nova tentativa sem consulta
     ),
   ).toBeEnabled();
   expect(getOffering).toHaveBeenCalledOnce();
+  expect(getOfferingDeactivationImpact).toHaveBeenCalledOnce();
   expect(setOfferingStatus).toHaveBeenCalledOnce();
   fireEvent.click(
     within(screen.getByRole("dialog", { name: "Desativar serviço" })).getByRole(

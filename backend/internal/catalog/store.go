@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"time"
 
 	db "barbershop-app/backend/db/generated"
 
@@ -66,6 +67,24 @@ func (store *PostgresStore) Get(ctx context.Context, establishmentID, offeringID
 		return Offering{}, ErrNotFound
 	}
 	return offeringFromRow(row), err
+}
+
+func (store *PostgresStore) DeactivationImpact(ctx context.Context, establishmentID, offeringID string, at time.Time) (int64, error) {
+	establishmentUUID, err := parseUUID(establishmentID)
+	if err != nil {
+		return 0, err
+	}
+	offeringUUID, err := parseUUID(offeringID)
+	if err != nil {
+		return 0, ErrNotFound
+	}
+	count, err := store.queries.CountOfferingDeactivationImpact(ctx, db.CountOfferingDeactivationImpactParams{
+		ID: offeringUUID, EstablishmentID: establishmentUUID, AsOf: pgtype.Timestamptz{Time: at, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return count, err
 }
 
 func (store *PostgresStore) Update(ctx context.Context, establishmentID, offeringID string, input UpdateInput) (Offering, error) {

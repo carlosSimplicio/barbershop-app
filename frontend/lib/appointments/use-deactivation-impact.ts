@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { ApiResult } from "@/lib/api/client";
 import type { components } from "@/types/generated/api";
 
@@ -12,9 +12,13 @@ type ImpactReader = (
 export type ImpactState =
   { status: "loading" | "error" } | { status: "success"; count: number };
 
-type ImpactResult = {
-  id: string;
+type ImpactQuery = {
+  id: string | undefined;
   attempt: number;
+};
+
+type ImpactResult = {
+  query: ImpactQuery;
   state: ImpactState;
 };
 
@@ -26,17 +30,17 @@ export function useDeactivationImpact(
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<ImpactResult>();
   const sessionRefused = useEffectEvent(onUnauthorized);
+  const query = useMemo(() => ({ id, attempt }), [id, attempt]);
 
   useEffect(() => {
-    if (id === undefined) return;
-    const targetId = id;
+    if (query.id === undefined) return;
     const controller = new AbortController();
     function showFailure() {
       if (!controller.signal.aborted) {
-        setResult({ id: targetId, attempt, state: { status: "error" } });
+        setResult({ query, state: { status: "error" } });
       }
     }
-    void read(id, controller.signal)
+    void read(query.id, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
         if (
@@ -56,18 +60,16 @@ export function useDeactivationImpact(
           Number.isSafeInteger(count) &&
           count >= 0
         ) {
-          setResult({ id, attempt, state: { status: "success", count } });
+          setResult({ query, state: { status: "success", count } });
         } else {
           showFailure();
         }
       })
       .catch(showFailure);
     return () => controller.abort();
-  }, [id, attempt, read]);
+  }, [query, read]);
 
   const state: ImpactState =
-    result && result.id === id && result.attempt === attempt
-      ? result.state
-      : { status: "loading" };
+    result?.query === query ? result.state : { status: "loading" };
   return { state, retry: () => setAttempt((current) => current + 1) };
 }

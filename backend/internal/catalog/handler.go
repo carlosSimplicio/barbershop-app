@@ -154,6 +154,20 @@ func (handler *Handler) GetService(httpContext *gin.Context, offeringID uuid.UUI
 	httpContext.JSON(http.StatusOK, record)
 }
 
+func (handler *Handler) GetServiceDeactivationImpact(httpContext *gin.Context, offeringID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	count, err := handler.service.DeactivationImpact(httpContext.Request.Context(), principal, offeringID.String())
+	if err != nil {
+		writeCatalogError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, api.DeactivationImpactResponse{AffectedCount: count})
+}
+
 // RawMessage preserves omitted fields separately from explicit null until each
 // field is decoded into the typed update input.
 type patchRequest struct {

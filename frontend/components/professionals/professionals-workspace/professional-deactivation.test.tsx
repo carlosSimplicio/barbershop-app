@@ -167,6 +167,7 @@ test("erro na desativação permite cancelar ou fechar sem consulta adicional", 
   ).toBeEnabled();
   expect(deactivateProfessional).toHaveBeenCalledOnce();
   expect(getProfessional).toHaveBeenCalledOnce();
+  expect(getProfessionalDeactivationImpact).toHaveBeenCalledOnce();
   fireEvent.click(
     within(
       screen.getByRole("dialog", { name: "Desativar profissional" }),
