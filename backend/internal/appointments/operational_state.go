@@ -1,0 +1,109 @@
+package appointments
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	db "barbershop-app/backend/db/generated"
+	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type agendaStateChange struct {
+	Reference agendaAppointmentReference
+	State     string
+	Reason    *string
+}
+
+func (service *AgendaService) cancel(ctx context.Context, principal auth.Principal, reference agendaAppointmentReference, justification string) (agendaBookingConfirmation, error) {
+	reason, err := NormalizeCancellationReason(justification)
+	if err != nil {
+		return agendaBookingConfirmation{}, err
+	}
+	return service.changeState(ctx, principal, agendaStateChange{
+		Reference: reference, State: "canceled", Reason: &reason,
+	})
+}
+
+func (service *AgendaService) changeState(ctx context.Context, principal auth.Principal, input agendaStateChange) (agendaBookingConfirmation, error) {
+	tenant, _, err := resolveAgendaScope(principal, uuid.NullUUID{})
+	if err != nil {
+		return agendaBookingConfirmation{}, err
+	}
+	actor, err := uuid.Parse(principal.UserID)
+	if err != nil {
+		return agendaBookingConfirmation{}, errAgendaForbidden
+	}
+	scope := agendaBookingScope{
+		Tenant: tenant, Actor: actor, RestrictProfessional: principal.Role == "professional", CredentialVersion: principal.CredentialVersion,
+	}
+	return service.store.changeAgendaState(ctx, scope, input, service.now, service.access.RequireWriteWithStore)
+}
+
+func (store *PostgresStore) changeAgendaState(ctx context.Context, scope agendaBookingScope, input agendaStateChange, now func() time.Time, requireWrite agendaWriteCheck) (agendaBookingConfirmation, error) {
+	var result agendaBookingConfirmation
+	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+		accessStore := entitlements.NewPostgresStore(tx)
+		tenant, actor := dbUUID(scope.Tenant), dbUUID(scope.Actor)
+		target, err := lockAgendaWriteTarget(ctx, queries, scope, tenant, pgtype.UUID{}, input.Reference.ID)
+		if err != nil {
+			return err
+		}
+		if err := requireWrite(ctx, scope.Tenant.String(), accessStore); err != nil {
+			return err
+		}
+		if err := applyAgendaStateChange(ctx, queries, tenant, actor, target.reservation, input, now()); err != nil {
+			return err
+		}
+		if err := requireWrite(ctx, scope.Tenant.String(), accessStore); err != nil {
+			return err
+		}
+		result, err = readAgendaBooking(ctx, queries, tenant, target.reservation.ProfessionalID, scope.RestrictProfessional, target.reservation.ID, target.timeZone)
+		return err
+	})
+	return result, err
+}
+
+func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, change agendaStateChange, at time.Time) error {
+	var reason pgtype.Text
+	if change.Reason != nil {
+		reason = pgtype.Text{String: *change.Reason, Valid: true}
+	}
+	if reservation.ScheduleVersion != change.Reference.Version {
+		// The same actor can recover the exact change only while it remains current.
+		previous, err := queries.GetAgendaStateChange(ctx, db.GetAgendaStateChangeParams{
+			EstablishmentID: tenant, AppointmentID: reservation.ID, PreviousVersion: change.Reference.Version,
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && previous.ChangedBy == actor && previous.Reason == reason &&
+			previous.NewState == change.State && reservation.State == change.State &&
+			previous.NewScheduleVersion.Valid && previous.NewScheduleVersion.Int64 == reservation.ScheduleVersion {
+			return nil
+		}
+		return errReschedulingVersionChanged
+	}
+	if reservation.State != "scheduled" {
+		return errReschedulingVersionChanged
+	}
+	written, err := queries.ApplyAgendaStateChange(ctx, db.ApplyAgendaStateChangeParams{
+		EstablishmentID: tenant, AppointmentID: reservation.ID, ChangedBy: actor, ChangedAt: dbTime(at),
+		PreviousVersion: pgtype.Int8{Int64: reservation.ScheduleVersion, Valid: true},
+		PreviousState:   reservation.State, NewState: change.State,
+		Reason: reason,
+	})
+	if err != nil {
+		return err
+	}
+	if written != 1 {
+		return errReschedulingVersionChanged
+	}
+	return nil
+}

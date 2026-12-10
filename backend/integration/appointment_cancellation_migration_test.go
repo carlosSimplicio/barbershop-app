@@ -76,4 +76,38 @@ func TestAppointmentCancellationMigrationPreservesHistoryAndProtectsActors(t *te
 	if err != nil || actor != fixture.client || !changedAt.Equal(start) {
 		t.Fatalf("public history did not survive rejected rollback: %v", err)
 	}
+
+	const staffVersion = 27
+	if err := goose.UpToContext(ctx, database, directory, staffVersion); err != nil {
+		t.Fatal(err)
+	}
+	var legacyCount int
+	err = pool.QueryRow(ctx, `SELECT count(*) FROM appointment_state_changes
+		WHERE appointment_id IN ($1, $2) AND previous_schedule_version IS NULL AND new_schedule_version IS NULL`, legacy, public).
+		Scan(&legacyCount)
+	if err != nil || legacyCount != 2 {
+		t.Fatalf("historical block and public records were changed: count=%d err=%v", legacyCount, err)
+	}
+	staff, err := fixture.insert(ctx, queries, start.Add(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := db.ApplyAgendaStateChangeParams{
+		EstablishmentID: pgtype.UUID{Bytes: fixture.tenant, Valid: true},
+		AppointmentID:   staff, PreviousState: "scheduled", NewState: "canceled",
+		PreviousVersion: pgtype.Int8{Int64: 0, Valid: true},
+		ChangedAt:       pgtype.Timestamptz{Time: start, Valid: true},
+		ChangedBy:       pgtype.UUID{Bytes: foreign.professional, Valid: true},
+		Reason:          pgtype.Text{String: "Solicitação confirmada", Valid: true},
+	}
+	_, err = queries.ApplyAgendaStateChange(ctx, params)
+	assertAppointmentDatabaseError(t, err, "23503")
+	params.ChangedBy.Bytes = fixture.professional
+	written, err := queries.ApplyAgendaStateChange(ctx, params)
+	if err != nil || written != 1 {
+		t.Fatalf("failed audit prevented a later valid state change: written=%d err=%v", written, err)
+	}
+	if err := goose.DownToContext(ctx, database, directory, staffVersion-1); err == nil || !strings.Contains(err.Error(), "staff appointment state changes exist") {
+		t.Fatalf("rollback did not protect the staff history: %v", err)
+	}
 }

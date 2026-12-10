@@ -195,6 +195,8 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode consultar esta agenda.")
 	case errors.Is(err, errAgendaStalePrincipal):
 		writeError(httpContext, http.StatusUnauthorized, "authentication_required", "Entre novamente para continuar.")
+	case errors.Is(err, entitlements.ErrReadOnly):
+		writeError(httpContext, http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura.")
 	case errors.Is(err, errAgendaInvalidLimit):
 		writeAgendaFieldError(httpContext, "limit", "invalid_limit", fmt.Sprintf("Informe um limite entre %d e %d.", pagination.MinLimit, pagination.MaxLimit))
 	case errors.Is(err, errAgendaInvalidOffset):

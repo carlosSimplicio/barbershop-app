@@ -487,6 +487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancela um agendamento pelo painel com justificativa */
+        post: operations["postOperationalCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1215,6 +1232,12 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalCancellationInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
         };
         OperationalReschedulingInput: {
             version: string;
@@ -2876,6 +2899,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicReschedulingConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCancellationInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva cancelada ou recuperada pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou já está em estado final. Código appointment_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Corpo acima do tamanho aceito. Código request_too_large. */

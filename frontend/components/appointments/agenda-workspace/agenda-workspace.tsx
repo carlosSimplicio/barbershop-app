@@ -31,6 +31,7 @@ import { bookingLocalDate } from "@/lib/establishment/public-booking";
 import type { Professional } from "@/lib/professionals/professionals-api";
 
 import { AgendaBookingModal } from "./agenda-booking-modal";
+import { AgendaCancelModal } from "./agenda-cancel-modal";
 import { AgendaProfessionalFilter } from "./agenda-professional-filter";
 import styles from "./agenda-workspace.module.css";
 
@@ -43,11 +44,12 @@ type AgendaWorkspaceProps = {
   professionalId?: string;
 };
 
-type BookingEditor = {
-  date: string;
+type AgendaEditor = {
   timeZone: string;
-  origin?: AgendaAppointment;
-};
+} & (
+  | { kind: "booking"; date: string; origin?: AgendaAppointment }
+  | { kind: "cancellation"; origin: AgendaAppointment }
+);
 
 export function AgendaEntry() {
   const { state } = useAuthSession();
@@ -80,7 +82,7 @@ export function AgendaWorkspace({
   });
   const [selection, setSelection] = useState<Professional>();
   const [defaultDate, setDefaultDate] = useState("");
-  const [editor, setEditor] = useState<BookingEditor>();
+  const [editor, setEditor] = useState<AgendaEditor>();
   const [readOnly, setReadOnly] = useState(false);
   const bookingTrigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
@@ -203,6 +205,48 @@ export function AgendaWorkspace({
     }));
   }
 
+  function acceptStateChange(appointment: AgendaAppointment) {
+    setRead((currentRead) => {
+      if (
+        currentRead?.query !== query ||
+        currentRead.result.status !== "success"
+      )
+        return currentRead;
+      const currentPage = currentRead.result.page;
+      return {
+        query,
+        result: {
+          status: "success",
+          page: {
+            ...currentPage,
+            appointments: currentPage.appointments.map((item) =>
+              item.id === appointment.id ? appointment : item,
+            ),
+          },
+        },
+      };
+    });
+  }
+
+  const dialogProps = {
+    canWrite,
+    triggerRef: bookingTrigger,
+    fallbackFocusRef: list,
+    onClose: () => setEditor(undefined),
+    onReadOnly: () => setReadOnly(true),
+    onRefreshAgenda: () => {
+      setEditor(undefined);
+      refreshAgenda();
+    },
+    onSessionRefused: (requiresPasswordChange: boolean) => {
+      setRead({ query, result: { status: "unauthorized" } });
+      if (requiresPasswordChange) {
+        void reload();
+        router.replace("/testes");
+      }
+    },
+  };
+
   function appointmentRow(item: AgendaAppointment) {
     if (!formatters) return null;
     const start = new Date(item.starts_at);
@@ -214,22 +258,41 @@ export function AgendaWorkspace({
         title={item.client_name}
         actions={
           item.state === "scheduled" && canWrite && page ? (
-            <Button
-              variant="secondary"
-              aria-haspopup="dialog"
-              aria-label={`Reagendar ${item.client_name}, ${formatters.time.format(start)}`}
-              disabled={!!editor}
-              onClick={(event) => {
-                bookingTrigger.current = event.currentTarget;
-                setEditor({
-                  date: page.date,
-                  timeZone: page.time_zone,
-                  origin: item,
-                });
-              }}
-            >
-              Reagendar
-            </Button>
+            <div className={styles.rowActions}>
+              <Button
+                variant="secondary"
+                aria-haspopup="dialog"
+                aria-label={`Reagendar ${item.client_name}, ${formatters.time.format(start)}`}
+                disabled={!!editor}
+                onClick={(event) => {
+                  bookingTrigger.current = event.currentTarget;
+                  setEditor({
+                    kind: "booking",
+                    date: page.date,
+                    timeZone: page.time_zone,
+                    origin: item,
+                  });
+                }}
+              >
+                Reagendar
+              </Button>
+              <Button
+                variant="secondary"
+                aria-haspopup="dialog"
+                aria-label={`Cancelar agendamento de ${item.client_name}, ${formatters.time.format(start)}`}
+                disabled={!!editor}
+                onClick={(event) => {
+                  bookingTrigger.current = event.currentTarget;
+                  setEditor({
+                    kind: "cancellation",
+                    timeZone: page.time_zone,
+                    origin: item,
+                  });
+                }}
+              >
+                Cancelar
+              </Button>
+            </div>
           ) : undefined
         }
         status={{
@@ -268,7 +331,11 @@ export function AgendaWorkspace({
             onClick={(event) => {
               if (page && canWrite) {
                 bookingTrigger.current = event.currentTarget;
-                setEditor({ date: page.date, timeZone: page.time_zone });
+                setEditor({
+                  kind: "booking",
+                  date: page.date,
+                  timeZone: page.time_zone,
+                });
               }
             }}
           >
@@ -277,29 +344,22 @@ export function AgendaWorkspace({
         </div>
       }
     >
-      {editor ? (
+      {editor?.kind === "booking" ? (
         <AgendaBookingModal
+          {...dialogProps}
           date={editor.date}
           initialTimeZone={editor.timeZone}
           origin={editor.origin}
           professionalId={professionalId}
-          canWrite={canWrite}
-          triggerRef={bookingTrigger}
-          fallbackFocusRef={list}
-          onClose={() => setEditor(undefined)}
           onConfirmed={acceptBooking}
-          onReadOnly={() => setReadOnly(true)}
-          onRefreshAgenda={() => {
-            setEditor(undefined);
-            refreshAgenda();
-          }}
-          onSessionRefused={(requiresPasswordChange) => {
-            setRead({ query, result: { status: "unauthorized" } });
-            if (requiresPasswordChange) {
-              void reload();
-              router.replace("/testes");
-            }
-          }}
+        />
+      ) : null}
+      {editor?.kind === "cancellation" ? (
+        <AgendaCancelModal
+          {...dialogProps}
+          origin={editor.origin}
+          timeZone={editor.timeZone}
+          onConfirmed={acceptStateChange}
         />
       ) : null}
       <div className={styles.filters}>

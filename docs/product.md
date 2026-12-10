@@ -184,6 +184,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Não crie outros estados nem transições automáticas sem decisão de produto.
 - Proprietário, profissional e cliente podem cancelar ou reagendar dentro do próprio escopo.
 - O cancelamento feito pelo cliente não solicita motivo. Cancelamentos feitos por proprietário ou profissional exigem justificativa interna e registram autor e data.
+- Na Agenda, “Cancelar” abre a confirmação com cliente, serviço e horário. Proprietários e profissionais podem cancelar agendamentos `scheduled` dentro de seu escopo, inclusive após o início previsto. A justificativa fica no histórico junto da autoria e do instante da mudança. A lista mantém a reserva como “Cancelado”. Falha temporária preserva a justificativa e permite nova tentativa.
 - No cancelamento por bloqueio, somente o proprietário do estabelecimento ou o profissional responsável pode cancelar. Reservas que ainda estejam `scheduled` e sobreponham o bloqueio entram na decisão, inclusive quando já iniciadas. O histórico registra o bloqueio, a justificativa e os estados anterior e novo, preservando intervalo, cliente e valores originais.
 - O cliente só pode cancelar ou reagendar um agendamento `scheduled` antes de seu horário de início, considerando o fuso do estabelecimento.
 - Os limites configuráveis podem restringir ainda mais essa janela, mas nunca permitir ao cliente alterar um agendamento já iniciado ou passado.

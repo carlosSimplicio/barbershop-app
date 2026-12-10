@@ -442,8 +442,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Reagendar pela API interna com escopo por papel, termos confirmados, mesma reserva e autoria no histórico.
 - [x] Reagendar pela interface da Agenda, com termos do destino, nova tentativa e orientação para versão obsoleta.
 - [ ] Permitir ao proprietário operar os agendamentos de todos os profissionais e restringir o profissional às operações sobre os próprios agendamentos.
-- [ ] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
-- [ ] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
+- [x] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
+- [x] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
 - [x] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
 - [ ] Permitir ao profissional concluir ou marcar `no_show` apenas nos próprios agendamentos.
 - [ ] Permitir ao proprietário concluir ou marcar `no_show` qualquer agendamento do estabelecimento.

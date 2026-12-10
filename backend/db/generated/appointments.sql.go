@@ -11,6 +11,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyAgendaStateChange = `-- name: ApplyAgendaStateChange :execrows
+WITH updated AS (
+    UPDATE appointments AS reservation
+    SET state = $6, schedule_version = reservation.schedule_version + 1
+    WHERE reservation.establishment_id = $7 AND reservation.id = $8
+      AND reservation.state = $4 AND reservation.schedule_version = $5
+    RETURNING reservation.establishment_id, reservation.id, reservation.state, reservation.schedule_version
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, changed_by, changed_at, reason,
+    previous_state, new_state, previous_schedule_version, new_schedule_version)
+SELECT updated.establishment_id, updated.id, $1, $2, $3,
+    $4, updated.state, $5, updated.schedule_version
+FROM updated
+`
+
+type ApplyAgendaStateChangeParams struct {
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	Reason          pgtype.Text        `json:"reason"`
+	PreviousState   string             `json:"previous_state"`
+	PreviousVersion pgtype.Int8        `json:"previous_version"`
+	NewState        string             `json:"new_state"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+}
+
+func (q *Queries) ApplyAgendaStateChange(ctx context.Context, arg ApplyAgendaStateChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyAgendaStateChange,
+		arg.ChangedBy,
+		arg.ChangedAt,
+		arg.Reason,
+		arg.PreviousState,
+		arg.PreviousVersion,
+		arg.NewState,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelAppointmentsForBlock = `-- name: CancelAppointmentsForBlock :execrows
 WITH canceled AS (
     UPDATE appointments AS appointment
@@ -185,6 +228,38 @@ func (q *Queries) GetAgendaReservation(ctx context.Context, arg GetAgendaReserva
 		&i.DurationMinutes,
 		&i.State,
 		&i.ScheduleVersion,
+	)
+	return i, err
+}
+
+const getAgendaStateChange = `-- name: GetAgendaStateChange :one
+SELECT changed_by, reason, new_state, new_schedule_version
+FROM appointment_state_changes
+WHERE establishment_id = $1 AND appointment_id = $2
+  AND previous_schedule_version = $3::bigint
+`
+
+type GetAgendaStateChangeParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+type GetAgendaStateChangeRow struct {
+	ChangedBy          pgtype.UUID `json:"changed_by"`
+	Reason             pgtype.Text `json:"reason"`
+	NewState           string      `json:"new_state"`
+	NewScheduleVersion pgtype.Int8 `json:"new_schedule_version"`
+}
+
+func (q *Queries) GetAgendaStateChange(ctx context.Context, arg GetAgendaStateChangeParams) (GetAgendaStateChangeRow, error) {
+	row := q.db.QueryRow(ctx, getAgendaStateChange, arg.EstablishmentID, arg.AppointmentID, arg.PreviousVersion)
+	var i GetAgendaStateChangeRow
+	err := row.Scan(
+		&i.ChangedBy,
+		&i.Reason,
+		&i.NewState,
+		&i.NewScheduleVersion,
 	)
 	return i, err
 }

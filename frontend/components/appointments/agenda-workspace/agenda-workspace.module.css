@@ -36,7 +36,8 @@
   margin: 0;
 }
 
-.pageActions {
+.pageActions,
+.rowActions {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;

@@ -19,7 +19,7 @@ import (
 
 const agendaReschedulingDigestDomain = "operational-appointment-rescheduling:request"
 
-type lockedAgendaReschedule struct {
+type lockedAgendaWriteTarget struct {
 	reservation db.GetAgendaReservationRow
 	timeZone    string
 	destination db.LockProfessionalUserRow
@@ -53,7 +53,7 @@ func (store *PostgresStore) rescheduleAgendaAppointment(ctx context.Context, sco
 		queries := db.New(tx)
 		accessStore := entitlements.NewPostgresStore(tx)
 		tenant, professional, actorID := dbUUID(scope.Tenant), dbUUID(input.ProfessionalID), dbUUID(scope.Actor)
-		target, err := lockAgendaReschedule(ctx, queries, scope, tenant, professional, input.AppointmentID)
+		target, err := lockAgendaWriteTarget(ctx, queries, scope, tenant, professional, input.AppointmentID)
 		if err != nil {
 			return err
 		}
@@ -92,45 +92,47 @@ func (store *PostgresStore) rescheduleAgendaAppointment(ctx context.Context, sco
 	return result, err
 }
 
-func lockAgendaReschedule(ctx context.Context, queries *db.Queries, scope agendaBookingScope, tenant, professional pgtype.UUID, id uuid.UUID) (lockedAgendaReschedule, error) {
-	filter := professional
-	filter.Valid = scope.RestrictProfessional
+func lockAgendaWriteTarget(ctx context.Context, queries *db.Queries, scope agendaBookingScope, tenant, professional pgtype.UUID, id uuid.UUID) (lockedAgendaWriteTarget, error) {
 	parameters := db.GetAgendaReservationParams{
-		EstablishmentID: tenant, AppointmentID: dbUUID(id), ProfessionalID: filter,
+		EstablishmentID: tenant, AppointmentID: dbUUID(id),
+		ProfessionalID: pgtype.UUID{Bytes: scope.Actor, Valid: scope.RestrictProfessional},
 	}
 	before, err := queries.GetAgendaReservation(ctx, parameters)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return lockedAgendaReschedule{}, errAgendaAppointmentNotFound
+		return lockedAgendaWriteTarget{}, errAgendaAppointmentNotFound
 	}
 	if err != nil {
-		return lockedAgendaReschedule{}, err
+		return lockedAgendaWriteTarget{}, err
+	}
+	if !professional.Valid {
+		professional = before.ProfessionalID
 	}
 	destination, err := lockReschedulingProfessionals(ctx, queries, tenant, before.ProfessionalID.Bytes, professional.Bytes)
 	if err != nil {
-		return lockedAgendaReschedule{}, err
+		return lockedAgendaWriteTarget{}, err
 	}
 	if err := validateAgendaWriteActor(ctx, queries, tenant, scope, destination); err != nil {
-		return lockedAgendaReschedule{}, err
+		return lockedAgendaWriteTarget{}, err
 	}
 	establishment, err := queries.LockEstablishmentOperationalWrite(ctx, tenant)
 	if err != nil {
-		return lockedAgendaReschedule{}, err
+		return lockedAgendaWriteTarget{}, err
 	}
 	locked, err := queries.LockAgendaReservation(ctx, db.LockAgendaReservationParams(parameters))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return lockedAgendaReschedule{}, errAgendaAppointmentNotFound
+		return lockedAgendaWriteTarget{}, errAgendaAppointmentNotFound
 	}
 	if err != nil {
-		return lockedAgendaReschedule{}, err
+		return lockedAgendaWriteTarget{}, err
 	}
 	// The professional may have changed while taking user locks. Start again with the correct user lock set.
 	if locked.ProfessionalID != before.ProfessionalID {
-		return lockedAgendaReschedule{}, errReschedulingVersionChanged
+		return lockedAgendaWriteTarget{}, errReschedulingVersionChanged
 	}
-	return lockedAgendaReschedule{reservation: db.GetAgendaReservationRow(locked), timeZone: establishment.TimeZone, destination: destination}, nil
+	return lockedAgendaWriteTarget{reservation: db.GetAgendaReservationRow(locked), timeZone: establishment.TimeZone, destination: destination}, nil
 }
 
-func moveAgendaReservation(ctx context.Context, queries *db.Queries, tenant, professional, actor pgtype.UUID, target lockedAgendaReschedule, input ReschedulingInput, digest []byte, now func() time.Time) error {
+func moveAgendaReservation(ctx context.Context, queries *db.Queries, tenant, professional, actor pgtype.UUID, target lockedAgendaWriteTarget, input ReschedulingInput, digest []byte, now func() time.Time) error {
 	reservation := target.reservation
 	if reservation.State != "scheduled" || reservation.ScheduleVersion != input.Version {
 		return errReschedulingVersionChanged

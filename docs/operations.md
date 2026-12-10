@@ -89,6 +89,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 - Verifique se o dia inicial e os horários seguem o fuso do estabelecimento, incluindo o deslocamento. Com trial expirado, confira o aviso de modo somente leitura e a consulta por data.
 - Em “Novo agendamento”, confirme serviço, profissional, data, horário, preço e duração. Simule falha temporária e confira recuperação do rascunho e repetição explícita. Altere os termos no catálogo antes de confirmar e confira a nova confirmação. Verifique o foco ao abrir e fechar a modal e o bloqueio de fechamento durante o envio.
 - Use “Reagendar” em uma reserva e mude o serviço. Como proprietário, confira também a troca de profissional. Ao mover para outro dia, confira a confirmação e a saída da lista original. Com a modal aberta, altere a reserva em outra sessão de teste e confirme a opção de atualizar a Agenda diante da versão obsoleta.
+- Use “Cancelar” em uma reserva marcada. Confira a identificação do horário, a justificativa obrigatória e a permanência do registro com estado “Cancelado”. Simule falha temporária para conferir nova tentativa com a justificativa preservada.
 
 ### Validação local dos serviços do profissional
 
@@ -171,6 +172,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 - A migration `00024_appointment_reschedule_revisions.sql` preserva dados e históricos existentes. A alteração de `appointments` e a criação da chave composta bloqueiam a tabela durante a migration. O rollback bloqueia agendamentos e revisões e recusa a reversão se existir histórico de reagendamento.
 - A migration `00025_operational_agenda_index.sql` cria o índice da agenda diária em `appointments`. A construção permite leituras e adia escritas na tabela. A reversão remove apenas o índice.
 - A migration `00026_appointment_rescheduling_staff_actor.sql` acrescenta a referência de autoria interna em `appointment_reschedule_revisions` e preserva as revisões públicas. A alteração usa bloqueio da tabela. A reversão recusa a remoção quando houver revisões de membros da equipe.
+- A migration `00027_appointment_staff_state_changes.sql` acrescenta versões ao histórico de alterações internas de estado e preserva os registros do cliente e dos bloqueios. A alteração usa bloqueio da tabela. A reversão é recusada quando houver transições internas gravadas.
 - A migration `00020_schedule_block_edit_confirmations.sql` preserva os bloqueios e revisões existentes e inicializa cada versão a partir das revisões gravadas. O rollback recusa remover os dados de confirmações de edição já aplicadas.
 - A migration `00022_appointment_lookup_index.sql` acrescenta um índice parcial dos agendamentos `scheduled`. A construção permite leituras e adia escritas na tabela de agendamentos. O rollback remove apenas o índice.
 

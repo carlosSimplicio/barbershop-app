@@ -138,6 +138,26 @@ INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_
 SELECT canceled.establishment_id, canceled.id, canceled.client_id, sqlc.arg(changed_at), 'scheduled', 'canceled'
 FROM canceled;
 
+-- name: ApplyAgendaStateChange :execrows
+WITH updated AS (
+    UPDATE appointments AS reservation
+    SET state = sqlc.arg(new_state), schedule_version = reservation.schedule_version + 1
+    WHERE reservation.establishment_id = sqlc.arg(establishment_id) AND reservation.id = sqlc.arg(appointment_id)
+      AND reservation.state = sqlc.arg(previous_state) AND reservation.schedule_version = sqlc.arg(previous_version)
+    RETURNING reservation.establishment_id, reservation.id, reservation.state, reservation.schedule_version
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, changed_by, changed_at, reason,
+    previous_state, new_state, previous_schedule_version, new_schedule_version)
+SELECT updated.establishment_id, updated.id, sqlc.arg(changed_by), sqlc.arg(changed_at), sqlc.narg(reason),
+    sqlc.arg(previous_state), updated.state, sqlc.arg(previous_version), updated.schedule_version
+FROM updated;
+
+-- name: GetAgendaStateChange :one
+SELECT changed_by, reason, new_state, new_schedule_version
+FROM appointment_state_changes
+WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
+  AND previous_schedule_version = sqlc.arg(previous_version)::bigint;
+
 -- name: ListScheduledAppointmentImpact :many
 SELECT id
 FROM appointments
