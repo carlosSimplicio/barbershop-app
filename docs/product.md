@@ -188,8 +188,8 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - No cancelamento por bloqueio, somente o proprietário do estabelecimento ou o profissional responsável pode cancelar. Reservas que ainda estejam `scheduled` e sobreponham o bloqueio entram na decisão, inclusive quando já iniciadas. O histórico registra o bloqueio, a justificativa e os estados anterior e novo, preservando intervalo, cliente e valores originais.
 - O cliente só pode cancelar ou reagendar um agendamento `scheduled` antes de seu horário de início, considerando o fuso do estabelecimento.
 - Os limites configuráveis podem restringir ainda mais essa janela, mas nunca permitir ao cliente alterar um agendamento já iniciado ou passado.
-- O profissional pode marcar seus próprios agendamentos como `completed` ou `no_show`.
-- O proprietário pode marcar como `completed` ou `no_show` qualquer agendamento do estabelecimento.
+- Na Agenda, o profissional pode registrar “Não compareceu” em seus próprios agendamentos `scheduled` e o proprietário pode registrar a falta em qualquer agendamento `scheduled` do estabelecimento. A ação fica disponível a partir do instante exato do início previsto e exige acesso gravável. A reserva continua na lista no estado confirmado, com autor e instante no histórico.
+- A conclusão (`completed`) fica para a fase de operação financeira. O profissional poderá concluir seus próprios atendimentos e o proprietário poderá concluir os de todo o estabelecimento.
 - Depois que um agendamento entrar em `completed`, `canceled` ou `no_show`, clientes e profissionais não podem reverter nem trocar seu estado.
 - Somente o proprietário pode corrigir um estado final. Exija justificativa e preserve autor, data, estado anterior e novo no histórico de auditoria.
 - Uma correção para `completed` aplica as mesmas exigências de pagamento e gera receita e comissão na mesma transação. Uma correção que retire `completed` reverte esses efeitos como correção interna, sem representar reembolso.

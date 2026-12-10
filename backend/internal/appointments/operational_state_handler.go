@@ -43,6 +43,27 @@ func (handler *AgendaHandler) PostCancellation(httpContext *gin.Context, id uuid
 	writeOperationalBooking(httpContext, http.StatusOK, result)
 }
 
+func (handler *AgendaHandler) PostNoShow(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	_, reference, err := readAgendaStateFields(httpContext, id, 1)
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
+		Reference: reference, State: "no_show",
+	})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
 func readAgendaStateFields(httpContext *gin.Context, id uuid.UUID, fieldCount int) (map[string]json.RawMessage, agendaAppointmentReference, error) {
 	mediaType, _, err := mime.ParseMediaType(httpContext.GetHeader("Content-Type"))
 	if err != nil || mediaType != "application/json" || httpContext.Request.URL.RawQuery != "" || id == uuid.Nil {

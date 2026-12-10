@@ -1,0 +1,168 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { AgendaWorkspace } from "./agenda-workspace";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const reload = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/components/session/auth-provider/auth-provider", () => ({
+  useAuthSession: () => ({ reload }),
+}));
+
+const date = "2027-01-04";
+const timeZone = "America/Sao_Paulo";
+const appointment = {
+  id: "appointment",
+  professional_id: "professional",
+  professional_name: "Lu",
+  service_id: "service",
+  service_name: "Corte",
+  client_name: "Cliente fictício",
+  starts_at: `${date}T12:00:00Z`,
+  ends_at: `${date}T12:30:00Z`,
+  state: "scheduled",
+  version: "1",
+};
+const agenda = {
+  date,
+  time_zone: timeZone,
+  appointments: [appointment],
+  has_more: false,
+  limit: 20,
+  offset: 0,
+  can_write: true,
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+test("exige justificativa e mantém a reserva na Agenda depois do cancelamento confirmado", async () => {
+  const attempts: unknown[] = [];
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (_, init) => {
+      if (init?.method === "POST") {
+        attempts.push(JSON.parse(String(init.body)));
+        if (attempts.length === 1)
+          return json(
+            { code: "internal_error", request_id: "test", message: "Erro." },
+            503,
+          );
+        return json({
+          appointment: { ...appointment, state: "canceled", version: "2" },
+          time_zone: timeZone,
+          terms: { price_cents: 1200, duration_minutes: 30 },
+        });
+      }
+      return json(agenda);
+    });
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Cliente fictício/,
+    }),
+  );
+  const modal = within(
+    screen.getByRole("dialog", { name: "Cancelar agendamento" }),
+  );
+  const submit = modal.getByRole("button", { name: "Confirmar" });
+  expect(submit).toBeDisabled();
+  const reason = modal.getByLabelText("Justificativa");
+  fireEvent.change(reason, {
+    target: { value: "Pedido recebido pela equipe" },
+  });
+  fireEvent.click(submit);
+  expect(
+    await modal.findByText("Não foi possível cancelar o agendamento."),
+  ).toBeInTheDocument();
+  expect(reason).toHaveValue("Pedido recebido pela equipe");
+  fireEvent.click(submit);
+  expect(await modal.findByText("Agendamento cancelado")).toBeInTheDocument();
+  expect(attempts).toEqual([
+    { version: "1", reason: "Pedido recebido pela equipe" },
+    { version: "1", reason: "Pedido recebido pela equipe" },
+  ]);
+  expect(
+    fetcher.mock.calls.filter(([url]) =>
+      String(url).endsWith("/appointment/cancellation"),
+    ),
+  ).toHaveLength(2);
+  fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Cliente fictício")).toBeInTheDocument();
+  expect(screen.getByText("Cancelado")).toBeInTheDocument();
+});
+
+test("libera o não comparecimento quando chega o início e aplica o estado confirmado", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(`${date}T11:59:59Z`));
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(agenda))
+    .mockResolvedValueOnce(
+      json({
+        appointment: { ...appointment, state: "no_show", version: "2" },
+        time_zone: timeZone,
+        terms: { price_cents: 1200, duration_minutes: 30 },
+      }),
+    );
+  await act(async () => {
+    render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  });
+  expect(screen.getByText(appointment.client_name)).toBeVisible();
+  const action = { name: /Não compareceu.*Cliente fictício/ };
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  fireEvent.click(screen.getByRole("button", action));
+  const modal = within(
+    screen.getByRole("dialog", { name: "Registrar não comparecimento" }),
+  );
+  expect(modal.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(modal.getByText("Não comparecimento registrado")).toBeVisible();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "/api/v1/appointments/appointment/no-show",
+    expect.objectContaining({ method: "POST", body: '{"version":"1"}' }),
+  );
+  fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Não compareceu")).toBeVisible();
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+});
+
+test("mantém a reserva iniciada consultável sem liberar o registro de falta em modo somente leitura", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(appointment.ends_at));
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({ ...agenda, can_write: false }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(await screen.findByText(appointment.client_name)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Não compareceu/ }),
+  ).not.toBeInTheDocument();
+});
+
+test("reavalia a hora de início quando a janela volta ao foco", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(`${date}T11:55:00Z`));
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(agenda));
+  await act(async () => {
+    render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  });
+  const action = { name: /Não compareceu.*Cliente fictício/ };
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+  vi.setSystemTime(new Date(`${date}T12:05:00Z`));
+  fireEvent.focus(window);
+  expect(screen.getByRole("button", action)).toBeEnabled();
+});
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}

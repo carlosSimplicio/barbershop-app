@@ -31,8 +31,8 @@ import { bookingLocalDate } from "@/lib/establishment/public-booking";
 import type { Professional } from "@/lib/professionals/professionals-api";
 
 import { AgendaBookingModal } from "./agenda-booking-modal";
-import { AgendaCancelModal } from "./agenda-cancel-modal";
 import { AgendaProfessionalFilter } from "./agenda-professional-filter";
+import { AgendaStateModal, type AgendaStateAction } from "./agenda-state-modal";
 import styles from "./agenda-workspace.module.css";
 
 type AgendaRead =
@@ -48,8 +48,10 @@ type AgendaEditor = {
   timeZone: string;
 } & (
   | { kind: "booking"; date: string; origin?: AgendaAppointment }
-  | { kind: "cancellation"; origin: AgendaAppointment }
+  | { kind: "state"; action: AgendaStateAction; origin: AgendaAppointment }
 );
+
+const maximumTimerDelay = 2 ** 31 - 1;
 
 export function AgendaEntry() {
   const { state } = useAuthSession();
@@ -84,6 +86,7 @@ export function AgendaWorkspace({
   const [defaultDate, setDefaultDate] = useState("");
   const [editor, setEditor] = useState<AgendaEditor>();
   const [readOnly, setReadOnly] = useState(false);
+  const [clock, setClock] = useState(Date.now);
   const bookingTrigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
   const [read, setRead] = useState<{
@@ -92,6 +95,45 @@ export function AgendaWorkspace({
   }>();
   const current = read?.query === query ? read.result : undefined;
   const page = current?.status === "success" ? current.page : undefined;
+  const canWrite = !!page?.can_write && !readOnly;
+  const nextScheduledStart = canWrite
+    ? page?.appointments.reduce((next, appointment) => {
+        const start = Date.parse(appointment.starts_at);
+        return appointment.state === "scheduled" && start > clock
+          ? Math.min(next, start)
+          : next;
+      }, Infinity)
+    : undefined;
+
+  useEffect(() => {
+    if (
+      nextScheduledStart === undefined ||
+      !Number.isFinite(nextScheduledStart)
+    )
+      return;
+    const delay = Math.min(
+      maximumTimerDelay,
+      Math.max(0, nextScheduledStart - Date.now()),
+    );
+    const timeout = setTimeout(() => setClock(Date.now()), delay);
+    return () => clearTimeout(timeout);
+  }, [clock, nextScheduledStart]);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    function updateClock() {
+      setClock(Date.now());
+    }
+    function updateVisibleClock() {
+      if (document.visibilityState === "visible") updateClock();
+    }
+    window.addEventListener("focus", updateClock);
+    document.addEventListener("visibilitychange", updateVisibleClock);
+    return () => {
+      window.removeEventListener("focus", updateClock);
+      document.removeEventListener("visibilitychange", updateVisibleClock);
+    };
+  }, [canWrite]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -153,7 +195,6 @@ export function AgendaWorkspace({
 
   if (current?.status === "unauthorized") return null;
 
-  const canWrite = !!page?.can_write && !readOnly;
   const formatters = page ? agendaTimeFormatters(page.time_zone) : undefined;
 
   function acceptBooking(booking: AgendaBooking) {
@@ -284,7 +325,8 @@ export function AgendaWorkspace({
                 onClick={(event) => {
                   bookingTrigger.current = event.currentTarget;
                   setEditor({
-                    kind: "cancellation",
+                    kind: "state",
+                    action: "cancellation",
                     timeZone: page.time_zone,
                     origin: item,
                   });
@@ -292,6 +334,25 @@ export function AgendaWorkspace({
               >
                 Cancelar
               </Button>
+              {start.getTime() <= clock ? (
+                <Button
+                  variant="secondary"
+                  aria-haspopup="dialog"
+                  aria-label={`Não compareceu: ${item.client_name}, ${formatters.time.format(start)}`}
+                  disabled={!!editor}
+                  onClick={(event) => {
+                    bookingTrigger.current = event.currentTarget;
+                    setEditor({
+                      kind: "state",
+                      action: "no-show",
+                      timeZone: page.time_zone,
+                      origin: item,
+                    });
+                  }}
+                >
+                  Não compareceu
+                </Button>
+              ) : null}
             </div>
           ) : undefined
         }
@@ -354,9 +415,10 @@ export function AgendaWorkspace({
           onConfirmed={acceptBooking}
         />
       ) : null}
-      {editor?.kind === "cancellation" ? (
-        <AgendaCancelModal
+      {editor?.kind === "state" ? (
+        <AgendaStateModal
           {...dialogProps}
+          action={editor.action}
           origin={editor.origin}
           timeZone={editor.timeZone}
           onConfirmed={acceptStateChange}

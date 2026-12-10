@@ -531,6 +531,12 @@ type OperationalCancellationInput struct {
 	Version string `json:"version"`
 }
 
+// OperationalNoShowInput defines model for OperationalNoShowInput.
+type OperationalNoShowInput struct {
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
 // OperationalReschedulingInput defines model for OperationalReschedulingInput.
 type OperationalReschedulingInput struct {
 	ExpectedDurationMinutes int32 `json:"expected_duration_minutes"`
@@ -1120,6 +1126,9 @@ type PostOperationalAppointmentJSONRequestBody = PublicAppointmentInput
 // PostOperationalCancellationJSONRequestBody defines body for PostOperationalCancellation for application/json ContentType.
 type PostOperationalCancellationJSONRequestBody = OperationalCancellationInput
 
+// PostOperationalNoShowJSONRequestBody defines body for PostOperationalNoShow for application/json ContentType.
+type PostOperationalNoShowJSONRequestBody = OperationalNoShowInput
+
 // PostOperationalReschedulingJSONRequestBody defines body for PostOperationalRescheduling for application/json ContentType.
 type PostOperationalReschedulingJSONRequestBody = OperationalReschedulingInput
 
@@ -1339,6 +1348,9 @@ type ServerInterface interface {
 	// PostOperationalCancellation Cancela um agendamento pelo painel com justificativa
 	// (POST /appointments/{appointment_id}/cancellation)
 	PostOperationalCancellation(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalNoShow Registra não comparecimento a partir do início previsto
+	// (POST /appointments/{appointment_id}/no-show)
+	PostOperationalNoShow(c *gin.Context, appointmentId openapi_types.UUID)
 	// PostOperationalRescheduling Reagenda uma reserva pelo painel
 	// (POST /appointments/{appointment_id}/reschedule)
 	PostOperationalRescheduling(c *gin.Context, appointmentId openapi_types.UUID)
@@ -1641,6 +1653,31 @@ func (siw *ServerInterfaceWrapper) PostOperationalCancellation(c *gin.Context) {
 	}
 
 	siw.Handler.PostOperationalCancellation(c, appointmentId)
+}
+
+// PostOperationalNoShow operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalNoShow(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalNoShow(c, appointmentId)
 }
 
 // PostOperationalRescheduling operation middleware
@@ -2706,6 +2743,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
 	router.POST(options.BaseURL+"/appointments", wrapper.PostOperationalAppointment)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/cancellation", wrapper.PostOperationalCancellation)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/no-show", wrapper.PostOperationalNoShow)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)
 	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
 	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)

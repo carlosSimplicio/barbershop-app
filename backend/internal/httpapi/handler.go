@@ -133,6 +133,10 @@ func (handler *Handler) PostOperationalCancellation(httpContext *gin.Context, ap
 	handler.agenda.PostCancellation(httpContext, appointmentID)
 }
 
+func (handler *Handler) PostOperationalNoShow(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostNoShow(httpContext, appointmentID)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }

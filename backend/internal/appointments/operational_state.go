@@ -20,6 +20,8 @@ type agendaStateChange struct {
 	Reason    *string
 }
 
+var errAgendaAppointmentNotStarted = errors.New("appointment has not started")
+
 func (service *AgendaService) cancel(ctx context.Context, principal auth.Principal, reference agendaAppointmentReference, justification string) (agendaBookingConfirmation, error) {
 	reason, err := NormalizeCancellationReason(justification)
 	if err != nil {
@@ -93,6 +95,11 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 	if reservation.State != "scheduled" {
 		return errReschedulingVersionChanged
 	}
+	if change.State == "no_show" {
+		if err := validateNoShowTime(reservation.StartsAt.Time, at); err != nil {
+			return err
+		}
+	}
 	written, err := queries.ApplyAgendaStateChange(ctx, db.ApplyAgendaStateChangeParams{
 		EstablishmentID: tenant, AppointmentID: reservation.ID, ChangedBy: actor, ChangedAt: dbTime(at),
 		PreviousVersion: pgtype.Int8{Int64: reservation.ScheduleVersion, Valid: true},
@@ -104,6 +111,13 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 	}
 	if written != 1 {
 		return errReschedulingVersionChanged
+	}
+	return nil
+}
+
+func validateNoShowTime(start, at time.Time) error {
+	if at.Before(start) {
+		return errAgendaAppointmentNotStarted
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ export type AgendaReschedulingInput =
   components["schemas"]["OperationalReschedulingInput"];
 export type AgendaCancellationInput =
   components["schemas"]["OperationalCancellationInput"];
+export type AgendaNoShowInput = components["schemas"]["OperationalNoShowInput"];
 export type AgendaAvailability =
   components["schemas"]["PublicReschedulingAvailabilityResponse"];
 
@@ -96,9 +97,25 @@ export function cancelAgendaBooking(
   );
 }
 
+export function markAgendaNoShow(
+  id: string,
+  input: AgendaNoShowInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/no-show`,
+    input,
+    signal,
+  );
+}
+
 function postBooking(
   path: `/api/v1/${string}`,
-  input: AgendaBookingInput | AgendaReschedulingInput | AgendaCancellationInput,
+  input:
+    | AgendaBookingInput
+    | AgendaReschedulingInput
+    | AgendaCancellationInput
+    | AgendaNoShowInput,
   signal: AbortSignal,
 ) {
   return apiFetch<AgendaBooking>(path, {

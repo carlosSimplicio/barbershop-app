@@ -13,6 +13,7 @@ import {
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import {
   cancelAgendaBooking,
+  markAgendaNoShow,
   type AgendaAppointment,
 } from "@/lib/appointments/agenda-api";
 import {
@@ -22,7 +23,10 @@ import {
 
 import styles from "./agenda-workspace.module.css";
 
-type AgendaCancelModalProps = {
+export type AgendaStateAction = "cancellation" | "no-show";
+
+type AgendaStateModalProps = {
+  action: AgendaStateAction;
   origin: AgendaAppointment;
   timeZone: string;
   canWrite: boolean;
@@ -35,9 +39,29 @@ type AgendaCancelModalProps = {
   onRefreshAgenda: () => void;
 };
 
-type CancellationResult = "error" | "stale" | "confirmed";
+type StateChangeResult = "error" | "stale" | "not-started" | "confirmed";
 
-export function AgendaCancelModal({
+const stateActions = {
+  cancellation: {
+    title: "Cancelar agendamento",
+    success: "Agendamento cancelado",
+    error: "Não foi possível cancelar o agendamento.",
+    stale: "Carregue a versão atual para cancelar.",
+    pending: "Cancelando…",
+    expectedState: "canceled",
+  },
+  "no-show": {
+    title: "Registrar não comparecimento",
+    success: "Não comparecimento registrado",
+    error: "Não foi possível registrar o não comparecimento.",
+    stale: "Carregue a versão atual para registrar o não comparecimento.",
+    pending: "Registrando…",
+    expectedState: "no_show",
+  },
+} as const;
+
+export function AgendaStateModal({
+  action,
   origin,
   timeZone,
   canWrite,
@@ -48,16 +72,17 @@ export function AgendaCancelModal({
   onReadOnly,
   onSessionRefused,
   onRefreshAgenda,
-}: AgendaCancelModalProps) {
+}: AgendaStateModalProps) {
   const [reason, setReason] = useState("");
-  const [outcome, setOutcome] = useState<CancellationResult>();
+  const [outcome, setOutcome] = useState<StateChangeResult>();
   const { begin, submitting, isPending } = useMutationRequest();
+  const details = stateActions[action];
+  const requiresReason = action === "cancellation";
   const canConfirm =
     canWrite &&
     !submitting &&
     outcome !== "stale" &&
-    reason.trim().length > 0 &&
-    !reason.includes("\0");
+    (!requiresReason || (reason.trim().length > 0 && !reason.includes("\0")));
   const format = agendaTimeFormatters(timeZone);
   const start = new Date(origin.starts_at);
 
@@ -72,11 +97,14 @@ export function AgendaCancelModal({
     if (!request) return;
     try {
       setOutcome(undefined);
-      const result = await cancelAgendaBooking(
-        origin.id,
-        { version: origin.version, reason },
-        request.signal,
-      );
+      const version = origin.version;
+      const result = requiresReason
+        ? await cancelAgendaBooking(
+            origin.id,
+            { version, reason },
+            request.signal,
+          )
+        : await markAgendaNoShow(origin.id, { version }, request.signal);
       if (request.signal.aborted) return;
       if (
         result.status === 401 ||
@@ -88,6 +116,13 @@ export function AgendaCancelModal({
       }
       if (result.state === "error" && result.error.code === "read_only") {
         onReadOnly();
+        return;
+      }
+      if (
+        result.state === "error" &&
+        result.error.code === "appointment_not_started"
+      ) {
+        setOutcome("not-started");
         return;
       }
       if (
@@ -104,7 +139,7 @@ export function AgendaCancelModal({
         result.status === 200 &&
         isAgendaAppointment(result.data?.appointment) &&
         result.data.appointment.id === origin.id &&
-        result.data.appointment.state === "canceled"
+        result.data.appointment.state === details.expectedState
       ) {
         setOutcome("confirmed");
         setReason("");
@@ -122,7 +157,7 @@ export function AgendaCancelModal({
   return (
     <Modal
       open
-      title="Cancelar agendamento"
+      title={details.title}
       description={`${origin.client_name} · ${origin.service_name} · ${format.civilDate.format(start)} às ${format.time.format(start)}`}
       onClose={close}
       closeDisabled={submitting}
@@ -131,8 +166,8 @@ export function AgendaCancelModal({
     >
       {outcome === "confirmed" ? (
         <>
-          <Feedback variant="success" title="Agendamento cancelado">
-            A reserva continua no histórico da Agenda.
+          <Feedback variant="success" title={details.success}>
+            A reserva continua na lista de agendamentos.
           </Feedback>
           <ModalActions>
             <Button variant="secondary" onClick={close}>
@@ -145,24 +180,31 @@ export function AgendaCancelModal({
           onSubmit={(event) => void submit(event)}
           className={styles.bookingForm}
         >
-          <TextareaField
-            label="Justificativa"
-            value={reason}
-            disabled={submitting || !canWrite || outcome === "stale"}
-            onChange={(event) => setReason(event.currentTarget.value)}
-            required
-          />
+          {requiresReason ? (
+            <TextareaField
+              label="Justificativa"
+              value={reason}
+              disabled={submitting || !canWrite || outcome === "stale"}
+              onChange={(event) => setReason(event.currentTarget.value)}
+              required
+            />
+          ) : null}
           {!canWrite ? (
             <Feedback variant="warning" title="Modo somente leitura">
               O acesso do estabelecimento está expirado.
             </Feedback>
           ) : null}
           {outcome === "error" ? (
-            <Feedback
-              variant="error"
-              title="Não foi possível cancelar o agendamento."
-            >
+            <Feedback variant="error" title={details.error}>
               Confira os dados e tente novamente.
+            </Feedback>
+          ) : null}
+          {outcome === "not-started" ? (
+            <Feedback
+              variant="warning"
+              title="O agendamento ainda não começou."
+            >
+              Tente novamente a partir do horário de início.
             </Feedback>
           ) : null}
           {outcome === "stale" ? (
@@ -175,7 +217,7 @@ export function AgendaCancelModal({
                 </Button>
               }
             >
-              Carregue a versão atual para cancelar.
+              {details.stale}
             </Feedback>
           ) : null}
           <ModalActions>
@@ -183,7 +225,7 @@ export function AgendaCancelModal({
               Voltar
             </Button>
             <Button type="submit" disabled={!canConfirm}>
-              {submitting ? "Cancelando…" : "Confirmar"}
+              {submitting ? details.pending : "Confirmar"}
             </Button>
           </ModalActions>
         </form>

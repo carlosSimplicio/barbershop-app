@@ -207,6 +207,8 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusNotFound, "appointment_not_found", "Agendamento não encontrado.")
 	case errors.Is(err, errReschedulingVersionChanged):
 		writeError(httpContext, http.StatusConflict, "appointment_changed", "Consulte a versão atual do agendamento e tente novamente.")
+	case errors.Is(err, errAgendaAppointmentNotStarted):
+		writeError(httpContext, http.StatusConflict, "appointment_not_started", "Aguarde o horário de início para registrar o não comparecimento.")
 	default:
 		slog.Error("operational_agenda_query_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível consultar a agenda.")
