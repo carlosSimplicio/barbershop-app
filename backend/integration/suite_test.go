@@ -331,7 +331,7 @@ func requiresTestCSRF(method, path string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		return false
 	}
-	if method == http.MethodPost && path == "/api/v1/appointments" {
+	if method == http.MethodPost && (path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/")) {
 		return true
 	}
 	return path == "/api/v1/services" || strings.HasPrefix(path, "/api/v1/services/") || path == "/api/v1/auth/logout" || path == "/api/v1/auth/password/change" || path == "/api/v1/establishment/settings" || path == "/api/v1/establishment/logo" || path == "/api/v1/professionals" || strings.HasPrefix(path, "/api/v1/professionals/")

@@ -21,7 +21,7 @@ INSERT INTO appointment_creation_operations (establishment_id, operation_key, ap
 VALUES ($1, $2, $3, $4);
 
 -- name: GetAppointmentReschedulingOperation :one
-SELECT appointment_id, client_id, new_version, request_digest
+SELECT appointment_id, client_id, new_version, request_digest, changed_by
 FROM appointment_reschedule_revisions
 WHERE establishment_id = $1 AND operation_key = $2;
 
@@ -65,9 +65,9 @@ INSERT INTO appointment_reschedule_revisions (
     establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,
     previous_version, new_version, previous_starts_at, previous_ends_at,
     previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
-    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes
+    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes, changed_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21);
 
 -- name: LockPublicBookingPair :one
 SELECT service.price_cents, service.duration_minutes, service.name AS service_name,
@@ -177,6 +177,12 @@ SELECT time_zone
 FROM establishments
 WHERE id = sqlc.arg(establishment_id);
 
+-- name: LockAgendaOwnerForWrite :one
+SELECT active, password_change_required, credential_version
+FROM users
+WHERE id = sqlc.arg(user_id) AND establishment_id = sqlc.arg(establishment_id) AND role = 'owner'
+FOR SHARE;
+
 -- name: ListOperationalAgenda :many
 SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name,
@@ -203,11 +209,19 @@ JOIN professionals AS professional
 ORDER BY reservation.starts_at, reservation.id;
 
 -- name: GetAgendaReservation :one
-SELECT id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
 FROM appointments
 WHERE establishment_id = sqlc.arg(establishment_id)
   AND id = sqlc.arg(appointment_id)
   AND (sqlc.narg(professional_id)::uuid IS NULL OR professional_id = sqlc.narg(professional_id));
+
+-- name: LockAgendaReservation :one
+SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND id = sqlc.arg(appointment_id)
+  AND (sqlc.narg(professional_id)::uuid IS NULL OR professional_id = sqlc.narg(professional_id))
+FOR UPDATE;
 
 -- name: GetAgendaBooking :one
 SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,

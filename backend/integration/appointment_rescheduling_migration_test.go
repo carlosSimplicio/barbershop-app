@@ -93,4 +93,30 @@ func TestAppointmentReschedulingMigrationPreservesHistoryAndTenantReferences(t *
 		Scan(&historyCount); err != nil || historyCount != 1 {
 		t.Fatalf("revision did not survive rejected rollback: count=%d err=%v", historyCount, err)
 	}
+
+	const staffActorVersion = 26
+	if err := goose.UpToContext(ctx, database, directory, staffActorVersion); err != nil {
+		t.Fatal(err)
+	}
+	var changedBy pgtype.UUID
+	if err := pool.QueryRow(ctx, "SELECT changed_by FROM appointment_reschedule_revisions WHERE appointment_id = $1", appointment).
+		Scan(&changedBy); err != nil || changedBy.Valid {
+		t.Fatalf("previous public revision gained a staff actor: actor=%v err=%v", changedBy, err)
+	}
+	setActor := func(id uuid.UUID) error {
+		_, err := pool.Exec(ctx, "UPDATE appointment_reschedule_revisions SET changed_by = $2 WHERE appointment_id = $1", appointment, id)
+		return err
+	}
+	assertAppointmentDatabaseError(t, setActor(other.professional), "23503")
+	if err := setActor(fixture.professional); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.DownToContext(ctx, database, directory, staffActorVersion-1); err == nil ||
+		!strings.Contains(err.Error(), "staff appointment reschedule revisions exist") {
+		t.Fatalf("rollback did not protect the staff actor: %v", err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT changed_by FROM appointment_reschedule_revisions WHERE appointment_id = $1", appointment).
+		Scan(&changedBy); err != nil || !changedBy.Valid || changedBy.Bytes != fixture.professional {
+		t.Fatalf("staff actor did not survive rejected rollback: actor=%v err=%v", changedBy, err)
+	}
 }

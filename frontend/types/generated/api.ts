@@ -467,6 +467,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reagenda uma reserva pelo painel
+         * @description O profissional altera somente as próprias reservas e mantém o profissional. O proprietário pode trocar o profissional da reserva.
+         */
+        post: operations["postOperationalRescheduling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1195,6 +1215,25 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalReschedulingInput: {
+            version: string;
+            /**
+             * Format: uuid
+             * @description UUID v4 aleatório que deve ser reutilizado para repetir a mesma tentativa.
+             */
+            operation_key: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: uuid */
+            service_id: string;
+            /** Format: date-time */
+            starts_at: string;
+            time_zone: string;
+            /** Format: int32 */
+            expected_price_cents: number;
+            /** Format: int32 */
+            expected_duration_minutes: number;
         };
         OperationalBookingConfirmation: {
             appointment: components["schemas"]["OperationalAgendaAppointment"];
@@ -2783,6 +2822,64 @@ export interface operations {
             };
             /** @description Reserva de origem alterada. Código appointment_changed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalRescheduling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalReschedulingInput"];
+            };
+        };
+        responses: {
+            /** @description Agendamento atualizado ou recuperado pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva fora do escopo ou destino indisponível */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Reserva modificada, destino indisponível ou mudança de fuso ou termos */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

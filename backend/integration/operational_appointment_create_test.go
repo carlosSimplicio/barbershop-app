@@ -195,6 +195,40 @@ func TestOperationalAppointmentRejectsAnInFlightProfessionalAfterCredentialChang
 	}
 }
 
+func TestOperationalAppointmentRejectsAnInFlightOwnerAfterCredentialChange(t *testing.T) {
+	fixture := newPublicBookingFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	gate, err := integrationPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Rollback(context.Background())
+	if _, err := gate.Exec(ctx, "SELECT id FROM users WHERE id = $1 FOR UPDATE", fixture.pair.professionalID); err != nil {
+		t.Fatal(err)
+	}
+	pending := startScheduleRequest(fixture.owner.client, operationalBookingRequest(t, ctx, fixture, fixture.input))
+	waitForBlockedDatabaseQuery(t, ctx, "LockProfessionalUser")
+	revokeAgendaOwner(t, ctx, gate, fixture.pair.establishmentID)
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertScheduleError(t, finishScheduleRequest(t, ctx, pending), http.StatusUnauthorized, "authentication_required")
+	fixture.assertPersisted(t, 0, 0, false)
+}
+
+func revokeAgendaOwner(t *testing.T, ctx context.Context, tx availabilityFixtureExecutor, tenant string) {
+	t.Helper()
+	if _, err := tx.Exec(ctx, "UPDATE users SET credential_version = credential_version + 1 WHERE establishment_id = $1 AND role = 'owner'", tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions AS session SET revoked_at = now()
+		FROM users AS account WHERE session.user_id = account.id AND account.establishment_id = $1
+		  AND account.role = 'owner' AND session.revoked_at IS NULL`, tenant); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func operationalBookingRequest(t *testing.T, ctx context.Context, fixture publicBookingFixture, input map[string]any) *http.Request {
 	t.Helper()
 	request := fixture.start(t, ctx, input)

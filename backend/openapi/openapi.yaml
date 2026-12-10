@@ -1342,6 +1342,65 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/reschedule:
+    post:
+      operationId: postOperationalRescheduling
+      summary: Reagenda uma reserva pelo painel
+      description: O profissional altera somente as próprias reservas e mantém o profissional. O proprietário pode trocar o profissional da reserva.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalReschedulingInput"
+      responses:
+        "200":
+          description: Agendamento atualizado ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva fora do escopo ou destino indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Reserva modificada, destino indisponível ou mudança de fuso ou termos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingConflictResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -2966,6 +3025,38 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalReschedulingInput:
+      type: object
+      additionalProperties: false
+      required: [version, operation_key, professional_id, service_id, starts_at, time_zone, expected_price_cents, expected_duration_minutes]
+      properties:
+        version:
+          type: string
+        operation_key:
+          type: string
+          format: uuid
+          description: UUID v4 aleatório que deve ser reutilizado para repetir a mesma tentativa.
+        professional_id:
+          type: string
+          format: uuid
+        service_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        time_zone:
+          type: string
+        expected_price_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 9999999
+        expected_duration_minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
     OperationalBookingConfirmation:
       type: object
       additionalProperties: false

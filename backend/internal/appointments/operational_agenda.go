@@ -55,6 +55,7 @@ type agendaStore interface {
 	readAgendaOptions(context.Context, uuid.UUID, uuid.NullUUID) (BookingOptions, error)
 	readAgendaAvailability(context.Context, uuid.UUID, uuid.NullUUID, agendaAvailabilityQuery, func() time.Time) (ReschedulingAvailability, error)
 	createAgendaAppointment(context.Context, agendaBookingScope, CreateInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
+	rescheduleAgendaAppointment(context.Context, agendaBookingScope, ReschedulingInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 }
 
 type AgendaService struct {

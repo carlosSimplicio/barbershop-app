@@ -27,6 +27,7 @@ type agendaBookingConfirmation struct {
 
 type agendaBookingScope struct {
 	Tenant               uuid.UUID
+	Actor                uuid.UUID
 	RestrictProfessional bool
 	CredentialVersion    int64
 }
@@ -35,6 +36,10 @@ func (service *AgendaService) create(ctx context.Context, principal auth.Princip
 	tenant, _, err := resolveAgendaScope(principal, uuid.NullUUID{UUID: input.ProfessionalID, Valid: true})
 	if err != nil {
 		return agendaBookingConfirmation{}, err
+	}
+	actor, err := uuid.Parse(principal.UserID)
+	if err != nil {
+		return agendaBookingConfirmation{}, errAgendaForbidden
 	}
 	// Stable encoding and a separate domain bind a replay to the original staff identity and request.
 	request, err := json.Marshal([]any{tenant, principal.UserID, principal.Role, input.ServiceID, input.ProfessionalID,
@@ -45,7 +50,7 @@ func (service *AgendaService) create(ctx context.Context, principal auth.Princip
 	}
 	digest := service.keys.Key(agendaCreationDigestDomain, string(request))
 	scope := agendaBookingScope{
-		Tenant: tenant, RestrictProfessional: principal.Role == "professional", CredentialVersion: principal.CredentialVersion,
+		Tenant: tenant, Actor: actor, RestrictProfessional: principal.Role == "professional", CredentialVersion: principal.CredentialVersion,
 	}
 	return service.store.createAgendaAppointment(ctx, scope, input, digest, service.now, service.access.RequireWriteWithStore)
 }
@@ -64,9 +69,8 @@ func (store *PostgresStore) createAgendaAppointment(ctx context.Context, scope a
 		if err != nil {
 			return err
 		}
-		// A deactivation or password reset may commit while the request waits for the user lock.
-		if scope.RestrictProfessional && (!account.Active || account.CredentialVersion != scope.CredentialVersion) {
-			return errAgendaStalePrincipal
+		if err := validateAgendaWriteActor(ctx, queries, tenant, scope, account); err != nil {
+			return err
 		}
 		establishment, err := queries.LockEstablishmentOperationalWrite(ctx, tenant)
 		if err != nil {
@@ -97,6 +101,30 @@ func (store *PostgresStore) createAgendaAppointment(ctx context.Context, scope a
 		return requireWrite(ctx, scope.Tenant.String(), accessStore)
 	})
 	return result, err
+}
+
+// Recheck credentials after the professional locks and before locking the establishment.
+// Password recovery and deactivation can commit while an authorized request is waiting.
+func validateAgendaWriteActor(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, scope agendaBookingScope, professional db.LockProfessionalUserRow) error {
+	if scope.RestrictProfessional {
+		if !professional.Active || professional.CredentialVersion != scope.CredentialVersion {
+			return errAgendaStalePrincipal
+		}
+		return nil
+	}
+	owner, err := queries.LockAgendaOwnerForWrite(ctx, db.LockAgendaOwnerForWriteParams{
+		EstablishmentID: tenant, UserID: dbUUID(scope.Actor),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errAgendaStalePrincipal
+	}
+	if err != nil {
+		return err
+	}
+	if !owner.Active || owner.PasswordChangeRequired || owner.CredentialVersion != scope.CredentialVersion {
+		return errAgendaStalePrincipal
+	}
+	return nil
 }
 
 func writeAgendaBooking(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, establishment db.LockEstablishmentOperationalWriteRow, input CreateInput, digest []byte, now func() time.Time) (agendaBookingConfirmation, error) {

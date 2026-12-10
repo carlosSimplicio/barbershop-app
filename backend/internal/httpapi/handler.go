@@ -125,6 +125,10 @@ func (handler *Handler) GetOperationalAvailability(httpContext *gin.Context, par
 	handler.agenda.GetAvailability(httpContext, parameters)
 }
 
+func (handler *Handler) PostOperationalRescheduling(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostRescheduling(httpContext, appointmentID)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }

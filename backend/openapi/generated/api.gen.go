@@ -522,6 +522,20 @@ type OperationalBookingConfirmation struct {
 	TimeZone    string                       `json:"time_zone"`
 }
 
+// OperationalReschedulingInput defines model for OperationalReschedulingInput.
+type OperationalReschedulingInput struct {
+	ExpectedDurationMinutes int32 `json:"expected_duration_minutes"`
+	ExpectedPriceCents      int32 `json:"expected_price_cents"`
+
+	// OperationKey UUID v4 aleatório que deve ser reutilizado para repetir a mesma tentativa.
+	OperationKey   openapi_types.UUID `json:"operation_key"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+	ServiceId      openapi_types.UUID `json:"service_id"`
+	StartsAt       time.Time          `json:"starts_at"`
+	TimeZone       string             `json:"time_zone"`
+	Version        string             `json:"version"`
+}
+
 // PasswordRecoveryRequest defines model for PasswordRecoveryRequest.
 type PasswordRecoveryRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -1094,6 +1108,9 @@ type GetServicesParams struct {
 // PostOperationalAppointmentJSONRequestBody defines body for PostOperationalAppointment for application/json ContentType.
 type PostOperationalAppointmentJSONRequestBody = PublicAppointmentInput
 
+// PostOperationalReschedulingJSONRequestBody defines body for PostOperationalRescheduling for application/json ContentType.
+type PostOperationalReschedulingJSONRequestBody = OperationalReschedulingInput
+
 // PostAuthEmailConfirmationJSONRequestBody defines body for PostAuthEmailConfirmation for application/json ContentType.
 type PostAuthEmailConfirmationJSONRequestBody = EmailConfirmationRequest
 
@@ -1307,6 +1324,9 @@ type ServerInterface interface {
 	// GetOperationalBookingOptions Consulta as combinações disponíveis para agendar no painel
 	// (GET /appointments/options)
 	GetOperationalBookingOptions(c *gin.Context)
+	// PostOperationalRescheduling Reagenda uma reserva pelo painel
+	// (POST /appointments/{appointment_id}/reschedule)
+	PostOperationalRescheduling(c *gin.Context, appointmentId openapi_types.UUID)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário
 	// (POST /auth/email-confirmation)
 	PostAuthEmailConfirmation(c *gin.Context)
@@ -1581,6 +1601,31 @@ func (siw *ServerInterfaceWrapper) GetOperationalBookingOptions(c *gin.Context) 
 	}
 
 	siw.Handler.GetOperationalBookingOptions(c)
+}
+
+// PostOperationalRescheduling operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalRescheduling(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalRescheduling(c, appointmentId)
 }
 
 // PostAuthEmailConfirmation operation middleware
@@ -2620,6 +2665,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 
 	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
 	router.POST(options.BaseURL+"/appointments", wrapper.PostOperationalAppointment)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)
 	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
 	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)

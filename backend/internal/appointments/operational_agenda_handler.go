@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/httpserver"
 	"barbershop-app/backend/internal/platform/pagination"
 	api "barbershop-app/backend/openapi/generated"
@@ -84,10 +85,54 @@ func (handler *AgendaHandler) PostAppointment(httpContext *gin.Context) {
 		writeCreationError(httpContext, err)
 		return
 	}
-	httpContext.JSON(http.StatusCreated, api.OperationalBookingConfirmation{
+	writeOperationalBooking(httpContext, http.StatusCreated, result)
+}
+
+func writeOperationalBooking(httpContext *gin.Context, status int, result agendaBookingConfirmation) {
+	httpContext.JSON(status, api.OperationalBookingConfirmation{
 		Appointment: agendaAppointmentResponse(result.Appointment), TimeZone: result.TimeZone,
 		Terms: api.PublicAppointmentTerms{PriceCents: result.Terms.PriceCents, DurationMinutes: result.Terms.DurationMinutes},
 	})
+}
+
+func (handler *AgendaHandler) PostRescheduling(httpContext *gin.Context, appointmentID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	input, err := readAgendaReschedulingInput(httpContext, appointmentID)
+	if err != nil {
+		writeReschedulingError(httpContext, err)
+		return
+	}
+	result, err := handler.service.reschedule(httpContext.Request.Context(), principal, input)
+	switch {
+	case err == nil:
+		writeOperationalBooking(httpContext, http.StatusOK, result)
+	case errors.Is(err, entitlements.ErrReadOnly):
+		writeError(httpContext, http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura.")
+	case errors.Is(err, errAgendaForbidden), errors.Is(err, errAgendaAppointmentNotFound), errors.Is(err, errAgendaPairNotFound),
+		errors.Is(err, errReschedulingVersionChanged), errors.Is(err, errAgendaStalePrincipal):
+		writeAgendaError(httpContext, err)
+	default:
+		writeReschedulingError(httpContext, err)
+	}
+}
+
+func readAgendaReschedulingInput(httpContext *gin.Context, appointmentID uuid.UUID) (ReschedulingInput, error) {
+	if appointmentID == uuid.Nil {
+		return ReschedulingInput{}, errInvalidReschedulingRequest
+	}
+	fields, err := readReschedulingFields(httpContext, reschedulingConfirmationFieldCount-reschedulingReservationFieldCount)
+	if err != nil {
+		return ReschedulingInput{}, err
+	}
+	destination, err := readReschedulingTarget(fields, ReschedulingReservationInput{AppointmentID: appointmentID})
+	if err != nil {
+		return ReschedulingInput{}, err
+	}
+	return readReschedulingConfirmationFields(fields, destination)
 }
 
 func (handler *AgendaHandler) GetOptions(httpContext *gin.Context) {
@@ -148,6 +193,8 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errAgendaForbidden):
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode consultar esta agenda.")
+	case errors.Is(err, errAgendaStalePrincipal):
+		writeError(httpContext, http.StatusUnauthorized, "authentication_required", "Entre novamente para continuar.")
 	case errors.Is(err, errAgendaInvalidLimit):
 		writeAgendaFieldError(httpContext, "limit", "invalid_limit", fmt.Sprintf("Informe um limite entre %d e %d.", pagination.MinLimit, pagination.MaxLimit))
 	case errors.Is(err, errAgendaInvalidOffset):

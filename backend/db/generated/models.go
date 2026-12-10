@@ -51,6 +51,7 @@ type AppointmentRescheduleRevision struct {
 	NewProfessionalID       pgtype.UUID        `json:"new_professional_id"`
 	NewPriceCents           int32              `json:"new_price_cents"`
 	NewDurationMinutes      int32              `json:"new_duration_minutes"`
+	ChangedBy               pgtype.UUID        `json:"changed_by"`
 }
 
 type AppointmentStateChange struct {

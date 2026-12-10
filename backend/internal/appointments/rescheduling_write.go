@@ -53,7 +53,7 @@ func rescheduleInTransaction(ctx context.Context, tx pgx.Tx, slug string, input 
 		EstablishmentID: target.tenant, OperationKey: dbUUID(input.OperationKey),
 	})
 	if err == nil {
-		if operation.AppointmentID != current.ID || operation.ClientID != current.ClientID ||
+		if operation.ChangedBy.Valid || operation.AppointmentID != current.ID || operation.ClientID != current.ClientID ||
 			subtle.ConstantTimeCompare(digest, operation.RequestDigest) != 1 {
 			return ReschedulingConfirmation{}, ErrOperationConflict
 		}
@@ -116,7 +116,7 @@ func rescheduleInTransaction(ctx context.Context, tx pgx.Tx, slug string, input 
 	if current.ServiceID == service && current.ProfessionalID == professional && current.StartsAt.Time.Equal(slot.StartsAt) {
 		return ReschedulingConfirmation{}, errReschedulingUnchanged
 	}
-	version, err := writeReschedulingRevision(ctx, queries, target.tenant, current, input, terms, slot, at, digest)
+	version, err := writeReschedulingRevision(ctx, queries, target.tenant, reschedulingReservationFromRow(current), current.ClientID, pgtype.UUID{}, input, terms, slot, at, digest)
 	if err != nil {
 		return ReschedulingConfirmation{}, err
 	}
@@ -162,7 +162,7 @@ func lockPublicReschedulingTarget(ctx context.Context, tx pgx.Tx, queries *db.Qu
 	if err != nil {
 		return lockedReschedulingTarget{}, err
 	}
-	destinationActive, err := lockReschedulingProfessionals(ctx, queries, tenant, before.ProfessionalID.Bytes, input.ProfessionalID)
+	destination, err := lockReschedulingProfessionals(ctx, queries, tenant, before.ProfessionalID.Bytes, input.ProfessionalID)
 	if err != nil {
 		return lockedReschedulingTarget{}, err
 	}
@@ -192,35 +192,35 @@ func lockPublicReschedulingTarget(ctx context.Context, tx pgx.Tx, queries *db.Qu
 		return lockedReschedulingTarget{}, err
 	}
 	return lockedReschedulingTarget{
-		tenant: tenant, profile: currentProfile, reservation: current, previousProfessional: before.ProfessionalID, destinationActive: destinationActive,
+		tenant: tenant, profile: currentProfile, reservation: current, previousProfessional: before.ProfessionalID, destinationActive: destination.Active,
 	}, nil
 }
 
-func lockReschedulingProfessionals(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, original, destination uuid.UUID) (bool, error) {
+func lockReschedulingProfessionals(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, original, destination uuid.UUID) (db.LockProfessionalUserRow, error) {
 	professionals := []uuid.UUID{original}
 	if destination != original {
 		professionals = append(professionals, destination)
 		// Crossed swaps take the same user locks in the same order before the establishment.
 		slices.SortFunc(professionals, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	}
-	destinationActive := false
+	var destinationAccount db.LockProfessionalUserRow
 	for _, professional := range professionals {
 		user, err := queries.LockProfessionalUser(ctx, db.LockProfessionalUserParams{EstablishmentID: tenant, ID: dbUUID(professional)})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return false, err
+			return db.LockProfessionalUserRow{}, err
 		}
-		if professional == destination {
-			destinationActive = err == nil && user.Active
+		if professional == destination && err == nil {
+			destinationAccount = user
 		}
 	}
-	return destinationActive, nil
+	return destinationAccount, nil
 }
 
-func writeReschedulingRevision(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, previous db.GetPublicReschedulingReservationRow, input ReschedulingInput, terms BookingTerms, slot availability.Slot, at time.Time, digest []byte) (int64, error) {
+func writeReschedulingRevision(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, previous ReschedulingReservation, clientID, changedBy pgtype.UUID, input ReschedulingInput, terms BookingTerms, slot availability.Slot, at time.Time, digest []byte) (int64, error) {
 	service, professional := dbUUID(input.ServiceID), dbUUID(input.ProfessionalID)
 	start, end := dbTime(slot.StartsAt), dbTime(slot.EndsAt)
 	version, err := queries.RescheduleAppointment(ctx, db.RescheduleAppointmentParams{
-		EstablishmentID: tenant, AppointmentID: previous.ID, ClientID: previous.ClientID, PreviousVersion: previous.ScheduleVersion,
+		EstablishmentID: tenant, AppointmentID: dbUUID(previous.ID), ClientID: clientID, PreviousVersion: previous.Version,
 		ServiceID: service, ProfessionalID: professional, StartsAt: start, EndsAt: end,
 		PriceCents: terms.PriceCents, DurationMinutes: terms.DurationMinutes,
 	})
@@ -235,10 +235,10 @@ func writeReschedulingRevision(ctx context.Context, queries *db.Queries, tenant 
 		return 0, err
 	}
 	err = queries.RecordAppointmentReschedule(ctx, db.RecordAppointmentRescheduleParams{
-		EstablishmentID: tenant, AppointmentID: previous.ID, ClientID: previous.ClientID, ChangedAt: dbTime(at),
-		OperationKey: dbUUID(input.OperationKey), RequestDigest: digest, PreviousVersion: previous.ScheduleVersion, NewVersion: version,
-		PreviousStartsAt: previous.StartsAt, PreviousEndsAt: previous.EndsAt,
-		PreviousServiceID: previous.ServiceID, PreviousProfessionalID: previous.ProfessionalID,
+		EstablishmentID: tenant, AppointmentID: dbUUID(previous.ID), ClientID: clientID, ChangedAt: dbTime(at), ChangedBy: changedBy,
+		OperationKey: dbUUID(input.OperationKey), RequestDigest: digest, PreviousVersion: previous.Version, NewVersion: version,
+		PreviousStartsAt: dbTime(previous.StartsAt), PreviousEndsAt: dbTime(previous.EndsAt),
+		PreviousServiceID: dbUUID(previous.ServiceID), PreviousProfessionalID: dbUUID(previous.ProfessionalID),
 		PreviousPriceCents: previous.PriceCents, PreviousDurationMinutes: previous.DurationMinutes,
 		NewStartsAt: start, NewEndsAt: end, NewServiceID: service, NewProfessionalID: professional,
 		NewPriceCents: terms.PriceCents, NewDurationMinutes: terms.DurationMinutes,
