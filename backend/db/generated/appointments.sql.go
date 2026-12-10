@@ -109,10 +109,10 @@ WITH canceled AS (
     WHERE appointment.establishment_id = $2
       AND appointment.id = $3
       AND appointment.state = 'scheduled'
-    RETURNING appointment.id, appointment.establishment_id, appointment.client_id
+    RETURNING appointment.id, appointment.establishment_id, appointment.client_id, appointment.schedule_version
 )
-INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state)
-SELECT canceled.establishment_id, canceled.id, canceled.client_id, $1, 'scheduled', 'canceled'
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state, public_schedule_version)
+SELECT canceled.establishment_id, canceled.id, canceled.client_id, $1, 'scheduled', 'canceled', canceled.schedule_version
 FROM canceled
 `
 
@@ -233,7 +233,7 @@ func (q *Queries) GetAgendaReservation(ctx context.Context, arg GetAgendaReserva
 }
 
 const getAgendaStateChange = `-- name: GetAgendaStateChange :one
-SELECT changed_by, reason, new_state, new_schedule_version
+SELECT changed_by, reason, previous_state, new_state, new_schedule_version
 FROM appointment_state_changes
 WHERE establishment_id = $1 AND appointment_id = $2
   AND previous_schedule_version = $3::bigint
@@ -248,6 +248,7 @@ type GetAgendaStateChangeParams struct {
 type GetAgendaStateChangeRow struct {
 	ChangedBy          pgtype.UUID `json:"changed_by"`
 	Reason             pgtype.Text `json:"reason"`
+	PreviousState      string      `json:"previous_state"`
 	NewState           string      `json:"new_state"`
 	NewScheduleVersion pgtype.Int8 `json:"new_schedule_version"`
 }
@@ -258,6 +259,7 @@ func (q *Queries) GetAgendaStateChange(ctx context.Context, arg GetAgendaStateCh
 	err := row.Scan(
 		&i.ChangedBy,
 		&i.Reason,
+		&i.PreviousState,
 		&i.NewState,
 		&i.NewScheduleVersion,
 	)
@@ -423,6 +425,7 @@ SELECT EXISTS (
     WHERE establishment_id = $1
       AND appointment_id = $2
       AND client_id = $3
+      AND public_schedule_version = $4::bigint
 )
 `
 
@@ -430,10 +433,16 @@ type HasPublicAppointmentCancellationParams struct {
 	EstablishmentID pgtype.UUID `json:"establishment_id"`
 	AppointmentID   pgtype.UUID `json:"appointment_id"`
 	ClientID        pgtype.UUID `json:"client_id"`
+	ScheduleVersion int64       `json:"schedule_version"`
 }
 
 func (q *Queries) HasPublicAppointmentCancellation(ctx context.Context, arg HasPublicAppointmentCancellationParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasPublicAppointmentCancellation, arg.EstablishmentID, arg.AppointmentID, arg.ClientID)
+	row := q.db.QueryRow(ctx, hasPublicAppointmentCancellation,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+		arg.ClientID,
+		arg.ScheduleVersion,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

@@ -7,6 +7,7 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/entitlements"
 
 	"github.com/google/uuid"
@@ -15,9 +16,10 @@ import (
 )
 
 type agendaStateChange struct {
-	Reference agendaAppointmentReference
-	State     string
-	Reason    *string
+	Reference  agendaAppointmentReference
+	State      string
+	Reason     *string
+	Correction bool
 }
 
 var errAgendaAppointmentNotStarted = errors.New("appointment has not started")
@@ -33,6 +35,9 @@ func (service *AgendaService) cancel(ctx context.Context, principal auth.Princip
 }
 
 func (service *AgendaService) changeState(ctx context.Context, principal auth.Principal, input agendaStateChange) (agendaBookingConfirmation, error) {
+	if input.Correction && principal.Role != "owner" {
+		return agendaBookingConfirmation{}, errAgendaForbidden
+	}
 	tenant, _, err := resolveAgendaScope(principal, uuid.NullUUID{})
 	if err != nil {
 		return agendaBookingConfirmation{}, err
@@ -60,7 +65,7 @@ func (store *PostgresStore) changeAgendaState(ctx context.Context, scope agendaB
 		if err := requireWrite(ctx, scope.Tenant.String(), accessStore); err != nil {
 			return err
 		}
-		if err := applyAgendaStateChange(ctx, queries, tenant, actor, target.reservation, input, now()); err != nil {
+		if err := applyAgendaStateChange(ctx, queries, tenant, actor, target, input, now); err != nil {
 			return err
 		}
 		if err := requireWrite(ctx, scope.Tenant.String(), accessStore); err != nil {
@@ -72,7 +77,8 @@ func (store *PostgresStore) changeAgendaState(ctx context.Context, scope agendaB
 	return result, err
 }
 
-func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, change agendaStateChange, at time.Time) error {
+func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, target lockedAgendaWriteTarget, change agendaStateChange, now func() time.Time) error {
+	reservation := target.reservation
 	var reason pgtype.Text
 	if change.Reason != nil {
 		reason = pgtype.Text{String: *change.Reason, Valid: true}
@@ -85,18 +91,27 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err == nil && previous.ChangedBy == actor && previous.Reason == reason &&
+		if err == nil && canChangeFrom(previous.PreviousState, change.Correction) && previous.ChangedBy == actor && previous.Reason == reason &&
 			previous.NewState == change.State && reservation.State == change.State &&
 			previous.NewScheduleVersion.Valid && previous.NewScheduleVersion.Int64 == reservation.ScheduleVersion {
 			return nil
 		}
 		return errReschedulingVersionChanged
 	}
-	if reservation.State != "scheduled" {
+	if !canChangeFrom(reservation.State, change.Correction) {
 		return errReschedulingVersionChanged
 	}
+	if reservation.State == change.State {
+		return nil
+	}
+	at := now()
 	if change.State == "no_show" {
 		if err := validateNoShowTime(reservation.StartsAt.Time, at); err != nil {
+			return err
+		}
+	}
+	if change.State == "scheduled" {
+		if err := validateAgendaRestoration(ctx, queries, tenant, target, at); err != nil {
 			return err
 		}
 	}
@@ -106,11 +121,53 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		PreviousState:   reservation.State, NewState: change.State,
 		Reason: reason,
 	})
+	if isScheduledOccupationConflict(err) {
+		return ErrSlotUnavailable
+	}
 	if err != nil {
 		return err
 	}
 	if written != 1 {
 		return errReschedulingVersionChanged
+	}
+	if change.State == "scheduled" && !reservation.StartsAt.Time.After(now()) {
+		return ErrSlotUnavailable
+	}
+	return nil
+}
+
+func canChangeFrom(state string, correction bool) bool {
+	if correction {
+		return state == "canceled" || state == "no_show"
+	}
+	return state == "scheduled"
+}
+
+func validateAgendaRestoration(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, target lockedAgendaWriteTarget, at time.Time) error {
+	reservation := target.reservation
+	if !reservation.StartsAt.Time.After(at) || !target.destination.Active {
+		return ErrSlotUnavailable
+	}
+	_, err := queries.LockPublicBookingPair(ctx, db.LockPublicBookingPairParams{
+		EstablishmentID: tenant, ProfessionalID: reservation.ProfessionalID, ServiceID: reservation.ServiceID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSlotUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	zone, err := time.LoadLocation(target.timeZone)
+	if err != nil {
+		return err
+	}
+	window := availability.NewBookingWindow(at, zone, nil, nil)
+	slot, free, err := checkBookingSlot(ctx, queries, tenant, reservation.ProfessionalID, window, reservation.StartsAt.Time, reservation.DurationMinutes, reservation.ID)
+	if err != nil {
+		return err
+	}
+	if !free || !slot.EndsAt.Equal(reservation.EndsAt.Time) {
+		return ErrSlotUnavailable
 	}
 	return nil
 }

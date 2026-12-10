@@ -1517,6 +1517,64 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/state-correction:
+    post:
+      operationId: postOperationalStateCorrection
+      summary: Corrige um cancelamento ou falta pelo proprietário
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalStateCorrectionInput"
+      responses:
+        "200":
+          description: Estado resultante da correção. Repetições e correções sem mudança não geram outro registro.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou ou não admite correção (appointment_changed), o início não chegou (appointment_not_started) ou o horário original não está livre para restauração (slot_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -3141,6 +3199,21 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalStateCorrectionInput:
+      type: object
+      additionalProperties: false
+      required: [version, target_state, reason]
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+        target_state:
+          type: string
+          enum: [scheduled, canceled, no_show]
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
     OperationalNoShowInput:
       type: object
       additionalProperties: false

@@ -160,6 +160,80 @@ test("reavalia a hora de início quando a janela volta ao foco", async () => {
   expect(screen.getByRole("button", action)).toBeEnabled();
 });
 
+test("confirma correções pelo proprietário e recarrega a Agenda quando a versão muda", async () => {
+  let current = { ...appointment, state: "canceled" };
+  const attempts: unknown[] = [];
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(`${date}T11:30:00Z`));
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, init) => {
+      if (String(url).startsWith("/api/v1/professionals")) {
+        return json({
+          items: [],
+          limit: 20,
+          offset: 0,
+          has_more: false,
+          can_write: true,
+        });
+      }
+      if (init?.method === "POST") {
+        attempts.push(JSON.parse(String(init.body)));
+        if (attempts.length === 1) {
+          current = { ...current, version: "2" };
+          return json(
+            {
+              code: "appointment_changed",
+              message: "Conflito",
+              request_id: "test",
+            },
+            409,
+          );
+        }
+        current = { ...current, state: "scheduled", version: "3" };
+        return json({
+          appointment: current,
+          time_zone: timeZone,
+          terms: { price_cents: 1200, duration_minutes: 30 },
+        });
+      }
+      return json({ ...agenda, appointments: [current] });
+    });
+  render(<AgendaWorkspace owner />);
+  const action = { name: /Corrigir estado de Cliente fictício/ };
+  async function openCorrection() {
+    fireEvent.click(await screen.findByRole("button", action));
+    const modal = within(
+      screen.getByRole("dialog", { name: "Corrigir estado do agendamento" }),
+    );
+    const submit = modal.getByRole("button", { name: "Confirmar" });
+    fireEvent.change(modal.getByLabelText("Novo estado"), {
+      target: { value: "scheduled" },
+    });
+    expect(submit).toBeDisabled();
+    fireEvent.change(modal.getByLabelText("Justificativa"), {
+      target: { value: "Estado conferido" },
+    });
+    fireEvent.click(submit);
+    return modal;
+  }
+  const stale = await openCorrection();
+  expect(await stale.findByText("O agendamento mudou.")).toBeVisible();
+  fireEvent.click(stale.getByRole("button", { name: "Atualizar agenda" }));
+  const saved = await openCorrection();
+  expect(await saved.findByText("Estado corrigido")).toBeVisible();
+  expect(attempts).toEqual([
+    { version: "1", target_state: "scheduled", reason: "Estado conferido" },
+    { version: "2", target_state: "scheduled", reason: "Estado conferido" },
+  ]);
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "/api/v1/appointments/appointment/state-correction",
+    expect.objectContaining({ method: "POST" }),
+  );
+  fireEvent.click(saved.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Agendado")).toBeVisible();
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+});
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,

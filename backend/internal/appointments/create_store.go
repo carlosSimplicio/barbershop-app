@@ -126,8 +126,7 @@ func persistBookedAppointment(ctx context.Context, queries *db.Queries, tenant, 
 		StartsAt: dbTime(slot.StartsAt), EndsAt: dbTime(slot.EndsAt), PriceCents: input.Expected.PriceCents, DurationMinutes: input.Expected.DurationMinutes, CreatedAt: dbTime(at),
 	})
 	if err != nil {
-		var postgresError *pgconn.PgError
-		if errors.As(err, &postgresError) && postgresError.ConstraintName == "appointments_scheduled_occupation" {
+		if isScheduledOccupationConflict(err) {
 			return db.InsertAppointmentRow{}, ErrSlotUnavailable
 		}
 		return db.InsertAppointmentRow{}, err
@@ -216,6 +215,11 @@ func confirmationFromRecord(id pgtype.UUID, start, end pgtype.Timestamptz, zone 
 }
 
 func dbUUID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+func isScheduledOccupationConflict(err error) bool {
+	var postgresError *pgconn.PgError
+	return errors.As(err, &postgresError) && postgresError.ConstraintName == "appointments_scheduled_occupation"
+}
 
 func dbTime(instant time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: instant, Valid: true}

@@ -521,6 +521,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/state-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Corrige um cancelamento ou falta pelo proprietário */
+        post: operations["postOperationalStateCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1249,6 +1266,14 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalStateCorrectionInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            /** @enum {string} */
+            target_state: "scheduled" | "canceled" | "no_show";
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
         };
         OperationalNoShowInput: {
             /** @description Versão exibida da reserva. */
@@ -3030,6 +3055,64 @@ export interface operations {
                 };
             };
             /** @description A reserva mudou, já está em estado final (appointment_changed) ou ainda não iniciou (appointment_not_started). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalStateCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalStateCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Estado resultante da correção. Repetições e correções sem mudança não geram outro registro. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou não admite correção (appointment_changed), o início não chegou (appointment_not_started) ou o horário original não está livre para restauração (slot_unavailable). */
             409: {
                 headers: {
                     [name: string]: unknown;

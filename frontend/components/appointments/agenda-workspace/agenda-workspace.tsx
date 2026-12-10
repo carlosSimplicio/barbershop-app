@@ -354,6 +354,27 @@ export function AgendaWorkspace({
                 </Button>
               ) : null}
             </div>
+          ) : owner &&
+            canWrite &&
+            page &&
+            (item.state === "canceled" || item.state === "no_show") ? (
+            <Button
+              variant="secondary"
+              aria-haspopup="dialog"
+              aria-label={`Corrigir estado de ${item.client_name}, ${formatters.time.format(start)}`}
+              disabled={!!editor}
+              onClick={(event) => {
+                bookingTrigger.current = event.currentTarget;
+                setEditor({
+                  kind: "state",
+                  action: "state-correction",
+                  timeZone: page.time_zone,
+                  origin: item,
+                });
+              }}
+            >
+              Corrigir estado
+            </Button>
           ) : undefined
         }
         status={{

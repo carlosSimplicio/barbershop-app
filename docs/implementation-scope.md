@@ -448,9 +448,10 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir ao profissional marcar `no_show` nos próprios agendamentos `scheduled` a partir do início previsto.
 - [x] Permitir ao proprietário marcar `no_show` nos agendamentos `scheduled` do estabelecimento a partir do início previsto.
 - [ ] Permitir concluir atendimentos na fase 7, com escopo profissional ou do estabelecimento conforme o papel.
-- [ ] Impedir cliente e profissional de reverter estados finais.
-- [ ] Permitir somente ao proprietário corrigir estados finais, com justificativa e auditoria.
-- [ ] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
+- [x] Impedir cliente e profissional de reverter estados finais.
+- [x] Permitir somente ao proprietário corrigir cancelamentos e faltas, com justificativa e auditoria.
+- [ ] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
+- [x] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
 - [ ] Preservar histórico de estados, horários, atores, datas e justificativas.
 - [ ] Alertar sobre agendamentos futuros ligados a serviço ou profissional desativado.
 

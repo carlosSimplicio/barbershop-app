@@ -123,6 +123,7 @@ SELECT EXISTS (
     WHERE establishment_id = sqlc.arg(establishment_id)
       AND appointment_id = sqlc.arg(appointment_id)
       AND client_id = sqlc.arg(client_id)
+      AND public_schedule_version = sqlc.arg(schedule_version)::bigint
 );
 
 -- name: CancelPublicAppointment :execrows
@@ -132,10 +133,10 @@ WITH canceled AS (
     WHERE appointment.establishment_id = sqlc.arg(establishment_id)
       AND appointment.id = sqlc.arg(appointment_id)
       AND appointment.state = 'scheduled'
-    RETURNING appointment.id, appointment.establishment_id, appointment.client_id
+    RETURNING appointment.id, appointment.establishment_id, appointment.client_id, appointment.schedule_version
 )
-INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state)
-SELECT canceled.establishment_id, canceled.id, canceled.client_id, sqlc.arg(changed_at), 'scheduled', 'canceled'
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state, public_schedule_version)
+SELECT canceled.establishment_id, canceled.id, canceled.client_id, sqlc.arg(changed_at), 'scheduled', 'canceled', canceled.schedule_version
 FROM canceled;
 
 -- name: ApplyAgendaStateChange :execrows
@@ -153,7 +154,7 @@ SELECT updated.establishment_id, updated.id, sqlc.arg(changed_by), sqlc.arg(chan
 FROM updated;
 
 -- name: GetAgendaStateChange :one
-SELECT changed_by, reason, new_state, new_schedule_version
+SELECT changed_by, reason, previous_state, new_state, new_schedule_version
 FROM appointment_state_changes
 WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
   AND previous_schedule_version = sqlc.arg(previous_version)::bigint;

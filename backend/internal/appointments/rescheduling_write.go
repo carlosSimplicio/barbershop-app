@@ -224,8 +224,7 @@ func writeReschedulingRevision(ctx context.Context, queries *db.Queries, tenant 
 		ServiceID: service, ProfessionalID: professional, StartsAt: start, EndsAt: end,
 		PriceCents: terms.PriceCents, DurationMinutes: terms.DurationMinutes,
 	})
-	var postgresError *pgconn.PgError
-	if errors.As(err, &postgresError) && postgresError.ConstraintName == "appointments_scheduled_occupation" {
+	if isScheduledOccupationConflict(err) {
 		return 0, ErrSlotUnavailable
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -245,6 +244,7 @@ func writeReschedulingRevision(ctx context.Context, queries *db.Queries, tenant 
 	})
 	// Requests for different appointments lock different rows, so a concurrent
 	// reuse of the same key is only detected by the revision primary key.
+	var postgresError *pgconn.PgError
 	if errors.As(err, &postgresError) && postgresError.ConstraintName == reschedulingRevisionKeyConstraint {
 		return 0, ErrOperationConflict
 	}

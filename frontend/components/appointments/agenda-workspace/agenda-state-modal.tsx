@@ -8,22 +8,28 @@ import {
   Feedback,
   Modal,
   ModalActions,
+  SelectField,
   TextareaField,
 } from "@/components/ui";
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import {
   cancelAgendaBooking,
+  correctAgendaState,
   markAgendaNoShow,
   type AgendaAppointment,
+  type AgendaStateCorrectionInput,
 } from "@/lib/appointments/agenda-api";
 import {
+  agendaStates,
   agendaTimeFormatters,
   isAgendaAppointment,
 } from "@/lib/appointments/agenda-display";
 
 import styles from "./agenda-workspace.module.css";
 
-export type AgendaStateAction = "cancellation" | "no-show";
+export type AgendaStateAction = "cancellation" | "no-show" | "state-correction";
+
+type AgendaCorrectionTarget = AgendaStateCorrectionInput["target_state"];
 
 type AgendaStateModalProps = {
   action: AgendaStateAction;
@@ -39,7 +45,14 @@ type AgendaStateModalProps = {
   onRefreshAgenda: () => void;
 };
 
-type StateChangeResult = "error" | "stale" | "not-started" | "confirmed";
+type StateChangeResult =
+  "error" | "stale" | "not-started" | "slot-unavailable" | "confirmed";
+
+const correctionTargets: readonly AgendaCorrectionTarget[] = [
+  "scheduled",
+  "canceled",
+  "no_show",
+];
 
 const stateActions = {
   cancellation: {
@@ -58,6 +71,14 @@ const stateActions = {
     pending: "Registrando…",
     expectedState: "no_show",
   },
+  "state-correction": {
+    title: "Corrigir estado do agendamento",
+    success: "Estado corrigido",
+    error: "Não foi possível corrigir o estado do agendamento.",
+    stale: "Carregue a versão atual antes de corrigir o estado.",
+    pending: "Corrigindo…",
+    expectedState: undefined,
+  },
 } as const;
 
 export function AgendaStateModal({
@@ -74,14 +95,17 @@ export function AgendaStateModal({
   onRefreshAgenda,
 }: AgendaStateModalProps) {
   const [reason, setReason] = useState("");
+  const [target, setTarget] = useState<AgendaCorrectionTarget>();
   const [outcome, setOutcome] = useState<StateChangeResult>();
   const { begin, submitting, isPending } = useMutationRequest();
   const details = stateActions[action];
-  const requiresReason = action === "cancellation";
+  const correction = action === "state-correction";
+  const requiresReason = action !== "no-show";
   const canConfirm =
     canWrite &&
     !submitting &&
     outcome !== "stale" &&
+    (!correction || !!target) &&
     (!requiresReason || (reason.trim().length > 0 && !reason.includes("\0")));
   const format = agendaTimeFormatters(timeZone);
   const start = new Date(origin.starts_at);
@@ -98,13 +122,28 @@ export function AgendaStateModal({
     try {
       setOutcome(undefined);
       const version = origin.version;
-      const result = requiresReason
-        ? await cancelAgendaBooking(
+      let operation;
+      switch (action) {
+        case "cancellation":
+          operation = cancelAgendaBooking(
             origin.id,
             { version, reason },
             request.signal,
-          )
-        : await markAgendaNoShow(origin.id, { version }, request.signal);
+          );
+          break;
+        case "no-show":
+          operation = markAgendaNoShow(origin.id, { version }, request.signal);
+          break;
+        case "state-correction":
+          if (!target) return;
+          operation = correctAgendaState(
+            origin.id,
+            { version, target_state: target, reason },
+            request.signal,
+          );
+          break;
+      }
+      const result = await operation;
       if (request.signal.aborted) return;
       if (
         result.status === 401 ||
@@ -127,6 +166,13 @@ export function AgendaStateModal({
       }
       if (
         result.state === "error" &&
+        result.error.code === "slot_unavailable"
+      ) {
+        setOutcome("slot-unavailable");
+        return;
+      }
+      if (
+        result.state === "error" &&
         ["appointment_not_found", "appointment_changed"].includes(
           result.error.code,
         )
@@ -139,7 +185,8 @@ export function AgendaStateModal({
         result.status === 200 &&
         isAgendaAppointment(result.data?.appointment) &&
         result.data.appointment.id === origin.id &&
-        result.data.appointment.state === details.expectedState
+        result.data.appointment.state ===
+          (correction ? target : details.expectedState)
       ) {
         setOutcome("confirmed");
         setReason("");
@@ -180,6 +227,32 @@ export function AgendaStateModal({
           onSubmit={(event) => void submit(event)}
           className={styles.bookingForm}
         >
+          {correction ? (
+            <SelectField
+              label="Novo estado"
+              value={target ?? ""}
+              disabled={submitting || !canWrite || outcome === "stale"}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setTarget(
+                  correctionTargets.find(
+                    (state) => state === value && state !== origin.state,
+                  ),
+                );
+                setOutcome(undefined);
+              }}
+              required
+            >
+              <option value="">Selecione</option>
+              {correctionTargets
+                .filter((state) => state !== origin.state)
+                .map((state) => (
+                  <option key={state} value={state}>
+                    {agendaStates[state]}
+                  </option>
+                ))}
+            </SelectField>
+          ) : null}
           {requiresReason ? (
             <TextareaField
               label="Justificativa"
@@ -205,6 +278,14 @@ export function AgendaStateModal({
               title="O agendamento ainda não começou."
             >
               Tente novamente a partir do horário de início.
+            </Feedback>
+          ) : null}
+          {outcome === "slot-unavailable" ? (
+            <Feedback
+              variant="warning"
+              title="O horário original está indisponível."
+            >
+              A restauração exige um horário futuro e disponível.
             </Feedback>
           ) : null}
           {outcome === "stale" ? (

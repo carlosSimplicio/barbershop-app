@@ -67,6 +67,7 @@ type AppointmentStateChange struct {
 	ClientID                pgtype.UUID        `json:"client_id"`
 	PreviousScheduleVersion pgtype.Int8        `json:"previous_schedule_version"`
 	NewScheduleVersion      pgtype.Int8        `json:"new_schedule_version"`
+	PublicScheduleVersion   pgtype.Int8        `json:"public_schedule_version"`
 }
 
 type AuthLoginAttempt struct {

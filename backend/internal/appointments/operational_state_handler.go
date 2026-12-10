@@ -21,13 +21,12 @@ func (handler *AgendaHandler) PostCancellation(httpContext *gin.Context, id uuid
 		return
 	}
 	fields, reference, err := readAgendaStateFields(httpContext, id, 2)
-	var reason string
 	if err != nil {
 		writeAppointmentRequestError(httpContext, err)
 		return
 	}
-	// The decoder replaces malformed UTF-8 rather than returning an error.
-	if !utf8.Valid(fields["reason"]) || json.Unmarshal(fields["reason"], &reason) != nil {
+	reason := readAgendaStateReason(fields["reason"])
+	if reason == "" {
 		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa do cancelamento.")
 		return
 	}
@@ -62,6 +61,46 @@ func (handler *AgendaHandler) PostNoShow(httpContext *gin.Context, id uuid.UUID)
 		return
 	}
 	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
+func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, reference, err := readAgendaStateFields(httpContext, id, 3)
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	var state string
+	if json.Unmarshal(fields["target_state"], &state) != nil || (state != "scheduled" && state != "canceled" && state != "no_show") {
+		writeAgendaFieldError(httpContext, "target_state", "invalid_state", "Selecione um estado disponível para correção.")
+		return
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateReason(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da correção.")
+		return
+	}
+	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
+		Reference: reference, State: state, Reason: &reason, Correction: true,
+	})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
+func readAgendaStateReason(raw json.RawMessage) string {
+	var reason string
+	// The decoder replaces malformed UTF-8 rather than returning an error.
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &reason) != nil {
+		return ""
+	}
+	return reason
 }
 
 func readAgendaStateFields(httpContext *gin.Context, id uuid.UUID, fieldCount int) (map[string]json.RawMessage, agendaAppointmentReference, error) {

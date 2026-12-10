@@ -76,22 +76,43 @@ func (e HealthResponseStatus) Valid() bool {
 
 // Defines values for OperationalAgendaAppointmentState.
 const (
-	Canceled  OperationalAgendaAppointmentState = "canceled"
-	Completed OperationalAgendaAppointmentState = "completed"
-	NoShow    OperationalAgendaAppointmentState = "no_show"
-	Scheduled OperationalAgendaAppointmentState = "scheduled"
+	OperationalAgendaAppointmentStateCanceled  OperationalAgendaAppointmentState = "canceled"
+	OperationalAgendaAppointmentStateCompleted OperationalAgendaAppointmentState = "completed"
+	OperationalAgendaAppointmentStateNoShow    OperationalAgendaAppointmentState = "no_show"
+	OperationalAgendaAppointmentStateScheduled OperationalAgendaAppointmentState = "scheduled"
 )
 
 // Valid indicates whether the value is a known member of the OperationalAgendaAppointmentState enum.
 func (e OperationalAgendaAppointmentState) Valid() bool {
 	switch e {
-	case Canceled:
+	case OperationalAgendaAppointmentStateCanceled:
 		return true
-	case Completed:
+	case OperationalAgendaAppointmentStateCompleted:
 		return true
-	case NoShow:
+	case OperationalAgendaAppointmentStateNoShow:
 		return true
-	case Scheduled:
+	case OperationalAgendaAppointmentStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalStateCorrectionInputTargetState.
+const (
+	OperationalStateCorrectionInputTargetStateCanceled  OperationalStateCorrectionInputTargetState = "canceled"
+	OperationalStateCorrectionInputTargetStateNoShow    OperationalStateCorrectionInputTargetState = "no_show"
+	OperationalStateCorrectionInputTargetStateScheduled OperationalStateCorrectionInputTargetState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the OperationalStateCorrectionInputTargetState enum.
+func (e OperationalStateCorrectionInputTargetState) Valid() bool {
+	switch e {
+	case OperationalStateCorrectionInputTargetStateCanceled:
+		return true
+	case OperationalStateCorrectionInputTargetStateNoShow:
+		return true
+	case OperationalStateCorrectionInputTargetStateScheduled:
 		return true
 	default:
 		return false
@@ -550,6 +571,19 @@ type OperationalReschedulingInput struct {
 	TimeZone       string             `json:"time_zone"`
 	Version        string             `json:"version"`
 }
+
+// OperationalStateCorrectionInput defines model for OperationalStateCorrectionInput.
+type OperationalStateCorrectionInput struct {
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason      string                                     `json:"reason"`
+	TargetState OperationalStateCorrectionInputTargetState `json:"target_state"`
+
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalStateCorrectionInputTargetState defines model for OperationalStateCorrectionInput.TargetState.
+type OperationalStateCorrectionInputTargetState string
 
 // PasswordRecoveryRequest defines model for PasswordRecoveryRequest.
 type PasswordRecoveryRequest struct {
@@ -1132,6 +1166,9 @@ type PostOperationalNoShowJSONRequestBody = OperationalNoShowInput
 // PostOperationalReschedulingJSONRequestBody defines body for PostOperationalRescheduling for application/json ContentType.
 type PostOperationalReschedulingJSONRequestBody = OperationalReschedulingInput
 
+// PostOperationalStateCorrectionJSONRequestBody defines body for PostOperationalStateCorrection for application/json ContentType.
+type PostOperationalStateCorrectionJSONRequestBody = OperationalStateCorrectionInput
+
 // PostAuthEmailConfirmationJSONRequestBody defines body for PostAuthEmailConfirmation for application/json ContentType.
 type PostAuthEmailConfirmationJSONRequestBody = EmailConfirmationRequest
 
@@ -1354,6 +1391,9 @@ type ServerInterface interface {
 	// PostOperationalRescheduling Reagenda uma reserva pelo painel
 	// (POST /appointments/{appointment_id}/reschedule)
 	PostOperationalRescheduling(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalStateCorrection Corrige um cancelamento ou falta pelo proprietário
+	// (POST /appointments/{appointment_id}/state-correction)
+	PostOperationalStateCorrection(c *gin.Context, appointmentId openapi_types.UUID)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário
 	// (POST /auth/email-confirmation)
 	PostAuthEmailConfirmation(c *gin.Context)
@@ -1703,6 +1743,31 @@ func (siw *ServerInterfaceWrapper) PostOperationalRescheduling(c *gin.Context) {
 	}
 
 	siw.Handler.PostOperationalRescheduling(c, appointmentId)
+}
+
+// PostOperationalStateCorrection operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalStateCorrection(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalStateCorrection(c, appointmentId)
 }
 
 // PostAuthEmailConfirmation operation middleware
@@ -2745,6 +2810,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/appointments/:appointment_id/cancellation", wrapper.PostOperationalCancellation)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/no-show", wrapper.PostOperationalNoShow)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/state-correction", wrapper.PostOperationalStateCorrection)
 	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
 	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)

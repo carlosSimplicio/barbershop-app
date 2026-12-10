@@ -33,10 +33,7 @@ func TestAppointmentReschedulingMigrationPreservesHistoryAndTenantReferences(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := queries.CancelPublicAppointment(ctx, db.CancelPublicAppointmentParams{
-		EstablishmentID: pgtype.UUID{Bytes: fixture.tenant, Valid: true}, AppointmentID: canceled,
-		ChangedAt: pgtype.Timestamptz{Time: start, Valid: true},
-	}); err != nil {
+	if _, err := pool.Exec(ctx, cancelPublicAppointmentBeforeVersionedHistory, fixture.tenant, canceled, start); err != nil {
 		t.Fatal(err)
 	}
 	if err := goose.UpToContext(ctx, database, directory, previousVersion+1); err != nil {
