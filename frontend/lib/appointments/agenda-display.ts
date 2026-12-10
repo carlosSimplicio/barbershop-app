@@ -1,4 +1,5 @@
 import { DEFAULT_PAGE_SIZE } from "@/lib/api/pagination";
+import { isBookingSlot, isRecord } from "@/lib/establishment/public-booking";
 import type { AgendaAppointment, AgendaPage, AgendaQuery } from "./agenda-api";
 
 export const agendaStates = {
@@ -13,7 +14,7 @@ export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
     !page ||
     !Number.isFinite(Date.parse(`${page.date}T00:00:00Z`)) ||
     (query.date && page.date !== query.date) ||
-    typeof page.time_zone !== "string" ||
+    !isAgendaTimeZone(page.time_zone) ||
     page.limit !== DEFAULT_PAGE_SIZE ||
     page.offset !== query.offset ||
     typeof page.has_more !== "boolean" ||
@@ -23,28 +24,40 @@ export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
   )
     return false;
 
+  return page.appointments.every(
+    (item) =>
+      isAgendaAppointment(item) &&
+      (!query.professionalId || item.professional_id === query.professionalId),
+  );
+}
+
+export function isAgendaTimeZone(value: unknown): value is string {
+  if (typeof value !== "string") return false;
   try {
-    new Intl.DateTimeFormat("pt-BR", { timeZone: page.time_zone });
+    new Intl.DateTimeFormat("pt-BR", { timeZone: value });
+    return true;
   } catch {
     return false;
   }
+}
 
-  return page.appointments.every(
-    (item) =>
-      item &&
-      [
-        item.id,
-        item.professional_id,
-        item.service_id,
-        item.client_name,
-        item.professional_name,
-        item.service_name,
-        item.version,
-      ].every((value) => typeof value === "string" && value.length > 0) &&
-      Number.isFinite(Date.parse(item.starts_at)) &&
-      Number.isFinite(Date.parse(item.ends_at)) &&
-      Object.hasOwn(agendaStates, item.state) &&
-      (!query.professionalId || item.professional_id === query.professionalId),
+export function isAgendaAppointment(
+  value: unknown,
+): value is AgendaAppointment {
+  if (!isRecord(value)) return false;
+  return (
+    [
+      value.id,
+      value.professional_id,
+      value.service_id,
+      value.client_name,
+      value.professional_name,
+      value.service_name,
+      value.version,
+    ].every((field) => typeof field === "string" && field.length > 0) &&
+    typeof value.state === "string" &&
+    Object.hasOwn(agendaStates, value.state) &&
+    isBookingSlot(value)
   );
 }
 

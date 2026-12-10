@@ -5,6 +5,18 @@ import type { components } from "@/types/generated/api";
 export type AgendaAppointment =
   components["schemas"]["OperationalAgendaAppointment"];
 export type AgendaPage = components["schemas"]["OperationalAgendaResponse"];
+export type AgendaBooking =
+  components["schemas"]["OperationalBookingConfirmation"];
+export type AgendaBookingInput =
+  components["schemas"]["PublicAppointmentInput"];
+export type AgendaAvailability =
+  components["schemas"]["PublicReschedulingAvailabilityResponse"];
+
+export type AgendaTarget = {
+  serviceId: string;
+  professionalId: string;
+  date: string;
+};
 
 export type AgendaQuery = {
   date?: string;
@@ -20,4 +32,39 @@ export function listAgenda(query: AgendaQuery, signal: AbortSignal) {
   if (query.date) params.set("date", query.date);
   if (query.professionalId) params.set("professional_id", query.professionalId);
   return apiFetch<AgendaPage>(`/api/v1/appointments?${params}`, { signal });
+}
+
+export function listAgendaOptions(signal: AbortSignal) {
+  return apiFetch<components["schemas"]["PublicBookingOptionsResponse"]>(
+    "/api/v1/appointments/options",
+    { signal },
+  );
+}
+
+export function getAgendaAvailability(
+  target: AgendaTarget,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    service_id: target.serviceId,
+    professional_id: target.professionalId,
+    date: target.date,
+  });
+  return apiFetch<AgendaAvailability>(
+    `/api/v1/appointments/availability?${params}`,
+    { signal },
+  );
+}
+
+export function createAgendaBooking(
+  input: AgendaBookingInput,
+  signal: AbortSignal,
+) {
+  return apiFetch<AgendaBooking>("/api/v1/appointments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    csrf: true,
+    body: JSON.stringify(input),
+    signal,
+  });
 }

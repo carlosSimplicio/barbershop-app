@@ -181,6 +181,361 @@ test("retira a lista e encaminha para a troca de senha quando a API exige", asyn
   expect(screen.queryByText("Cliente privado")).not.toBeInTheDocument();
 });
 
+test("repete o cadastro com a mesma chave e pede confirmação dos novos termos", async () => {
+  const professionalId = "1eb8ab91-eda6-49e1-9d9e-93f3cefbd354";
+  const serviceId = "4ea7c447-a264-4e75-9f6c-ad897253d719";
+  const created = {
+    ...agenda("Cliente interno", professionalId).appointments[0],
+    id: "ba77e58b-ede5-44e7-8a1c-4ebda3df9ebb",
+    service_id: serviceId,
+    state: "scheduled",
+    ends_at: "2027-10-31T00:45:00Z",
+  };
+  const submitted: Array<{
+    operation_key: string;
+    expected_price_cents: number;
+  }> = [];
+  const terms = { price_cents: 1500, duration_minutes: 30 };
+  let firstSubmission: ((response: Response) => void) | undefined;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = route(input);
+    if (url.pathname.endsWith("/options"))
+      return json({
+        time_zone: "Atlantic/Azores",
+        services: [
+          {
+            id: serviceId,
+            name: "Corte",
+            ...terms,
+            professionals: [{ id: professionalId, name: "Lu" }],
+          },
+        ],
+      });
+    if (url.pathname.endsWith("/availability"))
+      return json({
+        date: "2027-10-31",
+        time_zone: "Atlantic/Azores",
+        terms,
+        slots: [created],
+      });
+    if (init?.method === "POST") {
+      submitted.push(JSON.parse(String(init.body)));
+      if (submitted.length === 1)
+        return new Promise((resolve) => {
+          firstSubmission = resolve;
+        });
+      if (submitted.length === 2)
+        return json(
+          {
+            code: "terms_changed",
+            request_id: "test",
+            message: "Confira.",
+            current_terms: { ...terms, price_cents: 1800 },
+            slot_available: true,
+          },
+          409,
+        );
+      return json(
+        {
+          appointment: created,
+          terms: { ...terms, price_cents: 1800 },
+          time_zone: "Atlantic/Azores",
+        },
+        201,
+      );
+    }
+    return json({ ...agenda(), appointments: [], can_write: true });
+  });
+  render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
+  expect(
+    await screen.findByText("Nenhum agendamento neste dia."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
+  expect(
+    await screen.findByRole("option", { name: "Corte" }),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Serviço" }), {
+    target: { value: serviceId },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /00:15/ }));
+  fireEvent.change(screen.getByLabelText("Nome do cliente"), {
+    target: { value: "Cliente interno" },
+  });
+  fireEvent.change(screen.getByLabelText("Telefone"), {
+    target: { value: "11987654321" },
+  });
+  const save = screen.getByRole("button", { name: "Agendar" });
+  fireEvent.click(save);
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(submitted).toHaveLength(1);
+  await act(async () =>
+    firstSubmission?.(
+      json(
+        { code: "internal_error", request_id: "test", message: "Erro." },
+        503,
+      ),
+    ),
+  );
+  expect(
+    await screen.findByText("Não foi possível confirmar o agendamento."),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText("Nome do cliente")).toHaveValue(
+    "Cliente interno",
+  );
+  fireEvent.click(save);
+  expect(
+    await screen.findByText("Confira o preço e a duração atualizados."),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/18,00/)).toBeInTheDocument();
+  expect(submitted).toHaveLength(2);
+  expect(submitted[0].operation_key).toBe(submitted[1].operation_key);
+  fireEvent.click(save);
+  expect(await screen.findByText("Agendamento confirmado")).toBeInTheDocument();
+  expect(screen.getByText("Cliente interno")).toBeInTheDocument();
+  expect(submitted[2].expected_price_cents).toBe(1800);
+  expect(submitted[2].operation_key).not.toBe(submitted[1].operation_key);
+});
+
+test("ignora os horários de uma data anterior no formulário de cadastro", async () => {
+  const professionalId = "f6337390-13be-4cb7-a088-bbb071102954";
+  const serviceId = "1f5bc481-756f-425e-b5af-dfc103de1ba4";
+  const zone = "Atlantic/Azores";
+  const terms = { price_cents: 1500, duration_minutes: 30 };
+  let previous: ((result: Response) => void) | undefined;
+  let previousSignal: AbortSignal | null | undefined;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = route(input);
+    if (url.pathname.endsWith("/options"))
+      return json({
+        time_zone: zone,
+        services: [
+          {
+            id: serviceId,
+            name: "Corte",
+            ...terms,
+            professionals: [{ id: professionalId, name: "Lu" }],
+          },
+        ],
+      });
+    if (url.pathname.endsWith("/availability")) {
+      const date = url.searchParams.get("date");
+      if (date === "2027-10-31") {
+        previousSignal = init?.signal;
+        return new Promise((resolve) => {
+          previous = resolve;
+        });
+      }
+      return json({ date, time_zone: zone, terms, slots: [] });
+    }
+    return json({ ...agenda(), appointments: [], can_write: true });
+  });
+  render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
+  expect(
+    await screen.findByText("Nenhum agendamento neste dia."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
+  expect(
+    await screen.findByRole("option", { name: "Corte" }),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Serviço" }), {
+    target: { value: serviceId },
+  });
+  await waitFor(() => expect(previous).toBeDefined());
+  fireEvent.change(screen.getByLabelText("Data do agendamento"), {
+    target: { value: "2027-11-01" },
+  });
+  expect(
+    await screen.findByText("Nenhum horário disponível neste dia."),
+  ).toBeInTheDocument();
+  expect(previousSignal?.aborted).toBe(true);
+  await act(async () =>
+    previous?.(
+      json({
+        date: "2027-10-31",
+        time_zone: zone,
+        terms,
+        slots: [
+          {
+            starts_at: "2027-10-31T00:15:00Z",
+            ends_at: "2027-10-31T00:45:00Z",
+          },
+        ],
+      }),
+    ),
+  );
+  expect(
+    screen.queryByRole("button", { name: /00:15/ }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+});
+
+test("recarrega as opções se o fuso mudar e conserva o cliente no formulário", async () => {
+  const professionalId = "f6337390-13be-4cb7-a088-bbb071102954";
+  const serviceId = "1f5bc481-756f-425e-b5af-dfc103de1ba4";
+  const originalZone = "America/Sao_Paulo";
+  const currentZone = "Atlantic/Azores";
+  const terms = { price_cents: 1500, duration_minutes: 30 };
+  let optionsRequests = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = route(input);
+    if (url.pathname.endsWith("/options")) {
+      optionsRequests += 1;
+      return json({
+        time_zone: optionsRequests === 1 ? originalZone : currentZone,
+        services: [
+          {
+            id: serviceId,
+            name: "Corte",
+            ...terms,
+            professionals: [{ id: professionalId, name: "Lu" }],
+          },
+        ],
+      });
+    }
+    if (url.pathname.endsWith("/availability"))
+      return json({
+        date: "2027-10-31",
+        time_zone: currentZone,
+        terms,
+        slots: [
+          {
+            starts_at: "2027-10-31T00:15:00Z",
+            ends_at: "2027-10-31T00:45:00Z",
+          },
+        ],
+      });
+    return json({
+      ...agenda(),
+      time_zone: originalZone,
+      appointments: [],
+      can_write: true,
+    });
+  });
+  render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
+  expect(
+    await screen.findByText("Nenhum agendamento neste dia."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
+  expect(
+    await screen.findByRole("option", { name: "Corte" }),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Nome do cliente"), {
+    target: { value: "Rascunho" },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Serviço" }), {
+    target: { value: serviceId },
+  });
+  await waitFor(() => expect(optionsRequests).toBe(2));
+  expect(
+    await screen.findByRole("option", { name: "Corte" }),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText("Nome do cliente")).toHaveValue("Rascunho");
+  fireEvent.change(screen.getByRole("combobox", { name: "Serviço" }), {
+    target: { value: serviceId },
+  });
+  expect(
+    await screen.findByRole("button", { name: /00:15/ }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Horários no fuso Atlantic/Azores"),
+  ).toBeInTheDocument();
+});
+
+test("mostra o horário vigente se a reserva foi reagendada antes da repetição", async () => {
+  const professionalId = "f6337390-13be-4cb7-a088-bbb071102954";
+  const serviceId = "1f5bc481-756f-425e-b5af-dfc103de1ba4";
+  const zone = "Atlantic/Azores";
+  const terms = { price_cents: 1500, duration_minutes: 30 };
+  const attempts: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = route(input);
+    if (url.pathname.endsWith("/options"))
+      return json({
+        time_zone: zone,
+        services: [
+          {
+            id: serviceId,
+            name: "Corte",
+            ...terms,
+            professionals: [{ id: professionalId, name: "Lu" }],
+          },
+        ],
+      });
+    if (url.pathname.endsWith("/availability"))
+      return json({
+        date: "2027-10-31",
+        time_zone: zone,
+        terms,
+        slots: [
+          {
+            starts_at: "2027-10-31T00:15:00Z",
+            ends_at: "2027-10-31T00:45:00Z",
+          },
+        ],
+      });
+    if (init?.method === "POST") {
+      attempts.push(JSON.parse(String(init.body)).operation_key);
+      if (attempts.length === 1)
+        return json(
+          { code: "internal_error", request_id: "test", message: "Erro." },
+          503,
+        );
+      return json(
+        {
+          time_zone: zone,
+          terms,
+          appointment: {
+            ...agenda("Cliente interno", professionalId).appointments[0],
+            id: "ba77e58b-ede5-44e7-8a1c-4ebda3df9ebb",
+            service_id: serviceId,
+            version: "1",
+            state: "scheduled",
+            starts_at: "2027-11-01T14:00:00Z",
+            ends_at: "2027-11-01T14:30:00Z",
+          },
+        },
+        201,
+      );
+    }
+    return json({ ...agenda(), appointments: [], can_write: true });
+  });
+  render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
+  expect(
+    await screen.findByText("Nenhum agendamento neste dia."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
+  expect(
+    await screen.findByRole("option", { name: "Corte" }),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Serviço" }), {
+    target: { value: serviceId },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /00:15/ }));
+  fireEvent.change(screen.getByLabelText("Nome do cliente"), {
+    target: { value: "Cliente interno" },
+  });
+  fireEvent.change(screen.getByLabelText("Telefone"), {
+    target: { value: "11987654321" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Agendar" }));
+  expect(
+    await screen.findByText("Não foi possível confirmar o agendamento."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Agendar" }));
+  expect(
+    await screen.findByText(/01\/11\/2027.*13:00 GMT-01:00/),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("O horário foi alterado após a primeira confirmação."),
+  ).toBeInTheDocument();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toBe(attempts[1]);
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByLabelText("Data")).toHaveValue("2027-10-31");
+  expect(screen.getByText("Nenhum agendamento neste dia.")).toBeInTheDocument();
+});
+
 function route(input: RequestInfo | URL) {
   return new URL(String(input), "https://example.test");
 }

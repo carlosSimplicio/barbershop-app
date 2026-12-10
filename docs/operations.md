@@ -87,6 +87,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 
 - Em tela estreita, navegue por teclado até “Agenda”, selecione uma data e volte ao dia atual com “Hoje”. Como proprietário, filtre por um profissional inativo com registros históricos. Como profissional com senha definitiva, abra a Agenda pela área de sessão e confira apenas os próprios horários.
 - Verifique se o dia inicial e os horários seguem o fuso do estabelecimento, incluindo o deslocamento. Com trial expirado, confira o aviso de modo somente leitura e a consulta por data.
+- Em “Novo agendamento”, confirme serviço, profissional, data, horário, preço e duração. Simule falha temporária e confira recuperação do rascunho e repetição explícita. Altere os termos no catálogo antes de confirmar e confira a nova confirmação. Verifique o foco ao abrir e fechar a modal e o bloqueio de fechamento durante o envio.
 
 ### Validação local dos serviços do profissional
 

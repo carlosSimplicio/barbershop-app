@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import { OwnerPanelPage } from "@/components/session/owner-panel-shell/owner-panel-page";
@@ -17,6 +17,7 @@ import {
 import {
   listAgenda,
   type AgendaAppointment,
+  type AgendaBooking,
   type AgendaPage,
   type AgendaQuery,
 } from "@/lib/appointments/agenda-api";
@@ -26,8 +27,10 @@ import {
   isAgendaPage,
 } from "@/lib/appointments/agenda-display";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
+import { bookingLocalDate } from "@/lib/establishment/public-booking";
 import type { Professional } from "@/lib/professionals/professionals-api";
 
+import { AgendaCreateModal } from "./agenda-create-modal";
 import { AgendaProfessionalFilter } from "./agenda-professional-filter";
 import styles from "./agenda-workspace.module.css";
 
@@ -71,6 +74,10 @@ export function AgendaWorkspace({
   });
   const [selection, setSelection] = useState<Professional>();
   const [defaultDate, setDefaultDate] = useState("");
+  const [creationDate, setCreationDate] = useState<string>();
+  const [readOnly, setReadOnly] = useState(false);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
   const [read, setRead] = useState<{
     query: AgendaQuery;
     result: AgendaRead;
@@ -120,7 +127,47 @@ export function AgendaWorkspace({
 
   if (current?.status === "unauthorized") return null;
 
+  const canWrite = !!page?.can_write && !readOnly;
   const formatters = page ? agendaTimeFormatters(page.time_zone) : undefined;
+
+  function acceptBooking(booking: AgendaBooking) {
+    if (
+      !page ||
+      page.date !==
+        bookingLocalDate(
+          new Date(booking.appointment.starts_at),
+          booking.time_zone,
+        ) ||
+      (query.professionalId &&
+        booking.appointment.professional_id !== query.professionalId)
+    )
+      return;
+
+    if (page.offset !== FIRST_PAGE_OFFSET) {
+      setQuery((previous) => ({ ...previous, date: page.date }));
+      return;
+    }
+    const retained = page.appointments.filter(
+      (item) => item.id !== booking.appointment.id,
+    );
+    const ordered = [...retained, booking.appointment].sort(
+      (left, right) =>
+        Date.parse(left.starts_at) - Date.parse(right.starts_at) ||
+        left.id.localeCompare(right.id),
+    );
+    setRead({
+      query,
+      result: {
+        status: "success",
+        page: {
+          ...page,
+          appointments: ordered.slice(0, page.limit),
+          has_more: page.has_more || ordered.length > page.limit,
+        },
+      },
+    });
+  }
+
   function appointmentRow(item: AgendaAppointment) {
     if (!formatters) return null;
     const start = new Date(item.starts_at);
@@ -154,13 +201,44 @@ export function AgendaWorkspace({
       title="Agenda"
       description="Consulte os agendamentos por dia."
       actions={
-        owner ? undefined : (
-          <ActionLink href="/testes" variant="secondary">
-            Voltar
-          </ActionLink>
-        )
+        <div className={styles.pageActions}>
+          {!owner ? (
+            <ActionLink href="/testes" variant="secondary">
+              Voltar
+            </ActionLink>
+          ) : null}
+          <Button
+            ref={createButton}
+            disabled={!canWrite || !!creationDate}
+            aria-haspopup="dialog"
+            onClick={() => {
+              if (page && canWrite) setCreationDate(page.date);
+            }}
+          >
+            Novo agendamento
+          </Button>
+        </div>
       }
     >
+      {creationDate ? (
+        <AgendaCreateModal
+          date={creationDate}
+          professionalId={professionalId}
+          canWrite={canWrite}
+          triggerRef={createButton}
+          fallbackFocusRef={list}
+          onClose={() => setCreationDate(undefined)}
+          onConfirmed={acceptBooking}
+          onReadOnly={() => setReadOnly(true)}
+          onSessionRefused={(requiresPasswordChange) => {
+            setRead({ query, result: { status: "unauthorized" } });
+            if (requiresPasswordChange) {
+              void reload();
+              router.replace("/testes");
+            }
+          }}
+        />
+      ) : null}
       <div className={styles.filters}>
         <div className={styles.dateControls}>
           <TextField
@@ -204,13 +282,14 @@ export function AgendaWorkspace({
           />
         ) : null}
       </div>
-      {page && !page.can_write ? (
+      {readOnly || (page && !page.can_write) ? (
         <Feedback title="Modo somente leitura" variant="warning">
           Você pode consultar os agendamentos. O acesso do estabelecimento está
           expirado.
         </Feedback>
       ) : null}
       <RecordListPanel
+        ref={list}
         title="Agendamentos do dia"
         label="Agendamentos do dia"
         paginationLabel="Páginas da agenda"
