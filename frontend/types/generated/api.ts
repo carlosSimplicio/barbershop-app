@@ -736,6 +736,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/professionals/{professional_id}/deactivation-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conta os agendamentos futuros afetados pela desativação do profissional */
+        get: operations["getProfessionalDeactivationImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/deactivation": {
         parameters: {
             query?: never;
@@ -1047,6 +1064,10 @@ export interface components {
         UpdateProfessionalRequest: {
             /** @description Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado. */
             name: string;
+        };
+        DeactivationImpactResponse: {
+            /** Format: int64 */
+            affected_count: number;
         };
         ProfessionalResponse: {
             /** Format: uuid */
@@ -3666,6 +3687,42 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description Bloqueio encerrado. Código block_read_only. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getProfessionalDeactivationImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contagem para o proprietário das reservas scheduled que começam após o instante atual. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeactivationImpactResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Profissional ausente ou fora do estabelecimento */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

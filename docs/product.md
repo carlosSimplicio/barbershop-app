@@ -223,7 +223,8 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Desativar ou reativar serviço/profissional preserva os vínculos já configurados. A configuração de vínculos permanece permitida para cadastros inativos, mas não os ativa nem habilita novos agendamentos enquanto qualquer cadastro estiver inativo.
 - Ao remover uma associação entre profissional e serviço, impeça somente novos agendamentos para esse par e preserve agendamentos existentes.
 - Preserve referências e snapshots necessários para interpretar agenda e financeiro antigos.
-- Na agenda operacional, informe antes de desativar quantos agendamentos futuros serão afetados e exiba o alerta interno correspondente. A API do catálogo já permite ativar e desativar serviços. A entrega de agendamento público mostra a contagem de impacto na criação e edição de bloqueios.
+- Antes de desativar um profissional, a confirmação mostra quantos agendamentos `scheduled` ainda vão começar e ficam ligados ao cadastro inativo, inclusive quando são zero. O proprietário só confirma depois de receber a contagem e pode repetir a consulta em caso de falha.
+- A Agenda Operacional prevê a contagem antes da desativação de serviços e alertas internos para reservas futuras ligadas a itens inativos. A confirmação de bloqueios já informa o impacto na criação e na edição.
 - Agendamentos futuros continuam válidos; não os cancele automaticamente.
 - Exiba um alerta interno ao proprietário para tratamento manual, sem notificação externa.
 - Não use exclusão em cascata que remova agendamentos, atendimentos, comissões ou lançamentos.

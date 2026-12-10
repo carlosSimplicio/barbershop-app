@@ -29,6 +29,21 @@ FROM professionals AS p
 JOIN users AS u ON u.id = p.user_id AND u.establishment_id = p.establishment_id
 WHERE p.user_id = $1 AND p.establishment_id = $2 AND u.role = 'professional';
 
+-- name: CountProfessionalDeactivationImpact :one
+SELECT (
+    SELECT count(*) FROM appointments AS appointment
+    WHERE appointment.establishment_id = professional.establishment_id
+      AND appointment.professional_id = professional.user_id
+      AND appointment.state = 'scheduled'
+      AND appointment.starts_at > sqlc.arg(as_of)::timestamptz
+) AS affected_count
+FROM professionals AS professional
+JOIN users AS account
+  ON (account.id, account.establishment_id) = (professional.user_id, professional.establishment_id)
+WHERE professional.user_id = sqlc.arg(user_id)
+  AND professional.establishment_id = sqlc.arg(establishment_id)
+  AND account.role = 'professional';
+
 -- name: UpdateProfessionalName :one
 WITH professional_user AS MATERIALIZED (
     SELECT u.id, u.establishment_id, u.email, u.active

@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countProfessionalDeactivationImpact = `-- name: CountProfessionalDeactivationImpact :one
+SELECT (
+    SELECT count(*) FROM appointments AS appointment
+    WHERE appointment.establishment_id = professional.establishment_id
+      AND appointment.professional_id = professional.user_id
+      AND appointment.state = 'scheduled'
+      AND appointment.starts_at > $1::timestamptz
+) AS affected_count
+FROM professionals AS professional
+JOIN users AS account
+  ON (account.id, account.establishment_id) = (professional.user_id, professional.establishment_id)
+WHERE professional.user_id = $2
+  AND professional.establishment_id = $3
+  AND account.role = 'professional'
+`
+
+type CountProfessionalDeactivationImpactParams struct {
+	AsOf            pgtype.Timestamptz `json:"as_of"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+}
+
+func (q *Queries) CountProfessionalDeactivationImpact(ctx context.Context, arg CountProfessionalDeactivationImpactParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countProfessionalDeactivationImpact, arg.AsOf, arg.UserID, arg.EstablishmentID)
+	var affected_count int64
+	err := row.Scan(&affected_count)
+	return affected_count, err
+}
+
 const createProfessionalCredential = `-- name: CreateProfessionalCredential :exec
 INSERT INTO user_credentials (user_id, password_hash, created_at, updated_at)
 VALUES ($1, $2, $3, $3)

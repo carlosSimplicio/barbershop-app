@@ -68,6 +68,16 @@ export function updateProfessional(
   );
 }
 
+export function getProfessionalDeactivationImpact(
+  id: string,
+  signal: AbortSignal,
+) {
+  return apiFetch<components["schemas"]["DeactivationImpactResponse"]>(
+    `/api/v1/professionals/${encodeURIComponent(id)}/deactivation-impact`,
+    { signal },
+  );
+}
+
 export function deactivateProfessional(id: string, signal?: AbortSignal) {
   return apiFetch<Professional>(
     `/api/v1/professionals/${encodeURIComponent(id)}/deactivation`,

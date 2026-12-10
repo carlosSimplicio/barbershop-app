@@ -217,6 +217,10 @@ func (handler *Handler) PatchProfessional(httpContext *gin.Context, professional
 	handler.professionals.PatchProfessional(httpContext, professionalID)
 }
 
+func (handler *Handler) GetProfessionalDeactivationImpact(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.professionals.GetProfessionalDeactivationImpact(httpContext, professionalID)
+}
+
 func (handler *Handler) PostProfessionalDeactivation(httpContext *gin.Context, professionalID uuid.UUID) {
 	handler.professionals.PostProfessionalDeactivation(httpContext, professionalID)
 }

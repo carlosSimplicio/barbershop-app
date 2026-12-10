@@ -2144,6 +2144,44 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/deactivation-impact:
+    get:
+      operationId: getProfessionalDeactivationImpact
+      summary: Conta os agendamentos futuros afetados pela desativação do profissional
+      tags: [professionals]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: professional_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Contagem para o proprietário das reservas scheduled que começam após o instante atual.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeactivationImpactResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Profissional ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/deactivation:
     parameters:
       - name: professional_id
@@ -2785,6 +2823,15 @@ components:
           minLength: 1
           maxLength: 120
           description: Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado.
+    DeactivationImpactResponse:
+      type: object
+      additionalProperties: false
+      required: [affected_count]
+      properties:
+        affected_count:
+          type: integer
+          format: int64
+          minimum: 0
     ProfessionalResponse:
       type: object
       required: [id, name, email, active]

@@ -105,6 +105,26 @@ func (store *PostgresStore) Get(ctx context.Context, establishmentID, profession
 	return Professional{ID: uuid.UUID(row.UserID.Bytes).String(), Name: row.Name, Email: row.Email, Active: row.Active}, nil
 }
 
+func (store *PostgresStore) DeactivationImpact(ctx context.Context, establishmentID, professionalID string, at time.Time) (int64, error) {
+	tenant, err := uuid.Parse(establishmentID)
+	if err != nil {
+		return 0, fmt.Errorf("parse establishment ID: %w", err)
+	}
+	professional, err := uuid.Parse(professionalID)
+	if err != nil {
+		return 0, ErrNotFound
+	}
+	count, err := db.New(store.pool).CountProfessionalDeactivationImpact(ctx, db.CountProfessionalDeactivationImpactParams{
+		EstablishmentID: pgtype.UUID{Bytes: tenant, Valid: true},
+		UserID:          pgtype.UUID{Bytes: professional, Valid: true},
+		AsOf:            pgtype.Timestamptz{Time: at, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return count, err
+}
+
 func (store *PostgresStore) UpdateName(ctx context.Context, establishmentID, professionalID, name string, at time.Time) (Professional, error) {
 	tenant, err := uuid.Parse(establishmentID)
 	if err != nil {

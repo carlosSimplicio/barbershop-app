@@ -1,10 +1,14 @@
 "use client";
 
-import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import { useState, type RefObject } from "react";
+
+import { DeactivationImpactPreview } from "@/components/appointments/deactivation-impact-preview";
 import { Button, Feedback, Modal, ModalActions } from "@/components/ui";
+import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
+import { useDeactivationImpact } from "@/lib/appointments/use-deactivation-impact";
 import {
   deactivateProfessional,
+  getProfessionalDeactivationImpact,
   type Professional,
 } from "@/lib/professionals/professionals-api";
 import { classifyProfessionalOperation } from "@/lib/professionals/professional-operation-result";
@@ -42,6 +46,12 @@ export function ProfessionalDeactivationPanel({
   const [finished, setFinished] = useState(false);
   const [missing, setMissing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const showImpact = canWrite && !finished && !missing;
+  const impact = useDeactivationImpact(
+    showImpact ? record.id : undefined,
+    getProfessionalDeactivationImpact,
+    onUnauthorized,
+  );
   function showError() {
     setNotice({
       variant: "error",
@@ -50,7 +60,7 @@ export function ProfessionalDeactivationPanel({
     });
   }
   async function run() {
-    if (isPending() || !canWrite || finished || missing) return;
+    if (isPending() || !showImpact || impact.state.status !== "success") return;
     const request = begin();
     if (!request) return;
     try {
@@ -116,6 +126,12 @@ export function ProfessionalDeactivationPanel({
           As sessões serão encerradas e o profissional não poderá entrar. O
           cadastro será preservado.
         </p>
+        {showImpact ? (
+          <DeactivationImpactPreview
+            state={impact.state}
+            onRetry={impact.retry}
+          />
+        ) : null}
         {notice ? (
           <Feedback variant={notice.variant} title={notice.title}>
             {notice.message}
@@ -124,7 +140,9 @@ export function ProfessionalDeactivationPanel({
         <ModalActions>
           {!finished && !missing ? (
             <Button
-              disabled={!canWrite || submitting}
+              disabled={
+                !canWrite || submitting || impact.state.status !== "success"
+              }
               onClick={() => void run()}
             >
               {submitting ? "Aguarde…" : "Confirmar"}

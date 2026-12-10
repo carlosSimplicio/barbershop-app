@@ -23,6 +23,7 @@ import (
 type Registry interface {
 	Reactivate(context.Context, auth.Principal, string, string) (Professional, error)
 	Deactivate(context.Context, auth.Principal, string) (Professional, error)
+	DeactivationImpact(context.Context, auth.Principal, string) (int64, error)
 	UpdateName(context.Context, auth.Principal, string, string) (Professional, error)
 	Get(context.Context, auth.Principal, string) (Professional, error)
 	Create(context.Context, auth.Principal, CreateInput) (Professional, error)
@@ -230,6 +231,20 @@ func writeMutationError(httpContext *gin.Context, err error) {
 		slog.Error("professional_mutation_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível alterar o profissional.")
 	}
+}
+
+func (handler *Handler) GetProfessionalDeactivationImpact(httpContext *gin.Context, professionalID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	count, err := handler.registry.DeactivationImpact(httpContext.Request.Context(), principal, professionalID.String())
+	if err != nil {
+		writeProfessionalError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, api.DeactivationImpactResponse{AffectedCount: count})
 }
 
 func (handler *Handler) PostProfessionalDeactivation(httpContext *gin.Context, professionalID uuid.UUID) {

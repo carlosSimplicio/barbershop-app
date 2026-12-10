@@ -109,6 +109,10 @@ func TestListProfessionalsDistinguishesReadOnlyFromInfrastructureFailure(t *test
 	}
 }
 
+func (*listStoreStub) DeactivationImpact(context.Context, string, string, time.Time) (int64, error) {
+	panic("unexpected deactivation impact")
+}
+
 func (*listStoreStub) Get(context.Context, string, string) (Professional, error) {
 	return Professional{}, nil
 }

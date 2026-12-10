@@ -125,6 +125,10 @@ func (stub *writeEntitlementsStub) RequireWrite(_ context.Context, establishment
 	return stub.err
 }
 
+func (*createStoreStub) DeactivationImpact(context.Context, string, string, time.Time) (int64, error) {
+	panic("unexpected deactivation impact")
+}
+
 func (*createStoreStub) Get(context.Context, string, string) (Professional, error) {
 	return Professional{}, nil
 }
