@@ -1575,6 +1575,58 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/history:
+    get:
+      operationId: getOperationalAppointmentHistory
+      summary: Consulta o histórico de alterações de um agendamento no painel
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalAgendaHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -3199,6 +3251,110 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalAgendaHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [appointment_id, time_zone, limit, offset, has_more, items]
+      properties:
+        appointment_id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationalAgendaHistoryItem"
+    OperationalAgendaHistoryItem:
+      oneOf:
+        - $ref: "#/components/schemas/OperationalAgendaStateHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReschedulingHistory"
+    OperationalAgendaHistoryActor:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          type: string
+          enum: [client, staff, block]
+        role:
+          type: string
+          enum: [owner, professional]
+          description: Papel do autor autenticado quando a alteração foi feita pela equipe ou por bloqueio.
+        professional_name:
+          type: string
+          description: Nome de exibição do profissional autor, quando aplicável.
+    OperationalAgendaHistoryState:
+      type: string
+      enum: [scheduled, completed, canceled, no_show]
+    OperationalAgendaStateHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, previous_state, new_state]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [state_change]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        previous_state:
+          $ref: "#/components/schemas/OperationalAgendaHistoryState"
+        new_state:
+          $ref: "#/components/schemas/OperationalAgendaHistoryState"
+        reason:
+          type: string
+          description: Justificativa registrada na mudança, quando exigida.
+    OperationalAgendaReschedulingHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, before, after]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [rescheduling]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        before:
+          $ref: "#/components/schemas/OperationalAgendaReschedulingSnapshot"
+        after:
+          $ref: "#/components/schemas/OperationalAgendaReschedulingSnapshot"
+    OperationalAgendaReschedulingSnapshot:
+      type: object
+      additionalProperties: false
+      required: [starts_at, ends_at, professional_name, service_name, price_cents, duration_minutes]
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        professional_name:
+          type: string
+        service_name:
+          type: string
+        price_cents:
+          type: integer
+          format: int32
+        duration_minutes:
+          type: integer
+          format: int32
     OperationalStateCorrectionInput:
       type: object
       additionalProperties: false

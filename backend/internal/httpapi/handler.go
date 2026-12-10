@@ -141,6 +141,10 @@ func (handler *Handler) PostOperationalStateCorrection(httpContext *gin.Context,
 	handler.agenda.PostStateCorrection(httpContext, appointmentID)
 }
 
+func (handler *Handler) GetOperationalAppointmentHistory(httpContext *gin.Context, appointmentID uuid.UUID, parameters api.GetOperationalAppointmentHistoryParams) {
+	handler.agenda.GetHistory(httpContext, appointmentID, parameters)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }

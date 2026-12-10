@@ -452,7 +452,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir somente ao proprietário corrigir cancelamentos e faltas, com justificativa e auditoria.
 - [ ] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
 - [x] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
-- [ ] Preservar histórico de estados, horários, atores, datas e justificativas.
+- [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
 - [ ] Alertar sobre agendamentos futuros ligados a serviço ou profissional desativado.
 
 ## 15. Pagamentos dos atendimentos

@@ -52,6 +52,7 @@ type agendaWriteCheck func(context.Context, string, entitlements.Store) error
 
 type agendaStore interface {
 	readAgenda(context.Context, uuid.UUID, AgendaQuery, func() time.Time, agendaWriteCheck) (agendaPage, error)
+	readAgendaHistory(context.Context, uuid.UUID, uuid.NullUUID, uuid.UUID, int, int) (agendaHistoryPage, error)
 	readAgendaOptions(context.Context, uuid.UUID, uuid.NullUUID) (BookingOptions, error)
 	readAgendaAvailability(context.Context, uuid.UUID, uuid.NullUUID, agendaAvailabilityQuery, func() time.Time) (ReschedulingAvailability, error)
 	createAgendaAppointment(context.Context, agendaBookingScope, CreateInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import { OwnerPanelPage } from "@/components/session/owner-panel-shell/owner-panel-page";
@@ -31,6 +31,7 @@ import { bookingLocalDate } from "@/lib/establishment/public-booking";
 import type { Professional } from "@/lib/professionals/professionals-api";
 
 import { AgendaBookingModal } from "./agenda-booking-modal";
+import { AgendaHistoryModal } from "./agenda-history-modal";
 import { AgendaProfessionalFilter } from "./agenda-professional-filter";
 import { AgendaStateModal, type AgendaStateAction } from "./agenda-state-modal";
 import styles from "./agenda-workspace.module.css";
@@ -44,12 +45,20 @@ type AgendaWorkspaceProps = {
   professionalId?: string;
 };
 
-type AgendaEditor = {
-  timeZone: string;
-} & (
-  | { kind: "booking"; date: string; origin?: AgendaAppointment }
-  | { kind: "state"; action: AgendaStateAction; origin: AgendaAppointment }
-);
+type AgendaEditor =
+  | {
+      kind: "booking";
+      date: string;
+      timeZone: string;
+      origin?: AgendaAppointment;
+    }
+  | {
+      kind: "state";
+      action: AgendaStateAction;
+      timeZone: string;
+      origin: AgendaAppointment;
+    }
+  | { kind: "history"; origin: AgendaAppointment };
 
 const maximumTimerDelay = 2 ** 31 - 1;
 
@@ -96,6 +105,16 @@ export function AgendaWorkspace({
   const current = read?.query === query ? read.result : undefined;
   const page = current?.status === "success" ? current.page : undefined;
   const canWrite = !!page?.can_write && !readOnly;
+  const onSessionRefused = useCallback(
+    (requiresPasswordChange: boolean) => {
+      setRead({ query, result: { status: "unauthorized" } });
+      if (requiresPasswordChange) {
+        void reload();
+        router.replace("/testes");
+      }
+    },
+    [query, reload, router],
+  );
   const nextScheduledStart = canWrite
     ? page?.appointments.reduce((next, appointment) => {
         const start = Date.parse(appointment.starts_at);
@@ -279,17 +298,11 @@ export function AgendaWorkspace({
       setEditor(undefined);
       refreshAgenda();
     },
-    onSessionRefused: (requiresPasswordChange: boolean) => {
-      setRead({ query, result: { status: "unauthorized" } });
-      if (requiresPasswordChange) {
-        void reload();
-        router.replace("/testes");
-      }
-    },
+    onSessionRefused,
   };
 
   function appointmentRow(item: AgendaAppointment) {
-    if (!formatters) return null;
+    if (!formatters || !page) return null;
     const start = new Date(item.starts_at);
     const end = new Date(item.ends_at);
     const crossesDate =
@@ -298,84 +311,100 @@ export function AgendaWorkspace({
       <RecordSummary
         title={item.client_name}
         actions={
-          item.state === "scheduled" && canWrite && page ? (
-            <div className={styles.rowActions}>
-              <Button
-                variant="secondary"
-                aria-haspopup="dialog"
-                aria-label={`Reagendar ${item.client_name}, ${formatters.time.format(start)}`}
-                disabled={!!editor}
-                onClick={(event) => {
-                  bookingTrigger.current = event.currentTarget;
-                  setEditor({
-                    kind: "booking",
-                    date: page.date,
-                    timeZone: page.time_zone,
-                    origin: item,
-                  });
-                }}
-              >
-                Reagendar
-              </Button>
-              <Button
-                variant="secondary"
-                aria-haspopup="dialog"
-                aria-label={`Cancelar agendamento de ${item.client_name}, ${formatters.time.format(start)}`}
-                disabled={!!editor}
-                onClick={(event) => {
-                  bookingTrigger.current = event.currentTarget;
-                  setEditor({
-                    kind: "state",
-                    action: "cancellation",
-                    timeZone: page.time_zone,
-                    origin: item,
-                  });
-                }}
-              >
-                Cancelar
-              </Button>
-              {start.getTime() <= clock ? (
+          <div className={styles.rowActions}>
+            <Button
+              variant="secondary"
+              aria-haspopup="dialog"
+              aria-label={`Histórico de ${item.client_name}, ${formatters.time.format(start)}`}
+              disabled={!!editor}
+              onClick={(event) => {
+                bookingTrigger.current = event.currentTarget;
+                setEditor({
+                  kind: "history",
+                  origin: item,
+                });
+              }}
+            >
+              Histórico
+            </Button>
+            {item.state === "scheduled" && canWrite ? (
+              <>
                 <Button
                   variant="secondary"
                   aria-haspopup="dialog"
-                  aria-label={`Não compareceu: ${item.client_name}, ${formatters.time.format(start)}`}
+                  aria-label={`Reagendar ${item.client_name}, ${formatters.time.format(start)}`}
                   disabled={!!editor}
                   onClick={(event) => {
                     bookingTrigger.current = event.currentTarget;
                     setEditor({
-                      kind: "state",
-                      action: "no-show",
+                      kind: "booking",
+                      date: page.date,
                       timeZone: page.time_zone,
                       origin: item,
                     });
                   }}
                 >
-                  Não compareceu
+                  Reagendar
                 </Button>
-              ) : null}
-            </div>
-          ) : owner &&
-            canWrite &&
-            page &&
-            (item.state === "canceled" || item.state === "no_show") ? (
-            <Button
-              variant="secondary"
-              aria-haspopup="dialog"
-              aria-label={`Corrigir estado de ${item.client_name}, ${formatters.time.format(start)}`}
-              disabled={!!editor}
-              onClick={(event) => {
-                bookingTrigger.current = event.currentTarget;
-                setEditor({
-                  kind: "state",
-                  action: "state-correction",
-                  timeZone: page.time_zone,
-                  origin: item,
-                });
-              }}
-            >
-              Corrigir estado
-            </Button>
-          ) : undefined
+                <Button
+                  variant="secondary"
+                  aria-haspopup="dialog"
+                  aria-label={`Cancelar agendamento de ${item.client_name}, ${formatters.time.format(start)}`}
+                  disabled={!!editor}
+                  onClick={(event) => {
+                    bookingTrigger.current = event.currentTarget;
+                    setEditor({
+                      kind: "state",
+                      action: "cancellation",
+                      timeZone: page.time_zone,
+                      origin: item,
+                    });
+                  }}
+                >
+                  Cancelar
+                </Button>
+                {start.getTime() <= clock ? (
+                  <Button
+                    variant="secondary"
+                    aria-haspopup="dialog"
+                    aria-label={`Não compareceu: ${item.client_name}, ${formatters.time.format(start)}`}
+                    disabled={!!editor}
+                    onClick={(event) => {
+                      bookingTrigger.current = event.currentTarget;
+                      setEditor({
+                        kind: "state",
+                        action: "no-show",
+                        timeZone: page.time_zone,
+                        origin: item,
+                      });
+                    }}
+                  >
+                    Não compareceu
+                  </Button>
+                ) : null}
+              </>
+            ) : owner &&
+              canWrite &&
+              (item.state === "canceled" || item.state === "no_show") ? (
+              <Button
+                variant="secondary"
+                aria-haspopup="dialog"
+                aria-label={`Corrigir estado de ${item.client_name}, ${formatters.time.format(start)}`}
+                disabled={!!editor}
+                onClick={(event) => {
+                  bookingTrigger.current = event.currentTarget;
+                  setEditor({
+                    kind: "state",
+                    action: "state-correction",
+                    timeZone: page.time_zone,
+                    origin: item,
+                  });
+                }}
+              >
+                Corrigir estado
+              </Button>
+            ) : null}
+          </div>
         }
         status={{
           label: agendaStates[item.state],
@@ -444,6 +473,9 @@ export function AgendaWorkspace({
           timeZone={editor.timeZone}
           onConfirmed={acceptStateChange}
         />
+      ) : null}
+      {editor?.kind === "history" ? (
+        <AgendaHistoryModal {...dialogProps} origin={editor.origin} />
       ) : null}
       <div className={styles.filters}>
         <div className={styles.dateControls}>

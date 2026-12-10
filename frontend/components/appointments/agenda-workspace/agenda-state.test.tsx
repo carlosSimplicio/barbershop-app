@@ -234,6 +234,77 @@ test("confirma correções pelo proprietário e recarrega a Agenda quando a vers
   expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
 });
 
+test("consulta o histórico em modo somente leitura e recupera uma falha de leitura", async () => {
+  let requests = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    if (!String(url).includes("/history?"))
+      return json({ ...agenda, can_write: false });
+    if (++requests === 1)
+      return json(
+        { code: "internal_error", message: "Erro.", request_id: "test" },
+        503,
+      );
+    return json({
+      appointment_id: appointment.id,
+      time_zone: timeZone,
+      limit: 20,
+      offset: 0,
+      has_more: false,
+      items: [
+        {
+          id: "block-event",
+          kind: "state_change",
+          changed_at: `${date}T13:00:00Z`,
+          actor: { source: "block", role: "owner" },
+          previous_state: "scheduled",
+          new_state: "canceled",
+          reason: "Ajuste de bloqueio",
+        },
+        {
+          id: "1",
+          kind: "rescheduling",
+          changed_at: `${date}T11:30:00Z`,
+          actor: { source: "client" },
+          before: {
+            starts_at: `${date}T12:00:00Z`,
+            ends_at: `${date}T12:30:00Z`,
+            professional_name: "Lu",
+            service_name: "Corte",
+            price_cents: 1200,
+            duration_minutes: 30,
+          },
+          after: {
+            starts_at: `${date}T13:00:00Z`,
+            ends_at: `${date}T13:45:00Z`,
+            professional_name: "Lu",
+            service_name: "Corte e barba",
+            price_cents: 2000,
+            duration_minutes: 45,
+          },
+        },
+      ],
+    });
+  });
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Histórico de Cliente fictício/,
+    }),
+  );
+  const modal = within(
+    screen.getByRole("dialog", { name: "Histórico do agendamento" }),
+  );
+  expect(
+    await modal.findByText("Não foi possível carregar o histórico"),
+  ).toBeVisible();
+  fireEvent.click(modal.getByRole("button", { name: "Tentar novamente" }));
+  expect(await modal.findByText("Ajuste de bloqueio")).toBeVisible();
+  expect(modal.getByText(/Bloqueio · Proprietário/)).toBeVisible();
+  expect(modal.getByText("Cliente")).toBeVisible();
+  expect(modal.getByText(/Corte e barba.*45 min/)).toBeVisible();
+  expect(modal.getAllByText(/10:00 GMT-03:00/).length).toBeGreaterThan(0);
+});
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,

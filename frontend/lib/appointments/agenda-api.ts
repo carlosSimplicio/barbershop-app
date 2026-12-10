@@ -5,6 +5,12 @@ import type { components } from "@/types/generated/api";
 export type AgendaAppointment =
   components["schemas"]["OperationalAgendaAppointment"];
 export type AgendaPage = components["schemas"]["OperationalAgendaResponse"];
+export type AgendaHistoryPage =
+  components["schemas"]["OperationalAgendaHistoryResponse"];
+export type AgendaHistoryItem =
+  components["schemas"]["OperationalAgendaHistoryItem"];
+export type AgendaHistorySnapshot =
+  components["schemas"]["OperationalAgendaReschedulingSnapshot"];
 export type AgendaBooking =
   components["schemas"]["OperationalBookingConfirmation"];
 export type AgendaBookingInput =
@@ -39,6 +45,21 @@ export function listAgenda(query: AgendaQuery, signal: AbortSignal) {
   if (query.date) params.set("date", query.date);
   if (query.professionalId) params.set("professional_id", query.professionalId);
   return apiFetch<AgendaPage>(`/api/v1/appointments?${params}`, { signal });
+}
+
+export function listAgendaHistory(
+  id: string,
+  offset: number,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    limit: String(DEFAULT_PAGE_SIZE),
+    offset: String(offset),
+  });
+  return apiFetch<AgendaHistoryPage>(
+    `/api/v1/appointments/${encodeURIComponent(id)}/history?${params}`,
+    { signal },
+  );
 }
 
 export function listAgendaOptions(signal: AbortSignal) {
