@@ -251,3 +251,64 @@ test("consulta novamente no início da reserva mesmo quando o relógio do navega
     screen.queryByRole("button", { name: "Ver alertas" }),
   ).not.toBeInTheDocument();
 });
+
+test("preserva o foco e a ação do alerta enquanto a lista é atualizada em segundo plano", async () => {
+  let alertsReads = 0;
+  let finishRefresh: ((response: Response) => void) | undefined;
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const alertsPage = (items: unknown[]) =>
+    Response.json({ time_zone: timeZone, ...pagination, as_of: asOf, items });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname.endsWith("/alerts")) {
+      alertsReads += 1;
+      if (alertsReads === 3)
+        return new Promise((resolve) => {
+          finishRefresh = resolve;
+        });
+      return alertsPage([alert]);
+    }
+    if (url.pathname.endsWith("/professionals")) {
+      return Response.json({ ...pagination, items: [], can_write: false });
+    }
+    return Response.json({
+      time_zone: timeZone,
+      date: url.searchParams.get("date") ?? date,
+      ...pagination,
+      can_write: false,
+      appointments: [],
+    });
+  });
+  render(<AgendaWorkspace owner />);
+  const trigger = await screen.findByRole("button", { name: "Ver alertas" });
+  await act(async () => {
+    fireEvent.click(trigger);
+  });
+  const openDay = screen.getByRole("button", {
+    name: /Abrir dia de Cliente fictício/,
+  });
+  openDay.focus();
+
+  fireEvent.focus(window);
+  expect(alertsReads).toBe(3);
+  expect(openDay).toBeInTheDocument();
+  expect(openDay).toHaveFocus();
+  await act(async () =>
+    finishRefresh?.(
+      alertsPage([
+        { ...alert, professional_inactive: false },
+        { ...alert, appointment: { ...appointment, id: "other" } },
+      ]),
+    ),
+  );
+  expect(
+    screen.getAllByRole("button", { name: /Abrir dia de Cliente fictício/ }),
+  ).toHaveLength(2);
+  expect(openDay).toHaveFocus();
+
+  fireEvent.click(openDay);
+  expect(
+    screen.queryByRole("dialog", { name: "Alertas da Agenda" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Data")).toHaveValue(targetDate);
+});

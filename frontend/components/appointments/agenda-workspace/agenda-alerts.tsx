@@ -58,7 +58,11 @@ export function AgendaAlerts({
   const [read, setRead] = useState<AlertRead>();
   const current =
     read?.query === query && read.revision === revision ? read : undefined;
-  const page = current?.page;
+  // Keep the list mounted during same-page refreshes so clicks and focus survive.
+  const page =
+    read?.revision === revision && read.query.offset === query.offset
+      ? read.page
+      : undefined;
   const bannerPage = current ? page : read?.page;
   const settled = current !== undefined;
   const format = page && agendaTimeFormatters(page.time_zone);
