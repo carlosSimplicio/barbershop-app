@@ -16,11 +16,12 @@ import (
 )
 
 type agendaStateChange struct {
-	Reference     agendaAppointmentReference
-	State         string
-	Reason        *string
-	PaymentMethod string
-	Correction    bool
+	Reference          agendaAppointmentReference
+	State              string
+	Reason             *string
+	PaymentMethod      string
+	ChargedAmountCents *int64 // Nil charges the registered price.
+	Correction         bool
 }
 
 var errAgendaAppointmentNotStarted = errors.New("appointment has not started")
@@ -36,8 +37,11 @@ func (service *AgendaService) cancel(ctx context.Context, principal auth.Princip
 }
 
 func (service *AgendaService) changeState(ctx context.Context, principal auth.Principal, input agendaStateChange) (agendaBookingConfirmation, error) {
-	if input.Correction && principal.Role != "owner" {
+	if (input.Correction || input.ChargedAmountCents != nil) && principal.Role != "owner" {
 		return agendaBookingConfirmation{}, errAgendaForbidden
+	}
+	if err := validateChargedAmount(input.ChargedAmountCents); err != nil {
+		return agendaBookingConfirmation{}, err
 	}
 	tenant, _, err := resolveAgendaScope(principal, uuid.NullUUID{})
 	if err != nil {
@@ -80,6 +84,7 @@ func (store *PostgresStore) changeAgendaState(ctx context.Context, scope agendaB
 
 func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, target lockedAgendaWriteTarget, change agendaStateChange, now func() time.Time) error {
 	reservation := target.reservation
+	charged := chargedAmount(change.ChargedAmountCents, reservation.PriceCents)
 	var reason pgtype.Text
 	if change.Reason != nil {
 		reason = pgtype.Text{String: *change.Reason, Valid: true}
@@ -98,7 +103,7 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 			if change.State != "completed" {
 				return nil
 			}
-			matches, err := completionMatchesPayment(ctx, queries, tenant, reservation.ID, change.PaymentMethod)
+			matches, err := completionMatchesReceipt(ctx, queries, tenant, reservation.ID, charged, change.PaymentMethod)
 			if err != nil {
 				return err
 			}
@@ -121,7 +126,7 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		}
 	}
 	if change.State == "completed" {
-		if err := validateCompletionPayment(reservation.PriceCents, change.PaymentMethod); err != nil {
+		if err := validateCompletionPayment(charged, change.PaymentMethod); err != nil {
 			return err
 		}
 	}
@@ -146,7 +151,7 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		return errReschedulingVersionChanged
 	}
 	if change.State == "completed" {
-		return recordAgendaCompletion(ctx, queries, tenant, actor, reservation, change.PaymentMethod, at)
+		return recordAgendaCompletion(ctx, queries, tenant, actor, reservation, charged, change.PaymentMethod, at)
 	}
 	if change.State == "scheduled" && !reservation.StartsAt.Time.After(now()) {
 		return ErrSlotUnavailable

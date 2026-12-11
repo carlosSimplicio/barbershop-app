@@ -214,7 +214,7 @@ func TestServiceRecordInsertionCopiesOnlyCompletedAppointments(t *testing.T) {
 	}
 	params := db.InsertAppointmentServiceRecordParams{
 		EstablishmentID: pgtype.UUID{Bytes: fixture.tenant, Valid: true}, AppointmentID: appointment,
-		PaymentMethod:             pgtype.Text{String: "cash", Valid: true},
+		ChargedAmountCents: 1250, PaymentMethod: pgtype.Text{String: "cash", Valid: true},
 		CommissionRateBasisPoints: pgtype.Int4{Int32: 1000, Valid: true}, CommissionAmountCents: 125,
 		CompletedAt: pgtype.Timestamptz{Time: start.Add(time.Hour), Valid: true},
 		CompletedBy: pgtype.UUID{Bytes: actor, Valid: true},

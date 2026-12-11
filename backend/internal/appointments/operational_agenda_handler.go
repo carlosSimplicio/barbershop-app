@@ -228,6 +228,9 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusConflict, "appointment_changed", "Consulte a versão atual do agendamento e tente novamente.")
 	case errors.Is(err, errAgendaAppointmentNotStarted):
 		writeError(httpContext, http.StatusConflict, "appointment_not_started", "Aguarde o horário de início do agendamento.")
+	case errors.Is(err, errAgendaInvalidAmount):
+		writeAgendaFieldError(httpContext, "charged_amount_cents", "invalid_amount", fmt.Sprintf("Informe um valor de R$ 0,00 a R$ %d.%03d,%02d.",
+			MaxChargedAmountCents/100_000, MaxChargedAmountCents/100%1000, MaxChargedAmountCents%100))
 	case errors.Is(err, errAgendaPaymentRequired):
 		writeAgendaFieldError(httpContext, "payment_method", "invalid_payment_method", "Selecione uma forma de pagamento disponível.")
 	case errors.Is(err, errAgendaPaymentNotAllowed):

@@ -70,21 +70,18 @@ func (handler *AgendaHandler) PostCompletion(httpContext *gin.Context, id uuid.U
 	if !ok {
 		return
 	}
-	fields, reference, err := readAgendaStateFields(httpContext, id, 1, "payment_method")
+	fields, reference, err := readAgendaStateFields(httpContext, id, 1, "payment_method", "charged_amount_cents")
 	if err != nil {
 		writeAppointmentRequestError(httpContext, err)
 		return
 	}
-	var method string
-	if raw, informed := fields["payment_method"]; informed {
-		// Only an omitted field means that no payment method was informed.
-		if method = readAgendaStateText(raw); !slices.Contains(paymentMethods, method) {
-			writeAgendaError(httpContext, errAgendaPaymentRequired)
-			return
-		}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
 	}
 	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
-		Reference: reference, State: "completed", PaymentMethod: method,
+		Reference: reference, State: "completed", PaymentMethod: method, ChargedAmountCents: charged,
 	})
 	if err != nil {
 		writeAgendaError(httpContext, err)
@@ -122,6 +119,23 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 		return
 	}
 	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
+// readAgendaReceipt treats only omitted fields as not informed, so null is refused.
+func readAgendaReceipt(fields map[string]json.RawMessage) (string, *int64, error) {
+	var method string
+	if raw, informed := fields["payment_method"]; informed {
+		if method = readAgendaStateText(raw); !slices.Contains(paymentMethods, method) {
+			return "", nil, errAgendaPaymentRequired
+		}
+	}
+	var charged *int64
+	if raw, informed := fields["charged_amount_cents"]; informed {
+		if json.Unmarshal(raw, &charged) != nil || charged == nil {
+			return "", nil, errAgendaInvalidAmount
+		}
+	}
+	return method, charged, nil
 }
 
 func readAgendaStateText(raw json.RawMessage) string {

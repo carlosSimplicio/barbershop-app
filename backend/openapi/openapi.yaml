@@ -3830,11 +3830,13 @@ components:
       type: object
       additionalProperties: false
       required: [version]
-      description: A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor.
+      description: A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado.
       properties:
         version:
           type: string
           description: Versão exibida da reserva.
+        charged_amount_cents:
+          $ref: "#/components/schemas/OperationalChargedAmount"
         payment_method:
           $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
     OperationalCancellationInput:
@@ -3967,10 +3969,16 @@ components:
           description: Preço em centavos registrado na reserva.
         completion:
           $ref: "#/components/schemas/OperationalAgendaCompletion"
+    OperationalChargedAmount:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 9999999
+      description: Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
     OperationalAgendaPaymentMethod:
       type: string
       enum: [pix, card, cash]
-      description: Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+      description: Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
     OperationalAgendaCompletion:
       type: object
       additionalProperties: false

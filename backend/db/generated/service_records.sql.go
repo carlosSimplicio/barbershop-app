@@ -11,22 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getServiceRecordPaymentMethod = `-- name: GetServiceRecordPaymentMethod :one
-SELECT payment_method
+const getCurrentServiceRecord = `-- name: GetCurrentServiceRecord :one
+SELECT id, charged_amount_cents, payment_method, commission_rate_basis_points, commission_rule_amount_cents, commission_amount_cents
 FROM service_records
 WHERE establishment_id = $1 AND appointment_id = $2
+  AND voided_at IS NULL
 `
 
-type GetServiceRecordPaymentMethodParams struct {
+type GetCurrentServiceRecordParams struct {
 	EstablishmentID pgtype.UUID `json:"establishment_id"`
 	AppointmentID   pgtype.UUID `json:"appointment_id"`
 }
 
-func (q *Queries) GetServiceRecordPaymentMethod(ctx context.Context, arg GetServiceRecordPaymentMethodParams) (pgtype.Text, error) {
-	row := q.db.QueryRow(ctx, getServiceRecordPaymentMethod, arg.EstablishmentID, arg.AppointmentID)
-	var payment_method pgtype.Text
-	err := row.Scan(&payment_method)
-	return payment_method, err
+type GetCurrentServiceRecordRow struct {
+	ID                        pgtype.UUID `json:"id"`
+	ChargedAmountCents        int32       `json:"charged_amount_cents"`
+	PaymentMethod             pgtype.Text `json:"payment_method"`
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionRuleAmountCents pgtype.Int8 `json:"commission_rule_amount_cents"`
+	CommissionAmountCents     int32       `json:"commission_amount_cents"`
+}
+
+func (q *Queries) GetCurrentServiceRecord(ctx context.Context, arg GetCurrentServiceRecordParams) (GetCurrentServiceRecordRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentServiceRecord, arg.EstablishmentID, arg.AppointmentID)
+	var i GetCurrentServiceRecordRow
+	err := row.Scan(
+		&i.ID,
+		&i.ChargedAmountCents,
+		&i.PaymentMethod,
+		&i.CommissionRateBasisPoints,
+		&i.CommissionRuleAmountCents,
+		&i.CommissionAmountCents,
+	)
+	return i, err
 }
 
 const insertAppointmentServiceRecord = `-- name: InsertAppointmentServiceRecord :execrows
@@ -36,16 +53,17 @@ INSERT INTO service_records (
     occurred_at, completed_at, completed_by
 )
 SELECT appointment.establishment_id, appointment.id, appointment.professional_id, appointment.service_id,
-       appointment.price_cents, $1,
-       $2, $3, $4,
-       appointment.starts_at, $5, $6
+       $1, $2,
+       $3, $4, $5,
+       appointment.starts_at, $6, $7
 FROM appointments AS appointment
-WHERE appointment.establishment_id = $7
-  AND appointment.id = $8
+WHERE appointment.establishment_id = $8
+  AND appointment.id = $9
   AND appointment.state = 'completed'
 `
 
 type InsertAppointmentServiceRecordParams struct {
+	ChargedAmountCents        int32              `json:"charged_amount_cents"`
 	PaymentMethod             pgtype.Text        `json:"payment_method"`
 	CommissionRateBasisPoints pgtype.Int4        `json:"commission_rate_basis_points"`
 	CommissionRuleAmountCents pgtype.Int8        `json:"commission_rule_amount_cents"`
@@ -58,6 +76,7 @@ type InsertAppointmentServiceRecordParams struct {
 
 func (q *Queries) InsertAppointmentServiceRecord(ctx context.Context, arg InsertAppointmentServiceRecordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertAppointmentServiceRecord,
+		arg.ChargedAmountCents,
 		arg.PaymentMethod,
 		arg.CommissionRateBasisPoints,
 		arg.CommissionRuleAmountCents,

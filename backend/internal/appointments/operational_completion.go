@@ -15,8 +15,12 @@ import (
 
 var (
 	errAgendaPaymentRequired   = errors.New("charged appointment requires a supported payment method")
+	errAgendaInvalidAmount     = errors.New("charged amount is outside the supported range")
 	errAgendaPaymentNotAllowed = errors.New("free appointment cannot have a payment method")
 )
+
+// MaxChargedAmountCents is independent of the catalog price limit, which governs offerings rather than receipts.
+const MaxChargedAmountCents = 9_999_999
 
 var paymentMethods = []string{"pix", "card", "cash"}
 
@@ -34,6 +38,21 @@ func validateCompletionPayment(chargedAmountCents int32, method string) error {
 	return nil
 }
 
+func validateChargedAmount(amount *int64) error {
+	if amount != nil && (*amount < 0 || *amount > MaxChargedAmountCents) {
+		return errAgendaInvalidAmount
+	}
+	return nil
+}
+
+// chargedAmount falls back to the registered price when the owner did not adjust the amount.
+func chargedAmount(adjusted *int64, registeredPriceCents int32) int32 {
+	if adjusted == nil {
+		return registeredPriceCents
+	}
+	return int32(*adjusted)
+}
+
 func applicableCommission(specific, standard *professionals.CommissionRule) *professionals.CommissionRule {
 	if specific != nil {
 		return specific
@@ -43,7 +62,7 @@ func applicableCommission(specific, standard *professionals.CommissionRule) *pro
 
 // The transaction holds the professional's user lock from before it captures at.
 // Both commission setters take that lock, so their rules cannot change during the transition.
-func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, method string, at time.Time) error {
+func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, charged int32, method string, at time.Time) error {
 	row, err := queries.GetCompletionCommissionRules(ctx, db.GetCompletionCommissionRulesParams{
 		EstablishmentID: tenant, ProfessionalID: reservation.ProfessionalID, ServiceID: reservation.ServiceID,
 	})
@@ -60,9 +79,9 @@ func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, ac
 	rate, amount := professionals.CommissionColumns(rule)
 	written, err := queries.InsertAppointmentServiceRecord(ctx, db.InsertAppointmentServiceRecordParams{
 		EstablishmentID: tenant, AppointmentID: reservation.ID,
-		PaymentMethod:             pgtype.Text{String: method, Valid: method != ""},
+		ChargedAmountCents: charged, PaymentMethod: pgtype.Text{String: method, Valid: method != ""},
 		CommissionRateBasisPoints: rate, CommissionRuleAmountCents: amount,
-		CommissionAmountCents: rule.CommissionFor(reservation.PriceCents),
+		CommissionAmountCents: rule.CommissionFor(charged),
 		CompletedAt:           dbTime(at), CompletedBy: actor,
 	})
 	if err != nil {
@@ -74,12 +93,12 @@ func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, ac
 	return nil
 }
 
-func completionMatchesPayment(ctx context.Context, queries *db.Queries, tenant, appointment pgtype.UUID, method string) (bool, error) {
-	recorded, err := queries.GetServiceRecordPaymentMethod(ctx, db.GetServiceRecordPaymentMethodParams{
+func completionMatchesReceipt(ctx context.Context, queries *db.Queries, tenant, appointment pgtype.UUID, charged int32, method string) (bool, error) {
+	recorded, err := queries.GetCurrentServiceRecord(ctx, db.GetCurrentServiceRecordParams{
 		EstablishmentID: tenant, AppointmentID: appointment,
 	})
 	if err != nil {
-		return false, fmt.Errorf("read recorded payment method: %w", err)
+		return false, fmt.Errorf("read recorded completion: %w", err)
 	}
-	return recorded.String == method, nil
+	return recorded.ChargedAmountCents == charged && recorded.PaymentMethod.String == method, nil
 }

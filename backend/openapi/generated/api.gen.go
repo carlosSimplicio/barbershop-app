@@ -736,7 +736,7 @@ type OperationalAgendaCompletion struct {
 	// CompletedAt Instante UTC da conclusão.
 	CompletedAt time.Time `json:"completed_at"`
 
-	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
 }
 
@@ -774,7 +774,7 @@ type OperationalAgendaHistoryResponse struct {
 // OperationalAgendaHistoryState defines model for OperationalAgendaHistoryState.
 type OperationalAgendaHistoryState string
 
-// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 type OperationalAgendaPaymentMethod string
 
 // OperationalAgendaReschedulingHistory defines model for OperationalAgendaReschedulingHistory.
@@ -852,9 +852,15 @@ type OperationalCancellationInput struct {
 	Version string `json:"version"`
 }
 
-// OperationalCompletionInput A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor.
+// OperationalChargedAmount Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+type OperationalChargedAmount = int32
+
+// OperationalCompletionInput A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado.
 type OperationalCompletionInput struct {
-	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
 
 	// Version Versão exibida da reserva.

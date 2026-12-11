@@ -1534,10 +1534,11 @@ export interface components {
             /** @description Versão exibida da reserva. */
             version: string;
         };
-        /** @description A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor. */
+        /** @description A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado. */
         OperationalCompletionInput: {
             /** @description Versão exibida da reserva. */
             version: string;
+            charged_amount_cents?: components["schemas"]["OperationalChargedAmount"];
             payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
         };
         OperationalCancellationInput: {
@@ -1622,7 +1623,12 @@ export interface components {
             completion?: components["schemas"]["OperationalAgendaCompletion"];
         };
         /**
-         * @description Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+         * Format: int32
+         * @description Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+         */
+        OperationalChargedAmount: number;
+        /**
+         * @description Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
          * @enum {string}
          */
         OperationalAgendaPaymentMethod: "pix" | "card" | "cash";
