@@ -68,6 +68,7 @@ func (store *PostgresStore) readAgendaAlerts(ctx context.Context, tenant uuid.UU
 					ID: row.ID.Bytes, ProfessionalID: row.ProfessionalID.Bytes, ServiceID: row.ServiceID.Bytes,
 					ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName,
 					StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.ScheduleVersion,
+					PriceCents: row.PriceCents,
 				},
 				ServiceInactive: row.ServiceInactive.Bool, ProfessionalInactive: row.ProfessionalInactive.Bool,
 			})

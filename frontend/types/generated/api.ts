@@ -1591,6 +1591,36 @@ export interface components {
             state: "scheduled" | "completed" | "canceled" | "no_show";
             /** @description Versão opaca da reserva exibida. */
             version: string;
+            /**
+             * Format: int32
+             * @description Preço em centavos registrado na reserva.
+             */
+            price_cents: number;
+            completion?: components["schemas"]["OperationalAgendaCompletion"];
+        };
+        /**
+         * @description Forma de pagamento registrada, sem processamento do valor.
+         * @enum {string}
+         */
+        OperationalAgendaPaymentMethod: "pix" | "card" | "cash";
+        /** @description Dados financeiros do atendimento, presentes somente em reservas concluídas. */
+        OperationalAgendaCompletion: {
+            /**
+             * Format: int32
+             * @description Valor cobrado em centavos.
+             */
+            charged_amount_cents: number;
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /**
+             * Format: int32
+             * @description Comissão calculada em centavos com a regra vigente na conclusão.
+             */
+            commission_amount_cents: number;
+            /**
+             * Format: date-time
+             * @description Instante UTC da conclusão.
+             */
+            completed_at: string;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */

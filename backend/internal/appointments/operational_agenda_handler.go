@@ -68,12 +68,24 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 }
 
 func agendaAppointmentResponse(item agendaAppointment) api.OperationalAgendaAppointment {
-	return api.OperationalAgendaAppointment{
+	response := api.OperationalAgendaAppointment{
 		Id: item.ID, ProfessionalId: item.ProfessionalID, ServiceId: item.ServiceID,
 		ProfessionalName: item.ProfessionalName, ServiceName: item.ServiceName, ClientName: item.ClientName,
 		StartsAt: item.StartsAt, EndsAt: item.EndsAt, State: api.OperationalAgendaAppointmentState(item.State),
-		Version: strconv.FormatInt(item.Version, 10),
+		Version: strconv.FormatInt(item.Version, 10), PriceCents: item.PriceCents,
 	}
+	if item.Completion != nil {
+		response.Completion = &api.OperationalAgendaCompletion{
+			ChargedAmountCents:    item.Completion.ChargedAmountCents,
+			CommissionAmountCents: item.Completion.CommissionAmountCents,
+			CompletedAt:           item.Completion.CompletedAt,
+		}
+		if item.Completion.PaymentMethod != "" {
+			method := api.OperationalAgendaPaymentMethod(item.Completion.PaymentMethod)
+			response.Completion.PaymentMethod = &method
+		}
+	}
+	return response
 }
 
 func (handler *AgendaHandler) PostAppointment(httpContext *gin.Context) {

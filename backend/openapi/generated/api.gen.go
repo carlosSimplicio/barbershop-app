@@ -176,6 +176,27 @@ func (e OperationalAgendaHistoryState) Valid() bool {
 	}
 }
 
+// Defines values for OperationalAgendaPaymentMethod.
+const (
+	Card OperationalAgendaPaymentMethod = "card"
+	Cash OperationalAgendaPaymentMethod = "cash"
+	Pix  OperationalAgendaPaymentMethod = "pix"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaPaymentMethod enum.
+func (e OperationalAgendaPaymentMethod) Valid() bool {
+	switch e {
+	case Card:
+		return true
+	case Cash:
+		return true
+	case Pix:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperationalAgendaReschedulingHistoryKind.
 const (
 	Rescheduling OperationalAgendaReschedulingHistoryKind = "rescheduling"
@@ -679,9 +700,15 @@ type OperationalAgendaAlertsResponse struct {
 type OperationalAgendaAppointment struct {
 	ClientName string `json:"client_name"`
 
+	// Completion Dados financeiros do atendimento, presentes somente em reservas concluídas.
+	Completion *OperationalAgendaCompletion `json:"completion,omitempty"`
+
 	// EndsAt Fim em UTC.
-	EndsAt           time.Time          `json:"ends_at"`
-	Id               openapi_types.UUID `json:"id"`
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// PriceCents Preço em centavos registrado na reserva.
+	PriceCents       int32              `json:"price_cents"`
 	ProfessionalId   openapi_types.UUID `json:"professional_id"`
 	ProfessionalName string             `json:"professional_name"`
 	ServiceId        openapi_types.UUID `json:"service_id"`
@@ -697,6 +724,21 @@ type OperationalAgendaAppointment struct {
 
 // OperationalAgendaAppointmentState defines model for OperationalAgendaAppointment.State.
 type OperationalAgendaAppointmentState string
+
+// OperationalAgendaCompletion Dados financeiros do atendimento, presentes somente em reservas concluídas.
+type OperationalAgendaCompletion struct {
+	// ChargedAmountCents Valor cobrado em centavos.
+	ChargedAmountCents int32 `json:"charged_amount_cents"`
+
+	// CommissionAmountCents Comissão calculada em centavos com a regra vigente na conclusão.
+	CommissionAmountCents int32 `json:"commission_amount_cents"`
+
+	// CompletedAt Instante UTC da conclusão.
+	CompletedAt time.Time `json:"completed_at"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+}
 
 // OperationalAgendaHistoryActor defines model for OperationalAgendaHistoryActor.
 type OperationalAgendaHistoryActor struct {
@@ -731,6 +773,9 @@ type OperationalAgendaHistoryResponse struct {
 
 // OperationalAgendaHistoryState defines model for OperationalAgendaHistoryState.
 type OperationalAgendaHistoryState string
+
+// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor.
+type OperationalAgendaPaymentMethod string
 
 // OperationalAgendaReschedulingHistory defines model for OperationalAgendaReschedulingHistory.
 type OperationalAgendaReschedulingHistory struct {

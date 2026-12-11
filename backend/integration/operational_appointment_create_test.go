@@ -76,7 +76,7 @@ func TestOperationalAppointmentCreationChecksAccessRevalidatesTermsAndReplays(t 
 	if first.Appointment.ClientName != "Nome cadastrado" || first.Appointment.ProfessionalId.String() != fixture.pair.professionalID ||
 		first.Appointment.State != "scheduled" || first.Appointment.Version != "0" ||
 		!first.Appointment.StartsAt.Equal(fixture.now.Add(15*time.Minute)) || !first.Appointment.EndsAt.Equal(fixture.now.Add(time.Hour)) ||
-		first.TimeZone != saoPauloScheduleZone || first.Terms.PriceCents != 1800 || first.Terms.DurationMinutes != 45 {
+		first.TimeZone != saoPauloScheduleZone || first.Terms.PriceCents != 1800 || first.Appointment.PriceCents != 1800 || first.Appointment.Completion != nil || first.Terms.DurationMinutes != 45 {
 		t.Fatalf("unexpected internal booking: %+v", first)
 	}
 	replay := decodeOperationalAppointment(t, professional.request(t, http.MethodPost, operationalBookingPath, input))

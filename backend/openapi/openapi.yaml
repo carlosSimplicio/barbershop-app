@@ -3860,7 +3860,7 @@ components:
     OperationalAgendaAppointment:
       type: object
       additionalProperties: false
-      required: [id, professional_id, service_id, professional_name, service_name, client_name, starts_at, ends_at, state, version]
+      required: [id, professional_id, service_id, professional_name, service_name, client_name, starts_at, ends_at, state, version, price_cents]
       properties:
         id:
           type: string
@@ -3891,6 +3891,39 @@ components:
         version:
           type: string
           description: Versão opaca da reserva exibida.
+        price_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Preço em centavos registrado na reserva.
+        completion:
+          $ref: "#/components/schemas/OperationalAgendaCompletion"
+    OperationalAgendaPaymentMethod:
+      type: string
+      enum: [pix, card, cash]
+      description: Forma de pagamento registrada, sem processamento do valor.
+    OperationalAgendaCompletion:
+      type: object
+      additionalProperties: false
+      required: [charged_amount_cents, commission_amount_cents, completed_at]
+      description: Dados financeiros do atendimento, presentes somente em reservas concluídas.
+      properties:
+        charged_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Valor cobrado em centavos.
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        commission_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Comissão calculada em centavos com a regra vigente na conclusão.
+        completed_at:
+          type: string
+          format: date-time
+          description: Instante UTC da conclusão.
     PublicAppointmentLookupResponse:
       type: object
       additionalProperties: false

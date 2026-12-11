@@ -14,13 +14,14 @@ import (
 const listOperationalAgendaAlerts = `-- name: ListOperationalAgendaAlerts :many
 SELECT affected.id, affected.professional_id, affected.professional_name,
        affected.service_id, affected.service_name, client.name AS client_name,
-       affected.starts_at, affected.ends_at, affected.state, affected.schedule_version,
+       affected.starts_at, affected.ends_at, affected.state, affected.schedule_version, affected.price_cents,
        affected.service_inactive, affected.professional_inactive
 FROM (
     SELECT appointment.id, appointment.establishment_id, appointment.client_id,
            appointment.professional_id, professional.name AS professional_name,
            appointment.service_id, service.name AS service_name,
            appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version,
+           appointment.price_cents,
            NOT service.active AS service_inactive, NOT account.active AS professional_inactive
     FROM appointments AS appointment
     JOIN professionals AS professional
@@ -58,6 +59,7 @@ type ListOperationalAgendaAlertsRow struct {
 	EndsAt               pgtype.Timestamptz `json:"ends_at"`
 	State                string             `json:"state"`
 	ScheduleVersion      int64              `json:"schedule_version"`
+	PriceCents           int32              `json:"price_cents"`
 	ServiceInactive      pgtype.Bool        `json:"service_inactive"`
 	ProfessionalInactive pgtype.Bool        `json:"professional_inactive"`
 }
@@ -87,6 +89,7 @@ func (q *Queries) ListOperationalAgendaAlerts(ctx context.Context, arg ListOpera
 			&i.EndsAt,
 			&i.State,
 			&i.ScheduleVersion,
+			&i.PriceCents,
 			&i.ServiceInactive,
 			&i.ProfessionalInactive,
 		); err != nil {

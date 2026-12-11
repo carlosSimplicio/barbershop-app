@@ -133,7 +133,8 @@ func (q *Queries) CancelPublicAppointment(ctx context.Context, arg CancelPublicA
 const getAgendaBooking = `-- name: GetAgendaBooking :one
 SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name, appointment.starts_at, appointment.ends_at,
-       appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes
+       appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes,
+       record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at
 FROM appointments AS appointment
 JOIN clients AS client
   ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
@@ -141,6 +142,8 @@ JOIN services AS service
   ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+LEFT JOIN service_records AS record
+  ON (record.establishment_id, record.appointment_id) = (appointment.establishment_id, appointment.id)
 WHERE appointment.establishment_id = $1
   AND appointment.id = $2
   AND ($3::uuid IS NULL OR appointment.professional_id = $3)
@@ -153,18 +156,22 @@ type GetAgendaBookingParams struct {
 }
 
 type GetAgendaBookingRow struct {
-	ID               pgtype.UUID        `json:"id"`
-	ProfessionalID   pgtype.UUID        `json:"professional_id"`
-	ServiceID        pgtype.UUID        `json:"service_id"`
-	ClientName       string             `json:"client_name"`
-	ProfessionalName string             `json:"professional_name"`
-	ServiceName      string             `json:"service_name"`
-	StartsAt         pgtype.Timestamptz `json:"starts_at"`
-	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	State            string             `json:"state"`
-	ScheduleVersion  int64              `json:"schedule_version"`
-	PriceCents       int32              `json:"price_cents"`
-	DurationMinutes  int32              `json:"duration_minutes"`
+	ID                    pgtype.UUID        `json:"id"`
+	ProfessionalID        pgtype.UUID        `json:"professional_id"`
+	ServiceID             pgtype.UUID        `json:"service_id"`
+	ClientName            string             `json:"client_name"`
+	ProfessionalName      string             `json:"professional_name"`
+	ServiceName           string             `json:"service_name"`
+	StartsAt              pgtype.Timestamptz `json:"starts_at"`
+	EndsAt                pgtype.Timestamptz `json:"ends_at"`
+	State                 string             `json:"state"`
+	ScheduleVersion       int64              `json:"schedule_version"`
+	PriceCents            int32              `json:"price_cents"`
+	DurationMinutes       int32              `json:"duration_minutes"`
+	ChargedAmountCents    pgtype.Int4        `json:"charged_amount_cents"`
+	PaymentMethod         pgtype.Text        `json:"payment_method"`
+	CommissionAmountCents pgtype.Int4        `json:"commission_amount_cents"`
+	CompletedAt           pgtype.Timestamptz `json:"completed_at"`
 }
 
 func (q *Queries) GetAgendaBooking(ctx context.Context, arg GetAgendaBookingParams) (GetAgendaBookingRow, error) {
@@ -183,6 +190,10 @@ func (q *Queries) GetAgendaBooking(ctx context.Context, arg GetAgendaBookingPara
 		&i.ScheduleVersion,
 		&i.PriceCents,
 		&i.DurationMinutes,
+		&i.ChargedAmountCents,
+		&i.PaymentMethod,
+		&i.CommissionAmountCents,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -501,7 +512,8 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 const listOperationalAgenda = `-- name: ListOperationalAgenda :many
 WITH day_appointments AS NOT MATERIALIZED (
     SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
-           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version,
+           appointment.price_cents
     FROM appointments AS appointment
     WHERE appointment.establishment_id = $2
       AND ($3::uuid IS NULL OR appointment.professional_id = $3)
@@ -523,9 +535,11 @@ WITH day_appointments AS NOT MATERIALIZED (
 SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name,
        reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
+       reservation.price_cents, record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at,
        requested_page.page_offset
 FROM (
-    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version,
+           price_cents
     FROM day_appointments
     ORDER BY starts_at, id
     LIMIT ($1::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
@@ -537,6 +551,8 @@ JOIN services AS service
   ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+LEFT JOIN service_records AS record
+  ON (record.establishment_id, record.appointment_id) = (reservation.establishment_id, reservation.id)
 ORDER BY reservation.starts_at, reservation.id
 `
 
@@ -551,17 +567,22 @@ type ListOperationalAgendaParams struct {
 }
 
 type ListOperationalAgendaRow struct {
-	ID               pgtype.UUID        `json:"id"`
-	ProfessionalID   pgtype.UUID        `json:"professional_id"`
-	ServiceID        pgtype.UUID        `json:"service_id"`
-	ClientName       string             `json:"client_name"`
-	ProfessionalName string             `json:"professional_name"`
-	ServiceName      string             `json:"service_name"`
-	StartsAt         pgtype.Timestamptz `json:"starts_at"`
-	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	State            string             `json:"state"`
-	ScheduleVersion  int64              `json:"schedule_version"`
-	PageOffset       int32              `json:"page_offset"`
+	ID                    pgtype.UUID        `json:"id"`
+	ProfessionalID        pgtype.UUID        `json:"professional_id"`
+	ServiceID             pgtype.UUID        `json:"service_id"`
+	ClientName            string             `json:"client_name"`
+	ProfessionalName      string             `json:"professional_name"`
+	ServiceName           string             `json:"service_name"`
+	StartsAt              pgtype.Timestamptz `json:"starts_at"`
+	EndsAt                pgtype.Timestamptz `json:"ends_at"`
+	State                 string             `json:"state"`
+	ScheduleVersion       int64              `json:"schedule_version"`
+	PriceCents            int32              `json:"price_cents"`
+	ChargedAmountCents    pgtype.Int4        `json:"charged_amount_cents"`
+	PaymentMethod         pgtype.Text        `json:"payment_method"`
+	CommissionAmountCents pgtype.Int4        `json:"commission_amount_cents"`
+	CompletedAt           pgtype.Timestamptz `json:"completed_at"`
+	PageOffset            int32              `json:"page_offset"`
 }
 
 func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperationalAgendaParams) ([]ListOperationalAgendaRow, error) {
@@ -592,6 +613,11 @@ func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperational
 			&i.EndsAt,
 			&i.State,
 			&i.ScheduleVersion,
+			&i.PriceCents,
+			&i.ChargedAmountCents,
+			&i.PaymentMethod,
+			&i.CommissionAmountCents,
+			&i.CompletedAt,
 			&i.PageOffset,
 		); err != nil {
 			return nil, err
