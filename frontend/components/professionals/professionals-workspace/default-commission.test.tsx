@@ -195,7 +195,7 @@ test("bloqueia envio simultâneo e preserva o rascunho para nova tentativa expl�
   expect(setDefaultCommission).toHaveBeenCalledTimes(2);
 });
 
-test("propaga read_only da gravação para o painel", async () => {
+test("volta à comissão padrão confirmada e propaga read_only ao painel", async () => {
   vi.mocked(setDefaultCommission).mockResolvedValue({
     state: "error",
     status: 403,
@@ -203,9 +203,12 @@ test("propaga read_only da gravação para o painel", async () => {
   });
   render(<ProfessionalsWorkspace />);
   const { dialog, name } = await openCommission();
-  await dialog.findByLabelText("Percentual (%)");
+  const rate = await dialog.findByLabelText("Percentual (%)");
+  fireEvent.change(rate, { target: { value: "12,50" } });
   fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
   await dialog.findByText("Edição indisponível");
+  expect(rate).toBeDisabled();
+  expect(rate).toHaveValue("20,00");
   fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
   expect(name).toBeDisabled();
   expect(

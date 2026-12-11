@@ -303,9 +303,11 @@ test("mostra zero como regra própria e volta à padrão sem perder página, foc
   expect(listProfessionalServices).toHaveBeenCalledTimes(2);
 });
 
-test("mantém a regra do serviço em falha temporária e propaga read_only", async () => {
+test("preserva o rascunho em falha temporária e exibe a regra específica confirmada após read_only", async () => {
   serveCommissionItems();
-  vi.mocked(getServiceCommission).mockResolvedValue(serviceCommission(null));
+  vi.mocked(getServiceCommission).mockResolvedValue(
+    serviceCommission(zeroCommission),
+  );
   vi.mocked(setServiceCommission)
     .mockRejectedValueOnce(new Error("temporary"))
     .mockResolvedValueOnce({
@@ -322,23 +324,25 @@ test("mantém a regra do serviço em falha temporária e propaga read_only", asy
     await screen.findByRole("dialog", { name: "Comissão de Corte" }),
   );
   const type = await dialog.findByLabelText("Tipo de comissão");
-  expect(type).toHaveValue("inherit");
-  fireEvent.change(type, { target: { value: "fixed" } });
-  const value = dialog.getByLabelText("Valor fixo (R$)");
-  fireEvent.change(value, { target: { value: "15,25" } });
+  expect(type).toHaveValue("percentage");
+  expect(dialog.getByLabelText("Percentual (%)")).toHaveValue("0,00");
+  fireEvent.change(type, { target: { value: "inherit" } });
   fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
   await dialog.findByText("Não foi possível salvar a comissão");
-  expect(value).toHaveValue("15,25");
-  expect(getServiceCommission).toHaveBeenCalledOnce();
+  expect(type).toHaveValue("inherit");
   fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
   await dialog.findByText("Edição indisponível");
   expect(setServiceCommission).toHaveBeenNthCalledWith(
     2,
     record.id,
     haircut.id,
-    { commission: { type: "fixed", amount_cents: 1525 } },
+    { commission: null },
     expect.any(AbortSignal),
   );
+  expect(getServiceCommission).toHaveBeenCalledOnce();
+  expect(type).toBeDisabled();
+  expect(type).toHaveValue("percentage");
+  expect(dialog.getByLabelText("Percentual (%)")).toHaveValue("0,00");
   fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
   expect(
     services.getByRole("button", { name: "Remover Corte" }),

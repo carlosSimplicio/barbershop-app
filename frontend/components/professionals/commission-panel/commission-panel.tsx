@@ -175,6 +175,7 @@ export function CommissionPanel({
         result.status === 403 &&
         result.error.code === "read_only"
       ) {
+        applyConfiguration({ ...view.configuration, can_write: false });
         onReadOnly();
         setNotice("read_only");
       } else if (
