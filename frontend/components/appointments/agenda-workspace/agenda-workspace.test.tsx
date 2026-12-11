@@ -580,6 +580,55 @@ test("preserva a data consultada enquanto a digitação está incompleta", async
   expect(field).toHaveValue("2027-10-31");
 });
 
+test("libera as ações quando uma nova consulta confirma o acesso restaurado", async () => {
+  let canWrite = true;
+  const scheduled = {
+    ...agenda("Cliente marcado").appointments[0],
+    state: "scheduled",
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
+    init?.method === "POST"
+      ? json(
+          { code: "read_only", request_id: "test", message: "Expirado." },
+          403,
+        )
+      : json({ ...agenda(), appointments: [scheduled], can_write: canWrite }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="active" />);
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Cliente marcado/,
+    }),
+  );
+  fireEvent.change(screen.getByLabelText("Justificativa"), {
+    target: { value: "Pedido recebido" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  expect(
+    await screen.findByText(/Você pode consultar os agendamentos/),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+  const create = screen.getByRole("button", { name: "Novo agendamento" });
+  expect(create).toBeDisabled();
+
+  canWrite = false;
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
+  expect(await screen.findByText("Cliente marcado")).toBeInTheDocument();
+  expect(create).toBeDisabled();
+
+  canWrite = true;
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
+  await waitFor(() => expect(create).toBeEnabled());
+  expect(
+    screen.queryByText(/Você pode consultar os agendamentos/),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", {
+      name: /Cancelar agendamento de Cliente marcado/,
+    }),
+  ).toBeEnabled();
+});
+
 function route(input: RequestInfo | URL) {
   return new URL(String(input), "https://example.test");
 }

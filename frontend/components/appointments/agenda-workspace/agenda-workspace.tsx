@@ -215,6 +215,7 @@ export function AgendaWorkspace({
           return;
         }
         if (!query.date) setDefaultDate(response.data.date);
+        if (response.data.can_write) setReadOnly(false);
         setRead({ query, result: { status: "success", page: response.data } });
       })
       .catch(() => {
