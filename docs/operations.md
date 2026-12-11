@@ -97,6 +97,13 @@ Os roteiros abaixo detalham os procedimentos por área.
 - Compare “Não compareceu” antes e a partir do horário de início com o relógio do navegador adiantado e atrasado em relação ao servidor. Como proprietário, corrija uma falta ou cancelamento e tente restaurar uma reserva futura com o horário ocupado. Confira as alterações na modal “Histórico” e confirme que ela continua disponível em modo somente leitura.
 - Desative um serviço e um profissional em ambiente de teste com reservas futuras. Confira as causas em “Ver alertas”, incluindo uma única linha para a reserva com as duas causas. Use “Abrir dia” para carregar a página da reserva na data e no profissional correspondentes. Confira com uma reserva que apareça depois da primeira página. Reative um dos cadastros ou cancele uma reserva e confira a lista atualizada. Com a modal aberta, alterne para outra janela e volte clicando em “Abrir dia”: o clique deve funcionar na primeira tentativa. Valide alertas em modo somente leitura, foco na lista diária e navegação por teclado em tela estreita nos dois temas.
 
+### Validação local da visão financeira do profissional
+
+- Prepare, como proprietário, no mês atual e para o mesmo profissional: uma reserva concluída, um atendimento sem agendamento com valor cobrado zero, um atendimento anulado e mais de 20 registros, para haver uma segunda página.
+- Em tela estreita, entre como profissional e abra “Meus atendimentos” por `/testes`. Confira o período do primeiro dia do mês até hoje, os indicadores e a lista com a reserva concluída, o atendimento gratuito e o registro anulado, que aparece como “Anulado” e fica fora dos totais.
+- Informe um fim anterior ao início e um intervalo acima de 366 dias e confira as mensagens no campo sem nova consulta. Navegue entre as páginas do mês atual.
+- Como proprietário, corrija o valor de um atendimento e anule mais um na Agenda. Atualize a página do profissional e confira os novos indicadores. Expire o trial e confirme que a consulta continua disponível. Acesse `/painel/meus-atendimentos` como proprietário e confira o encaminhamento para `/painel`, que leva em seguida à área inicial do proprietário.
+
 ### Validação local dos serviços do profissional
 
 - Aplique a migration `00010_professional_services.sql` e use a API atualizada, preservando os volumes. Em Profissionais, abra a edição, altere o nome sem salvar e abra “Serviços”. Confira identificação do profissional, preço BRL, duração, estado ativo/inativo e associado/não associado; cadastros inativos continuam consultáveis. Cada ação “Associar” ou “Remover” salva imediatamente apenas aquele vínculo. Faça uma associação, remova e reassocie; feche e reabra para conferir os resultados e confirme que o nome editado não foi salvo.

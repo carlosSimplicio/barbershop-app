@@ -89,7 +89,7 @@ Esta entrega conclui a fase 7. A API já atende o proprietário, que poderá con
 - **Concluir na seção 16:** reconhecimento pelo regime de caixa e exclusão dos valores anulados dos totais, cobertos pela consulta e pelos testes desta entrega.
 - **Concluir na seção 17:** exibição das comissões calculadas sem pagamento, liquidação, fechamento ou saldo.
 - **Concluir na seção 19:** visão financeira somente leitura do profissional e ausência de despesas, resultado geral e dados de colegas na visão do profissional.
-- **Avaliar na seção 15:** marcar os itens de não processar pagamento e de não coletar dados de cartão, se a revisão confirmar que nenhum fluxo entregue os viola.
+- **Manter na seção 15:** os itens de não processar pagamento e de não coletar dados de cartão continuam como restrições do MVP. Nenhum fluxo entregue os viola.
 - **Manter pendente:** painel do proprietário, filtros por serviço e forma de pagamento e indicadores de despesas e resultado líquido, na fase 8.
 
 ## Riscos

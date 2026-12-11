@@ -242,6 +242,11 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Use regime de caixa no MVP.
 - Somente o proprietário pode administrar lançamentos e consultar a visão financeira geral.
 - A visão do profissional exibe apenas seus atendimentos, valores e comissões e não permite alterar lançamentos financeiros.
+- Em `/painel/meus-atendimentos`, “Meus atendimentos”, acessível pela área de sessão em `/testes`, mostra os atendimentos concluídos do próprio profissional em um intervalo de datas, com os indicadores do período. A página é somente leitura e continua disponível depois que o acesso do estabelecimento expira. O profissional com troca de senha pendente precisa concluí-la antes. O proprietário que acessa o endereço é encaminhado ao próprio painel. A visão financeira do proprietário chega com o painel geral.
+- Sem período informado, a consulta vai do primeiro dia do mês atual até hoje, no fuso do estabelecimento, e os campos passam a mostrar essas datas. O profissional pode informar qualquer intervalo de datas civis, inclusive no futuro, com início e fim inclusivos e no máximo 366 dias. Um intervalo inválido é recusado no campo, sem consulta. Uma falha temporária mantém o período e permite tentar novamente.
+- Cada item mostra serviço, cliente ou “Cliente não identificado”, a origem, valor cobrado, forma de pagamento e comissão. Uma reserva mostra o início previsto e o instante da conclusão. Um atendimento sem agendamento mostra quando ocorreu. O telefone do cliente não aparece. Serviço e cliente usam o nome atual, como na Agenda. A lista vai da conclusão mais recente para a mais antiga, em páginas.
+- Um registro anulado continua na lista como “Anulado”, com valor e comissão originais indicados como desconsiderados, e não compõe os indicadores. Uma reserva retirada de “Concluído” e concluída novamente aparece duas vezes: o registro anulado no período original e o novo no período da nova conclusão.
+- A página informa que os valores não representam pagamento de comissões.
 - O fechamento do próprio atendimento pelo profissional não é edição financeira direta: ele registra a forma de pagamento e gera receita e comissão como parte do caso de uso de conclusão, sem permissão para alterar o valor.
 - Faturamento considera apenas atendimentos concluídos. Agendamentos marcados, cancelados e `no_show` não entram.
 - Reconheça a receita quando o atendimento for concluído e seu pagamento registrado.
@@ -317,6 +322,9 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Permita filtrar por período, profissional, serviço e forma de pagamento, inclusive combinando filtros.
 - Aplique limites de período conforme o fuso horário do estabelecimento e use as mesmas regras de cálculo em cards, tabelas e exportações futuras.
 - Na visão do profissional, restrinja os indicadores aos próprios atendimentos e comissões e não exponha despesas nem o resultado geral.
+- Um registro entra no período pela data civil, no fuso do estabelecimento, do instante em que a receita é reconhecida. Esse instante é a conclusão da reserva ou a correção que a levou para `completed`. No atendimento sem agendamento, é o instante em que ele ocorreu. “Corrigir valor” preserva esse instante.
+- Atendimentos gratuitos válidos contam na quantidade e somam R$ 0,00 ao faturamento. O ticket médio é arredondado para o centavo com metade para cima, como a comissão.
+- Os indicadores consideram o período inteiro, independentemente da página exibida.
 
 ## Experiência de uso
 
@@ -337,6 +345,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Não renderize seções vazias ou placeholders para informações públicas opcionais ausentes.
 - Use o nome do estabelecimento como base para o texto alternativo do logo quando não houver descrição mais adequada.
 - Página pública e agenda operacional são mobile-first.
+- “Meus atendimentos”, a visão financeira do profissional, é mobile-first.
 - Demais áreas administrativas e financeiras priorizam desktop, mas permanecem responsivas.
 - Evite versões duplicadas quando um componente responsivo atender aos dois contextos.
 - Componentes próprios devem preservar alvos de toque adequados, navegação por teclado, foco visível, contraste e rótulos acessíveis.
