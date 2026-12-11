@@ -89,11 +89,15 @@ func TestOperationalCompletionRecordsPaymentRevenueAndCommissionTogether(t *test
 		{"version": "0", "payment_method": nil},
 		{"version": "0", "payment_method": "check"},
 		{"version": "0", "payment_method": 1},
-		{"version": "0", "payment_method": "pix", "charged_amount_cents": 500},
+		{"version": "0", "payment_method": "pix", "price_cents": 500},
 		{"payment_method": "pix"},
 	} {
 		assertStatus(t, professional.request(t, http.MethodPost, path, refused), http.StatusBadRequest)
 	}
+	// Even the registered price is refused, because only the owner decides the amount.
+	assertScheduleError(t, professional.request(t, http.MethodPost, path, map[string]any{
+		"version": "0", "payment_method": "pix", "charged_amount_cents": 1000,
+	}), http.StatusForbidden, "forbidden")
 	assertBlockImpactAppointment(t, fixture.appointmentID, "scheduled", 0)
 	assertServiceRecordCount(t, fixture.appointmentID, 0)
 
@@ -111,8 +115,8 @@ func TestOperationalCompletionRecordsPaymentRevenueAndCommissionTogether(t *test
 	assertScheduleError(t, professional.request(t, http.MethodPost, path, completionInput("1", "pix")), http.StatusConflict, "appointment_changed")
 
 	correction := operationalCorrectionPath(fixture.appointmentID)
-	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, correction, correctionInput("1", "canceled")), http.StatusConflict, "appointment_changed")
-	assertStatus(t, fixture.owner.request(t, http.MethodPost, correction, correctionInput("1", "completed")), http.StatusBadRequest)
+	assertScheduleError(t, professional.request(t, http.MethodPost, correction, correctionInput("1", "canceled")), http.StatusForbidden, "forbidden")
+	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, correction, correctionInput("1", "scheduled")), http.StatusConflict, "slot_unavailable")
 	assertBlockImpactAppointment(t, fixture.appointmentID, "completed", 1)
 	assertServiceRecordCount(t, fixture.appointmentID, 1)
 
@@ -193,6 +197,54 @@ func TestOperationalCompletionAppliesTheCommissionInForce(t *testing.T) {
 			if !reflect.DeepEqual(confirmed, replay) {
 				t.Fatalf("unexpected replay: %+v / %+v", confirmed, replay)
 			}
+		})
+	}
+}
+
+func TestOperationalCompletionAcceptsTheAmountAdjustedByTheOwner(t *testing.T) {
+	for _, test := range []struct {
+		name              string
+		price, charged    int
+		rule              map[string]any
+		method, wrong     string
+		commission, other int32
+	}{
+		{"discount", 1000, 750, commissionBody("percentage", "rate_basis_points", 1000), "pix", "", 75, 1000},
+		{"surcharge", 1000, 1500, commissionBody("percentage", "rate_basis_points", 1000), "card", "", 150, 1000},
+		{"fixed commission above the discount", 1000, 300, commissionBody("fixed", "amount_cents", 350), "cash", "", 300, 301},
+		{"charged to free", 1000, 0, commissionBody("fixed", "amount_cents", 350), "", "pix", 0, 1},
+		{"free to charged", 0, 9_999_999, commissionBody("percentage", "rate_basis_points", 1000), "pix", "", 1_000_000, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newPublicCancellationFixture(t)
+			at := fixture.now.Add(time.Hour)
+			fixture.clock.Store(at.Unix())
+			path := completionPath(fixture.appointmentID)
+			assertStatus(t, fixture.owner.request(t, http.MethodPut, "/api/v1/professionals/"+fixture.pair.professionalID+"/commission", test.rule), http.StatusOK)
+			runLookupSQL(t, "UPDATE appointments SET price_cents = $2 WHERE id = $1", fixture.appointmentID, test.price)
+			body := func(charged any, method string) map[string]any {
+				input := map[string]any{"version": "0", "charged_amount_cents": charged}
+				if method != "" {
+					input["payment_method"] = method
+				}
+				return input
+			}
+			for _, invalid := range []any{nil, -1, 10_000_000, 10.5, "750", int64(1) << 40} {
+				assertScheduleError(t, fixture.owner.request(t, http.MethodPost, path, body(invalid, "pix")), http.StatusBadRequest, "validation_failed")
+			}
+			assertScheduleError(t, fixture.owner.request(t, http.MethodPost, path, body(test.charged, test.wrong)), http.StatusBadRequest, "validation_failed")
+			assertServiceRecordCount(t, fixture.appointmentID, 0)
+
+			confirmed := readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, path, body(test.charged, test.method)))
+			assertCompletion(t, confirmed, int32(test.charged), test.commission, test.method, at)
+			if confirmed.Appointment.PriceCents != int32(test.price) || confirmed.Terms.PriceCents != int32(test.price) {
+				t.Fatalf("the adjustment rewrote the registered price: %+v", confirmed)
+			}
+			if replay := readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, path, body(test.charged, test.method))); !reflect.DeepEqual(confirmed, replay) {
+				t.Fatalf("unexpected replay: %+v / %+v", confirmed, replay)
+			}
+			assertScheduleError(t, fixture.owner.request(t, http.MethodPost, path, body(test.other, "pix")), http.StatusConflict, "appointment_changed")
+			assertServiceRecordCount(t, fixture.appointmentID, 1)
 		})
 	}
 }

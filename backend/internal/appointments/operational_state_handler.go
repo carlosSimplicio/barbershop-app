@@ -70,21 +70,18 @@ func (handler *AgendaHandler) PostCompletion(httpContext *gin.Context, id uuid.U
 	if !ok {
 		return
 	}
-	fields, reference, err := readAgendaStateFields(httpContext, id, 1, "payment_method")
+	fields, reference, err := readAgendaStateFields(httpContext, id, 1, "payment_method", "charged_amount_cents")
 	if err != nil {
 		writeAppointmentRequestError(httpContext, err)
 		return
 	}
-	var method string
-	if raw, informed := fields["payment_method"]; informed {
-		// Only an omitted field means that no payment method was informed.
-		if method = readAgendaStateText(raw); !slices.Contains(paymentMethods, method) {
-			writeAgendaError(httpContext, errAgendaPaymentRequired)
-			return
-		}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
 	}
 	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
-		Reference: reference, State: "completed", PaymentMethod: method,
+		Reference: reference, State: "completed", PaymentMethod: method, ChargedAmountCents: charged,
 	})
 	if err != nil {
 		writeAgendaError(httpContext, err)
@@ -99,14 +96,23 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 	if !ok {
 		return
 	}
-	fields, reference, err := readAgendaStateFields(httpContext, id, 3)
+	fields, reference, err := readAgendaStateFields(httpContext, id, 3, "payment_method", "charged_amount_cents")
 	if err != nil {
 		writeAppointmentRequestError(httpContext, err)
 		return
 	}
 	var state string
-	if json.Unmarshal(fields["target_state"], &state) != nil || (state != "scheduled" && state != "canceled" && state != "no_show") {
+	if json.Unmarshal(fields["target_state"], &state) != nil || !slices.Contains(agendaCorrectionTargets, state) {
 		writeAgendaFieldError(httpContext, "target_state", "invalid_state", "Selecione um estado disponível para correção.")
+		return
+	}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	if state != "completed" && (method != "" || charged != nil) {
+		writeAppointmentRequestError(httpContext, errInvalidAppointmentRequest)
 		return
 	}
 	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
@@ -116,7 +122,80 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 	}
 	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
 		Reference: reference, State: state, Reason: &reason, Correction: true,
+		PaymentMethod: method, ChargedAmountCents: charged,
 	})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
+// readAgendaReceipt treats only omitted fields as not informed, so null is refused.
+func readAgendaReceipt(fields map[string]json.RawMessage) (string, *int64, error) {
+	var method string
+	if raw, informed := fields["payment_method"]; informed {
+		if method = readAgendaStateText(raw); !slices.Contains(paymentMethods, method) {
+			return "", nil, errAgendaPaymentRequired
+		}
+	}
+	var charged *int64
+	if raw, informed := fields["charged_amount_cents"]; informed {
+		if json.Unmarshal(raw, &charged) != nil || charged == nil {
+			return "", nil, errAgendaInvalidAmount
+		}
+	}
+	return method, charged, nil
+}
+
+func (handler *AgendaHandler) PostCompletionCorrection(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, reference, err := readAgendaStateFields(httpContext, id, 3, "payment_method")
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da correção.")
+		return
+	}
+	result, err := handler.service.correctCompletion(httpContext.Request.Context(), principal, agendaCompletionCorrection{
+		Reference: reference, ChargedAmountCents: charged, PaymentMethod: method, Reason: reason,
+	})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
+func (handler *AgendaHandler) PostCompletionVoid(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, reference, err := readAgendaStateFields(httpContext, id, 2)
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da anulação.")
+		return
+	}
+	result, err := handler.service.voidCompletion(httpContext.Request.Context(), principal, agendaCompletionVoid{Reference: reference, Reason: reason})
 	if err != nil {
 		writeAgendaError(httpContext, err)
 		return

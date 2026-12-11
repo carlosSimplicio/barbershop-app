@@ -451,7 +451,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir concluir atendimentos, com escopo profissional ou do estabelecimento conforme o papel.
 - [x] Impedir cliente e profissional de reverter estados finais.
 - [x] Permitir somente ao proprietário corrigir cancelamentos e faltas, com justificativa e auditoria.
-- [ ] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
+- [x] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
 - [x] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
 - [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um profissional.
@@ -464,7 +464,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Não exigir forma de pagamento para atendimento gratuito.
 - [x] Solicitar forma de pagamento somente na conclusão do atendimento.
 - [x] Permitir ao profissional informar a forma de pagamento ao concluir o próprio atendimento, sem alterar valor.
-- [ ] Permitir somente ao proprietário corrigir valor ou forma de pagamento após conclusão, com justificativa e auditoria.
+- [x] Permitir somente ao proprietário corrigir valor ou forma de pagamento após conclusão, com justificativa e auditoria.
 - [ ] Não processar pagamento, confirmar liquidação nem integrar adquirente para serviços do cliente final.
 - [ ] Nunca coletar número do cartão, código de segurança ou outro dado de pagamento sensível.
 
@@ -473,8 +473,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Ao concluir atendimento com valor positivo, gerar receita e comissão atomicamente.
 - [x] Para atendimento gratuito, registrar receita e comissão zero sem forma de pagamento.
 - [ ] Reconhecer receita pelo regime de caixa somente em atendimento concluído e válido.
-- [ ] Permitir somente ao proprietário ajustar o valor antes ou depois da conclusão.
-- [ ] Ao corrigir valor concluído, recalcular comissão com a regra registrada na conclusão.
+- [x] Permitir somente ao proprietário ajustar o valor antes ou depois da conclusão.
+- [x] Ao corrigir valor concluído, recalcular comissão com a regra registrada na conclusão.
 - [ ] Implementar atendimento sem agendamento com um serviço, profissional, valor, data e forma de pagamento quando aplicável.
 - [ ] Permitir atendimento avulso sem nome nem telefone do cliente.
 - [ ] Exigir associação ativa entre profissional e serviço no atendimento avulso.
@@ -482,7 +482,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Permitir ao profissional registrar atendimento avulso apenas para si e no dia atual, usando o preço do serviço.
 - [ ] Rejeitar atendimento avulso futuro.
 - [ ] Persistir separadamente ocorrência, criação e autor do lançamento.
-- [ ] Permitir somente ao proprietário anular atendimento lançado por engano, com justificativa e auditoria.
+- [x] Permitir somente ao proprietário anular atendimento lançado por engano, com justificativa e auditoria.
 - [ ] Excluir receita e comissão anuladas dos totais sem apagar registros ou representar reembolso.
 
 ## 17. Comissões

@@ -197,6 +197,36 @@ func (e OperationalAgendaPaymentMethod) Valid() bool {
 	}
 }
 
+// Defines values for OperationalAgendaReceiptCorrectionHistoryKind.
+const (
+	ReceiptCorrection OperationalAgendaReceiptCorrectionHistoryKind = "receipt_correction"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaReceiptCorrectionHistoryKind enum.
+func (e OperationalAgendaReceiptCorrectionHistoryKind) Valid() bool {
+	switch e {
+	case ReceiptCorrection:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaReceiptVoidHistoryKind.
+const (
+	ReceiptVoid OperationalAgendaReceiptVoidHistoryKind = "receipt_void"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaReceiptVoidHistoryKind enum.
+func (e OperationalAgendaReceiptVoidHistoryKind) Valid() bool {
+	switch e {
+	case ReceiptVoid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperationalAgendaReschedulingHistoryKind.
 const (
 	Rescheduling OperationalAgendaReschedulingHistoryKind = "rescheduling"
@@ -230,6 +260,7 @@ func (e OperationalAgendaStateHistoryKind) Valid() bool {
 // Defines values for OperationalStateCorrectionInputTargetState.
 const (
 	OperationalStateCorrectionInputTargetStateCanceled  OperationalStateCorrectionInputTargetState = "canceled"
+	OperationalStateCorrectionInputTargetStateCompleted OperationalStateCorrectionInputTargetState = "completed"
 	OperationalStateCorrectionInputTargetStateNoShow    OperationalStateCorrectionInputTargetState = "no_show"
 	OperationalStateCorrectionInputTargetStateScheduled OperationalStateCorrectionInputTargetState = "scheduled"
 )
@@ -238,6 +269,8 @@ const (
 func (e OperationalStateCorrectionInputTargetState) Valid() bool {
 	switch e {
 	case OperationalStateCorrectionInputTargetStateCanceled:
+		return true
+	case OperationalStateCorrectionInputTargetStateCompleted:
 		return true
 	case OperationalStateCorrectionInputTargetStateNoShow:
 		return true
@@ -736,8 +769,11 @@ type OperationalAgendaCompletion struct {
 	// CompletedAt Instante UTC da conclusão.
 	CompletedAt time.Time `json:"completed_at"`
 
-	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+
+	// VoidedAt Instante UTC da anulação, presente somente quando o registro foi anulado. Os demais valores são os originais e deixam de compor os totais.
+	VoidedAt *time.Time `json:"voided_at,omitempty"`
 }
 
 // OperationalAgendaHistoryActor defines model for OperationalAgendaHistoryActor.
@@ -774,8 +810,48 @@ type OperationalAgendaHistoryResponse struct {
 // OperationalAgendaHistoryState defines model for OperationalAgendaHistoryState.
 type OperationalAgendaHistoryState string
 
-// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 type OperationalAgendaPaymentMethod string
+
+// OperationalAgendaReceipt defines model for OperationalAgendaReceipt.
+type OperationalAgendaReceipt struct {
+	ChargedAmountCents    int32 `json:"charged_amount_cents"`
+	CommissionAmountCents int32 `json:"commission_amount_cents"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+}
+
+// OperationalAgendaReceiptCorrectionHistory defines model for OperationalAgendaReceiptCorrectionHistory.
+type OperationalAgendaReceiptCorrectionHistory struct {
+	Actor     OperationalAgendaHistoryActor                 `json:"actor"`
+	After     OperationalAgendaReceipt                      `json:"after"`
+	Before    OperationalAgendaReceipt                      `json:"before"`
+	ChangedAt time.Time                                     `json:"changed_at"`
+	Id        string                                        `json:"id"`
+	Kind      OperationalAgendaReceiptCorrectionHistoryKind `json:"kind"`
+
+	// Reason Justificativa registrada pelo proprietário.
+	Reason string `json:"reason"`
+}
+
+// OperationalAgendaReceiptCorrectionHistoryKind defines model for OperationalAgendaReceiptCorrectionHistory.Kind.
+type OperationalAgendaReceiptCorrectionHistoryKind string
+
+// OperationalAgendaReceiptVoidHistory defines model for OperationalAgendaReceiptVoidHistory.
+type OperationalAgendaReceiptVoidHistory struct {
+	Actor     OperationalAgendaHistoryActor           `json:"actor"`
+	ChangedAt time.Time                               `json:"changed_at"`
+	Id        string                                  `json:"id"`
+	Kind      OperationalAgendaReceiptVoidHistoryKind `json:"kind"`
+
+	// Reason Justificativa registrada pelo proprietário.
+	Reason  string                   `json:"reason"`
+	Receipt OperationalAgendaReceipt `json:"receipt"`
+}
+
+// OperationalAgendaReceiptVoidHistoryKind defines model for OperationalAgendaReceiptVoidHistory.Kind.
+type OperationalAgendaReceiptVoidHistoryKind string
 
 // OperationalAgendaReschedulingHistory defines model for OperationalAgendaReschedulingHistory.
 type OperationalAgendaReschedulingHistory struct {
@@ -852,10 +928,40 @@ type OperationalCancellationInput struct {
 	Version string `json:"version"`
 }
 
-// OperationalCompletionInput A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor.
-type OperationalCompletionInput struct {
-	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+// OperationalChargedAmount Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+type OperationalChargedAmount = int32
+
+// OperationalCompletionCorrectionInput Resultado completo da correção, com a forma de pagamento sempre que o valor for positivo.
+type OperationalCompletionCorrectionInput struct {
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	ChargedAmountCents OperationalChargedAmount `json:"charged_amount_cents"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason string `json:"reason"`
+
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalCompletionInput A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado.
+type OperationalCompletionInput struct {
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalCompletionVoidInput defines model for OperationalCompletionVoidInput.
+type OperationalCompletionVoidInput struct {
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason string `json:"reason"`
 
 	// Version Versão exibida da reserva.
 	Version string `json:"version"`
@@ -881,8 +987,14 @@ type OperationalReschedulingInput struct {
 	Version        string             `json:"version"`
 }
 
-// OperationalStateCorrectionInput defines model for OperationalStateCorrectionInput.
+// OperationalStateCorrectionInput Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro.
 type OperationalStateCorrectionInput struct {
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+
 	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
 	Reason      string                                     `json:"reason"`
 	TargetState OperationalStateCorrectionInputTargetState `json:"target_state"`
@@ -1514,6 +1626,12 @@ type PostOperationalCancellationJSONRequestBody = OperationalCancellationInput
 // PostOperationalCompletionJSONRequestBody defines body for PostOperationalCompletion for application/json ContentType.
 type PostOperationalCompletionJSONRequestBody = OperationalCompletionInput
 
+// PostOperationalCompletionCorrectionJSONRequestBody defines body for PostOperationalCompletionCorrection for application/json ContentType.
+type PostOperationalCompletionCorrectionJSONRequestBody = OperationalCompletionCorrectionInput
+
+// PostOperationalCompletionVoidJSONRequestBody defines body for PostOperationalCompletionVoid for application/json ContentType.
+type PostOperationalCompletionVoidJSONRequestBody = OperationalCompletionVoidInput
+
 // PostOperationalNoShowJSONRequestBody defines body for PostOperationalNoShow for application/json ContentType.
 type PostOperationalNoShowJSONRequestBody = OperationalNoShowInput
 
@@ -1718,6 +1836,58 @@ func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReschedulingHistory
 	return err
 }
 
+// AsOperationalAgendaReceiptCorrectionHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaReceiptCorrectionHistory
+func (t OperationalAgendaHistoryItem) AsOperationalAgendaReceiptCorrectionHistory() (OperationalAgendaReceiptCorrectionHistory, error) {
+	var body OperationalAgendaReceiptCorrectionHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReceiptCorrectionHistory overwrites any union data inside the OperationalAgendaHistoryItem as the provided OperationalAgendaReceiptCorrectionHistory
+func (t *OperationalAgendaHistoryItem) FromOperationalAgendaReceiptCorrectionHistory(v OperationalAgendaReceiptCorrectionHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReceiptCorrectionHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaReceiptCorrectionHistory
+func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReceiptCorrectionHistory(v OperationalAgendaReceiptCorrectionHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOperationalAgendaReceiptVoidHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaReceiptVoidHistory
+func (t OperationalAgendaHistoryItem) AsOperationalAgendaReceiptVoidHistory() (OperationalAgendaReceiptVoidHistory, error) {
+	var body OperationalAgendaReceiptVoidHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReceiptVoidHistory overwrites any union data inside the OperationalAgendaHistoryItem as the provided OperationalAgendaReceiptVoidHistory
+func (t *OperationalAgendaHistoryItem) FromOperationalAgendaReceiptVoidHistory(v OperationalAgendaReceiptVoidHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReceiptVoidHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaReceiptVoidHistory
+func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReceiptVoidHistory(v OperationalAgendaReceiptVoidHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t OperationalAgendaHistoryItem) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -1875,6 +2045,12 @@ type ServerInterface interface {
 	// PostOperationalCompletion Conclui um atendimento e registra pagamento, receita e comissão
 	// (POST /appointments/{appointment_id}/completion)
 	PostOperationalCompletion(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalCompletionCorrection Corrige valor ou forma de pagamento de um atendimento concluído pelo proprietário
+	// (POST /appointments/{appointment_id}/completion-correction)
+	PostOperationalCompletionCorrection(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalCompletionVoid Anula o registro financeiro de um atendimento concluído pelo proprietário
+	// (POST /appointments/{appointment_id}/completion-void)
+	PostOperationalCompletionVoid(c *gin.Context, appointmentId openapi_types.UUID)
 	// GetOperationalAppointmentHistory Consulta o histórico de alterações de um agendamento no painel
 	// (GET /appointments/{appointment_id}/history)
 	GetOperationalAppointmentHistory(c *gin.Context, appointmentId openapi_types.UUID, params GetOperationalAppointmentHistoryParams)
@@ -1884,7 +2060,7 @@ type ServerInterface interface {
 	// PostOperationalRescheduling Reagenda uma reserva pelo painel
 	// (POST /appointments/{appointment_id}/reschedule)
 	PostOperationalRescheduling(c *gin.Context, appointmentId openapi_types.UUID)
-	// PostOperationalStateCorrection Corrige um cancelamento ou falta pelo proprietário
+	// PostOperationalStateCorrection Corrige o estado final de um agendamento pelo proprietário
 	// (POST /appointments/{appointment_id}/state-correction)
 	PostOperationalStateCorrection(c *gin.Context, appointmentId openapi_types.UUID)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário
@@ -2272,6 +2448,56 @@ func (siw *ServerInterfaceWrapper) PostOperationalCompletion(c *gin.Context) {
 	}
 
 	siw.Handler.PostOperationalCompletion(c, appointmentId)
+}
+
+// PostOperationalCompletionCorrection operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalCompletionCorrection(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalCompletionCorrection(c, appointmentId)
+}
+
+// PostOperationalCompletionVoid operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalCompletionVoid(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalCompletionVoid(c, appointmentId)
 }
 
 // GetOperationalAppointmentHistory operation middleware
@@ -3600,6 +3826,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/appointments", wrapper.PostOperationalAppointment)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/cancellation", wrapper.PostOperationalCancellation)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/completion", wrapper.PostOperationalCompletion)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/completion-correction", wrapper.PostOperationalCompletionCorrection)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/completion-void", wrapper.PostOperationalCompletionVoid)
 	router.GET(options.BaseURL+"/appointments/:appointment_id/history", wrapper.GetOperationalAppointmentHistory)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/no-show", wrapper.PostOperationalNoShow)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)

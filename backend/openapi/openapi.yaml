@@ -1621,10 +1621,126 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/completion-correction:
+    post:
+      operationId: postOperationalCompletionCorrection
+      summary: Corrige valor ou forma de pagamento de um atendimento concluído pelo proprietário
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCompletionCorrectionInput"
+      responses:
+        "200":
+          description: Atendimento corrigido, com a comissão recalculada pela regra da conclusão. Repetições e correções sem mudança não geram outro registro.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou ou não possui registro financeiro válido (appointment_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/completion-void:
+    post:
+      operationId: postOperationalCompletionVoid
+      summary: Anula o registro financeiro de um atendimento concluído pelo proprietário
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCompletionVoidInput"
+      responses:
+        "200":
+          description: Atendimento ainda concluído, com o registro financeiro anulado. A anulação não representa reembolso.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou ou não possui registro financeiro válido (appointment_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /appointments/{appointment_id}/state-correction:
     post:
       operationId: postOperationalStateCorrection
-      summary: Corrige um cancelamento ou falta pelo proprietário
+      summary: Corrige o estado final de um agendamento pelo proprietário
       tags: [appointments]
       security:
         - accessCookie: []
@@ -3723,6 +3839,8 @@ components:
       oneOf:
         - $ref: "#/components/schemas/OperationalAgendaStateHistory"
         - $ref: "#/components/schemas/OperationalAgendaReschedulingHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReceiptCorrectionHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReceiptVoidHistory"
     OperationalAgendaHistoryActor:
       type: object
       additionalProperties: false
@@ -3803,17 +3921,108 @@ components:
         duration_minutes:
           type: integer
           format: int32
+    OperationalAgendaReceiptCorrectionHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, reason, before, after]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [receipt_correction]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        reason:
+          type: string
+          description: Justificativa registrada pelo proprietário.
+        before:
+          $ref: "#/components/schemas/OperationalAgendaReceipt"
+        after:
+          $ref: "#/components/schemas/OperationalAgendaReceipt"
+    OperationalAgendaReceiptVoidHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, reason, receipt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [receipt_void]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        reason:
+          type: string
+          description: Justificativa registrada pelo proprietário.
+        receipt:
+          $ref: "#/components/schemas/OperationalAgendaReceipt"
+    OperationalAgendaReceipt:
+      type: object
+      additionalProperties: false
+      required: [charged_amount_cents, commission_amount_cents]
+      properties:
+        charged_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        commission_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
     OperationalStateCorrectionInput:
       type: object
       additionalProperties: false
       required: [version, target_state, reason]
+      description: Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro.
       properties:
         version:
           type: string
           description: Versão exibida da reserva.
         target_state:
           type: string
-          enum: [scheduled, canceled, no_show]
+          enum: [scheduled, completed, canceled, no_show]
+        charged_amount_cents:
+          $ref: "#/components/schemas/OperationalChargedAmount"
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+    OperationalCompletionCorrectionInput:
+      type: object
+      additionalProperties: false
+      required: [version, charged_amount_cents, reason]
+      description: Resultado completo da correção, com a forma de pagamento sempre que o valor for positivo.
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+        charged_amount_cents:
+          $ref: "#/components/schemas/OperationalChargedAmount"
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+    OperationalCompletionVoidInput:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
         reason:
           type: string
           minLength: 1
@@ -3830,11 +4039,13 @@ components:
       type: object
       additionalProperties: false
       required: [version]
-      description: A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor.
+      description: A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado.
       properties:
         version:
           type: string
           description: Versão exibida da reserva.
+        charged_amount_cents:
+          $ref: "#/components/schemas/OperationalChargedAmount"
         payment_method:
           $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
     OperationalCancellationInput:
@@ -3967,10 +4178,16 @@ components:
           description: Preço em centavos registrado na reserva.
         completion:
           $ref: "#/components/schemas/OperationalAgendaCompletion"
+    OperationalChargedAmount:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 9999999
+      description: Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
     OperationalAgendaPaymentMethod:
       type: string
       enum: [pix, card, cash]
-      description: Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+      description: Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
     OperationalAgendaCompletion:
       type: object
       additionalProperties: false
@@ -3993,6 +4210,10 @@ components:
           type: string
           format: date-time
           description: Instante UTC da conclusão.
+        voided_at:
+          type: string
+          format: date-time
+          description: Instante UTC da anulação, presente somente quando o registro foi anulado. Os demais valores são os originais e deixam de compor os totais.
     PublicAppointmentLookupResponse:
       type: object
       additionalProperties: false

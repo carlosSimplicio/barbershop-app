@@ -53,7 +53,9 @@ func agendaHistoryResponse(item agendaHistoryItem) (api.OperationalAgendaHistory
 	if item.ActorName != "" {
 		actor.ProfessionalName = &item.ActorName
 	}
-	if item.Kind == "state_change" {
+	var err error
+	switch item.Kind {
+	case "state_change":
 		change := api.OperationalAgendaStateHistory{
 			Id: item.ID, Kind: "state_change", ChangedAt: item.ChangedAt, Actor: actor,
 			PreviousState: api.OperationalAgendaHistoryState(item.PreviousState),
@@ -62,14 +64,35 @@ func agendaHistoryResponse(item agendaHistoryItem) (api.OperationalAgendaHistory
 		if item.Reason != "" {
 			change.Reason = &item.Reason
 		}
-		err := result.FromOperationalAgendaStateHistory(change)
-		return result, err
+		err = result.FromOperationalAgendaStateHistory(change)
+	case "receipt_correction":
+		err = result.FromOperationalAgendaReceiptCorrectionHistory(api.OperationalAgendaReceiptCorrectionHistory{
+			Id: item.ID, Kind: "receipt_correction", ChangedAt: item.ChangedAt, Actor: actor, Reason: item.Reason,
+			Before: agendaReceiptResponse(item.Receipt), After: agendaReceiptResponse(item.NewReceipt),
+		})
+	case "receipt_void":
+		err = result.FromOperationalAgendaReceiptVoidHistory(api.OperationalAgendaReceiptVoidHistory{
+			Id: item.ID, Kind: "receipt_void", ChangedAt: item.ChangedAt, Actor: actor, Reason: item.Reason,
+			Receipt: agendaReceiptResponse(item.Receipt),
+		})
+	default:
+		err = result.FromOperationalAgendaReschedulingHistory(api.OperationalAgendaReschedulingHistory{
+			Id: item.ID, Kind: "rescheduling", ChangedAt: item.ChangedAt, Actor: actor,
+			Before: agendaHistorySnapshot(item.Before), After: agendaHistorySnapshot(item.After),
+		})
 	}
-	err := result.FromOperationalAgendaReschedulingHistory(api.OperationalAgendaReschedulingHistory{
-		Id: item.ID, Kind: "rescheduling", ChangedAt: item.ChangedAt, Actor: actor,
-		Before: agendaHistorySnapshot(item.Before), After: agendaHistorySnapshot(item.After),
-	})
 	return result, err
+}
+
+func agendaReceiptResponse(receipt agendaHistoryReceipt) api.OperationalAgendaReceipt {
+	response := api.OperationalAgendaReceipt{
+		ChargedAmountCents: receipt.ChargedAmountCents, CommissionAmountCents: receipt.CommissionAmountCents,
+	}
+	if receipt.PaymentMethod != "" {
+		method := api.OperationalAgendaPaymentMethod(receipt.PaymentMethod)
+		response.PaymentMethod = &method
+	}
+	return response
 }
 
 func agendaHistorySnapshot(slot agendaHistorySlot) api.OperationalAgendaReschedulingSnapshot {

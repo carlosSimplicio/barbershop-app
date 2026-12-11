@@ -11,22 +11,182 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getServiceRecordPaymentMethod = `-- name: GetServiceRecordPaymentMethod :one
-SELECT payment_method
-FROM service_records
-WHERE establishment_id = $1 AND appointment_id = $2
+const advanceCompletedAppointmentVersion = `-- name: AdvanceCompletedAppointmentVersion :execrows
+UPDATE appointments
+SET schedule_version = schedule_version + 1
+WHERE establishment_id = $1 AND id = $2
+  AND state = 'completed' AND schedule_version = $3
 `
 
-type GetServiceRecordPaymentMethodParams struct {
+type AdvanceCompletedAppointmentVersionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+func (q *Queries) AdvanceCompletedAppointmentVersion(ctx context.Context, arg AdvanceCompletedAppointmentVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceCompletedAppointmentVersion, arg.EstablishmentID, arg.AppointmentID, arg.PreviousVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const correctServiceRecord = `-- name: CorrectServiceRecord :execrows
+WITH previous AS (
+    SELECT original.id, original.establishment_id, original.appointment_id,
+           original.charged_amount_cents, original.payment_method, original.commission_amount_cents
+    FROM service_records AS original
+    WHERE original.establishment_id = $5 AND original.id = $6
+      AND original.voided_at IS NULL
+), updated AS (
+    UPDATE service_records AS record
+    SET charged_amount_cents = $7, payment_method = $8,
+        commission_amount_cents = $9
+    FROM previous
+    WHERE (record.id, record.establishment_id) = (previous.id, previous.establishment_id)
+    RETURNING record.id, record.charged_amount_cents, record.payment_method, record.commission_amount_cents
+)
+INSERT INTO service_record_corrections (
+    establishment_id, service_record_id, appointment_id, corrected_by, corrected_at, reason,
+    previous_schedule_version, new_schedule_version,
+    previous_charged_amount_cents, previous_payment_method, previous_commission_amount_cents,
+    new_charged_amount_cents, new_payment_method, new_commission_amount_cents
+)
+SELECT previous.establishment_id, previous.id, previous.appointment_id, $1, $2, $3,
+       $4::bigint, $4::bigint + 1,
+       previous.charged_amount_cents, previous.payment_method, previous.commission_amount_cents,
+       updated.charged_amount_cents, updated.payment_method, updated.commission_amount_cents
+FROM previous
+JOIN updated ON updated.id = previous.id
+`
+
+type CorrectServiceRecordParams struct {
+	CorrectedBy           pgtype.UUID        `json:"corrected_by"`
+	CorrectedAt           pgtype.Timestamptz `json:"corrected_at"`
+	Reason                string             `json:"reason"`
+	PreviousVersion       int64              `json:"previous_version"`
+	EstablishmentID       pgtype.UUID        `json:"establishment_id"`
+	ServiceRecordID       pgtype.UUID        `json:"service_record_id"`
+	ChargedAmountCents    int32              `json:"charged_amount_cents"`
+	PaymentMethod         pgtype.Text        `json:"payment_method"`
+	CommissionAmountCents int32              `json:"commission_amount_cents"`
+}
+
+func (q *Queries) CorrectServiceRecord(ctx context.Context, arg CorrectServiceRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, correctServiceRecord,
+		arg.CorrectedBy,
+		arg.CorrectedAt,
+		arg.Reason,
+		arg.PreviousVersion,
+		arg.EstablishmentID,
+		arg.ServiceRecordID,
+		arg.ChargedAmountCents,
+		arg.PaymentMethod,
+		arg.CommissionAmountCents,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getCurrentServiceRecord = `-- name: GetCurrentServiceRecord :one
+SELECT id, charged_amount_cents, payment_method, commission_rate_basis_points, commission_rule_amount_cents, commission_amount_cents
+FROM service_records
+WHERE establishment_id = $1 AND appointment_id = $2
+  AND voided_at IS NULL
+`
+
+type GetCurrentServiceRecordParams struct {
 	EstablishmentID pgtype.UUID `json:"establishment_id"`
 	AppointmentID   pgtype.UUID `json:"appointment_id"`
 }
 
-func (q *Queries) GetServiceRecordPaymentMethod(ctx context.Context, arg GetServiceRecordPaymentMethodParams) (pgtype.Text, error) {
-	row := q.db.QueryRow(ctx, getServiceRecordPaymentMethod, arg.EstablishmentID, arg.AppointmentID)
-	var payment_method pgtype.Text
-	err := row.Scan(&payment_method)
-	return payment_method, err
+type GetCurrentServiceRecordRow struct {
+	ID                        pgtype.UUID `json:"id"`
+	ChargedAmountCents        int32       `json:"charged_amount_cents"`
+	PaymentMethod             pgtype.Text `json:"payment_method"`
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionRuleAmountCents pgtype.Int8 `json:"commission_rule_amount_cents"`
+	CommissionAmountCents     int32       `json:"commission_amount_cents"`
+}
+
+func (q *Queries) GetCurrentServiceRecord(ctx context.Context, arg GetCurrentServiceRecordParams) (GetCurrentServiceRecordRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentServiceRecord, arg.EstablishmentID, arg.AppointmentID)
+	var i GetCurrentServiceRecordRow
+	err := row.Scan(
+		&i.ID,
+		&i.ChargedAmountCents,
+		&i.PaymentMethod,
+		&i.CommissionRateBasisPoints,
+		&i.CommissionRuleAmountCents,
+		&i.CommissionAmountCents,
+	)
+	return i, err
+}
+
+const getServiceRecordCorrection = `-- name: GetServiceRecordCorrection :one
+SELECT corrected_by, reason, new_schedule_version, new_charged_amount_cents, new_payment_method
+FROM service_record_corrections
+WHERE establishment_id = $1 AND appointment_id = $2
+  AND previous_schedule_version = $3
+`
+
+type GetServiceRecordCorrectionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+type GetServiceRecordCorrectionRow struct {
+	CorrectedBy           pgtype.UUID `json:"corrected_by"`
+	Reason                string      `json:"reason"`
+	NewScheduleVersion    int64       `json:"new_schedule_version"`
+	NewChargedAmountCents int32       `json:"new_charged_amount_cents"`
+	NewPaymentMethod      pgtype.Text `json:"new_payment_method"`
+}
+
+func (q *Queries) GetServiceRecordCorrection(ctx context.Context, arg GetServiceRecordCorrectionParams) (GetServiceRecordCorrectionRow, error) {
+	row := q.db.QueryRow(ctx, getServiceRecordCorrection, arg.EstablishmentID, arg.AppointmentID, arg.PreviousVersion)
+	var i GetServiceRecordCorrectionRow
+	err := row.Scan(
+		&i.CorrectedBy,
+		&i.Reason,
+		&i.NewScheduleVersion,
+		&i.NewChargedAmountCents,
+		&i.NewPaymentMethod,
+	)
+	return i, err
+}
+
+const getServiceRecordVoidForVersion = `-- name: GetServiceRecordVoidForVersion :one
+SELECT voided_by, void_reason
+FROM service_records
+WHERE establishment_id = $1 AND appointment_id = $2
+  AND voided_at IS NOT NULL
+  AND (voided_schedule_version = $3::bigint OR voided_schedule_version IS NULL)
+ORDER BY voided_schedule_version DESC NULLS LAST, voided_at DESC, completed_at DESC, id DESC
+LIMIT 1
+`
+
+type GetServiceRecordVoidForVersionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ScheduleVersion int64       `json:"schedule_version"`
+}
+
+type GetServiceRecordVoidForVersionRow struct {
+	VoidedBy   pgtype.UUID `json:"voided_by"`
+	VoidReason pgtype.Text `json:"void_reason"`
+}
+
+// The timestamps are only used to preserve replay for voids recorded before versions were stored.
+func (q *Queries) GetServiceRecordVoidForVersion(ctx context.Context, arg GetServiceRecordVoidForVersionParams) (GetServiceRecordVoidForVersionRow, error) {
+	row := q.db.QueryRow(ctx, getServiceRecordVoidForVersion, arg.EstablishmentID, arg.AppointmentID, arg.ScheduleVersion)
+	var i GetServiceRecordVoidForVersionRow
+	err := row.Scan(&i.VoidedBy, &i.VoidReason)
+	return i, err
 }
 
 const insertAppointmentServiceRecord = `-- name: InsertAppointmentServiceRecord :execrows
@@ -36,16 +196,17 @@ INSERT INTO service_records (
     occurred_at, completed_at, completed_by
 )
 SELECT appointment.establishment_id, appointment.id, appointment.professional_id, appointment.service_id,
-       appointment.price_cents, $1,
-       $2, $3, $4,
-       appointment.starts_at, $5, $6
+       $1, $2,
+       $3, $4, $5,
+       appointment.starts_at, $6, $7
 FROM appointments AS appointment
-WHERE appointment.establishment_id = $7
-  AND appointment.id = $8
+WHERE appointment.establishment_id = $8
+  AND appointment.id = $9
   AND appointment.state = 'completed'
 `
 
 type InsertAppointmentServiceRecordParams struct {
+	ChargedAmountCents        int32              `json:"charged_amount_cents"`
 	PaymentMethod             pgtype.Text        `json:"payment_method"`
 	CommissionRateBasisPoints pgtype.Int4        `json:"commission_rate_basis_points"`
 	CommissionRuleAmountCents pgtype.Int8        `json:"commission_rule_amount_cents"`
@@ -58,12 +219,45 @@ type InsertAppointmentServiceRecordParams struct {
 
 func (q *Queries) InsertAppointmentServiceRecord(ctx context.Context, arg InsertAppointmentServiceRecordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertAppointmentServiceRecord,
+		arg.ChargedAmountCents,
 		arg.PaymentMethod,
 		arg.CommissionRateBasisPoints,
 		arg.CommissionRuleAmountCents,
 		arg.CommissionAmountCents,
 		arg.CompletedAt,
 		arg.CompletedBy,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const voidCurrentServiceRecord = `-- name: VoidCurrentServiceRecord :execrows
+UPDATE service_records
+SET voided_at = $1, voided_by = $2, void_reason = $3,
+    voided_schedule_version = $4::bigint
+WHERE establishment_id = $5 AND appointment_id = $6
+  AND voided_at IS NULL
+`
+
+type VoidCurrentServiceRecordParams struct {
+	VoidedAt              pgtype.Timestamptz `json:"voided_at"`
+	VoidedBy              pgtype.UUID        `json:"voided_by"`
+	VoidReason            pgtype.Text        `json:"void_reason"`
+	VoidedScheduleVersion int64              `json:"voided_schedule_version"`
+	EstablishmentID       pgtype.UUID        `json:"establishment_id"`
+	AppointmentID         pgtype.UUID        `json:"appointment_id"`
+}
+
+func (q *Queries) VoidCurrentServiceRecord(ctx context.Context, arg VoidCurrentServiceRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, voidCurrentServiceRecord,
+		arg.VoidedAt,
+		arg.VoidedBy,
+		arg.VoidReason,
+		arg.VoidedScheduleVersion,
 		arg.EstablishmentID,
 		arg.AppointmentID,
 	)

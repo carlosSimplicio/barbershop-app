@@ -23,9 +23,9 @@ import {
   type AgendaQuery,
 } from "@/lib/appointments/agenda-api";
 import {
-  agendaPaymentMethods,
   agendaStates,
   agendaTimeFormatters,
+  describeAgendaPayment,
   isAgendaPage,
   maximumTimerDelay,
 } from "@/lib/appointments/agenda-display";
@@ -395,6 +395,34 @@ export function AgendaWorkspace({
     const started = clock !== undefined && start.getTime() <= clock;
     const crossesDate =
       formatters.civilDate.format(start) !== formatters.civilDate.format(end);
+
+    function stateButton(
+      action: AgendaStateAction,
+      label: string,
+      accessiblePrefix: string,
+    ) {
+      if (!formatters || !page) return null;
+      return (
+        <Button
+          variant="secondary"
+          aria-haspopup="dialog"
+          aria-label={`${accessiblePrefix} ${item.client_name}, ${formatters.time.format(start)}`}
+          disabled={!!editor}
+          onClick={(event) => {
+            bookingTrigger.current = event.currentTarget;
+            setEditor({
+              kind: "state",
+              action,
+              timeZone: page.time_zone,
+              origin: item,
+            });
+          }}
+        >
+          {label}
+        </Button>
+      );
+    }
+
     return (
       <RecordSummary
         title={item.client_name}
@@ -439,88 +467,55 @@ export function AgendaWorkspace({
                 >
                   Reagendar
                 </Button>
-                <Button
-                  variant="secondary"
-                  aria-haspopup="dialog"
-                  aria-label={`Cancelar agendamento de ${item.client_name}, ${formatters.time.format(start)}`}
-                  disabled={!!editor}
-                  onClick={(event) => {
-                    bookingTrigger.current = event.currentTarget;
-                    setEditor({
-                      kind: "state",
-                      action: "cancellation",
-                      timeZone: page.time_zone,
-                      origin: item,
-                    });
-                  }}
-                >
-                  Cancelar
-                </Button>
-                {started && item.price_cents !== undefined ? (
-                  <Button
-                    variant="secondary"
-                    aria-haspopup="dialog"
-                    aria-label={`Concluir atendimento de ${item.client_name}, ${formatters.time.format(start)}`}
-                    disabled={!!editor}
-                    onClick={(event) => {
-                      bookingTrigger.current = event.currentTarget;
-                      setEditor({
-                        kind: "state",
-                        action: "completion",
-                        timeZone: page.time_zone,
-                        origin: item,
-                      });
-                    }}
-                  >
-                    Concluir
-                  </Button>
-                ) : null}
-                {started ? (
-                  <Button
-                    variant="secondary"
-                    aria-haspopup="dialog"
-                    aria-label={`Não compareceu: ${item.client_name}, ${formatters.time.format(start)}`}
-                    disabled={!!editor}
-                    onClick={(event) => {
-                      bookingTrigger.current = event.currentTarget;
-                      setEditor({
-                        kind: "state",
-                        action: "no-show",
-                        timeZone: page.time_zone,
-                        origin: item,
-                      });
-                    }}
-                  >
-                    Não compareceu
-                  </Button>
-                ) : null}
+                {stateButton(
+                  "cancellation",
+                  "Cancelar",
+                  "Cancelar agendamento de",
+                )}
+                {started && item.price_cents !== undefined
+                  ? stateButton(
+                      "completion",
+                      "Concluir",
+                      "Concluir atendimento de",
+                    )
+                  : null}
+                {started
+                  ? stateButton("no-show", "Não compareceu", "Não compareceu:")
+                  : null}
               </>
-            ) : owner &&
-              canWrite &&
-              (item.state === "canceled" || item.state === "no_show") ? (
-              <Button
-                variant="secondary"
-                aria-haspopup="dialog"
-                aria-label={`Corrigir estado de ${item.client_name}, ${formatters.time.format(start)}`}
-                disabled={!!editor}
-                onClick={(event) => {
-                  bookingTrigger.current = event.currentTarget;
-                  setEditor({
-                    kind: "state",
-                    action: "state-correction",
-                    timeZone: page.time_zone,
-                    origin: item,
-                  });
-                }}
-              >
-                Corrigir estado
-              </Button>
+            ) : owner && canWrite && item.state !== "scheduled" ? (
+              <>
+                {completion && !completion.voided_at ? (
+                  <>
+                    {stateButton(
+                      "completion-correction",
+                      "Corrigir valor",
+                      "Corrigir valor de",
+                    )}
+                    {stateButton(
+                      "completion-void",
+                      "Anular",
+                      "Anular registro de",
+                    )}
+                  </>
+                ) : null}
+                {item.state !== "completed" || completion
+                  ? stateButton(
+                      "state-correction",
+                      "Corrigir estado",
+                      "Corrigir estado de",
+                    )
+                  : null}
+              </>
             ) : null}
           </div>
         }
         status={{
           label: agendaStates[item.state],
-          tone: item.state === "completed" ? "success" : "neutral",
+          tone:
+            item.state === "completed" && !completion?.voided_at
+              ? "success"
+              : "neutral",
         }}
       >
         <span>{item.service_name}</span>
@@ -535,14 +530,23 @@ export function AgendaWorkspace({
         </span>
         {completion ? (
           <>
+            {completion.voided_at ? (
+              <strong>Registro financeiro anulado</strong>
+            ) : null}
             <span>
-              Valor: {formatOfferingPrice(completion.charged_amount_cents)}
-              {completion.payment_method
-                ? ` · ${agendaPaymentMethods[completion.payment_method]}`
-                : ""}
+              {completion.voided_at ? "Valor desconsiderado: " : "Valor: "}
+              {describeAgendaPayment(completion)}
             </span>
+            {completion.charged_amount_cents !== item.price_cents &&
+            item.price_cents !== undefined ? (
+              <span>
+                Preço da reserva: {formatOfferingPrice(item.price_cents)}
+              </span>
+            ) : null}
             <span>
-              Comissão:{" "}
+              {completion.voided_at
+                ? "Comissão desconsiderada: "
+                : "Comissão: "}
               {formatOfferingPrice(completion.commission_amount_cents)}
             </span>
           </>
@@ -597,6 +601,7 @@ export function AgendaWorkspace({
           action={editor.action}
           origin={editor.origin}
           timeZone={editor.timeZone}
+          owner={owner}
           onConfirmed={acceptStateChange}
         />
       ) : null}

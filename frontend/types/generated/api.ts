@@ -555,6 +555,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/completion-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Corrige valor ou forma de pagamento de um atendimento concluído pelo proprietário */
+        post: operations["postOperationalCompletionCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/completion-void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anula o registro financeiro de um atendimento concluído pelo proprietário */
+        post: operations["postOperationalCompletionVoid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/{appointment_id}/state-correction": {
         parameters: {
             query?: never;
@@ -564,7 +598,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Corrige um cancelamento ou falta pelo proprietário */
+        /** Corrige o estado final de um agendamento pelo proprietário */
         post: operations["postOperationalStateCorrection"];
         delete?: never;
         options?: never;
@@ -1474,7 +1508,7 @@ export interface components {
             has_more: boolean;
             items: components["schemas"]["OperationalAgendaHistoryItem"][];
         };
-        OperationalAgendaHistoryItem: components["schemas"]["OperationalAgendaStateHistory"] | components["schemas"]["OperationalAgendaReschedulingHistory"];
+        OperationalAgendaHistoryItem: components["schemas"]["OperationalAgendaStateHistory"] | components["schemas"]["OperationalAgendaReschedulingHistory"] | components["schemas"]["OperationalAgendaReceiptCorrectionHistory"] | components["schemas"]["OperationalAgendaReceiptVoidHistory"];
         OperationalAgendaHistoryActor: {
             /** @enum {string} */
             source: "client" | "staff" | "block";
@@ -1522,11 +1556,59 @@ export interface components {
             /** Format: int32 */
             duration_minutes: number;
         };
+        OperationalAgendaReceiptCorrectionHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "receipt_correction";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            /** @description Justificativa registrada pelo proprietário. */
+            reason: string;
+            before: components["schemas"]["OperationalAgendaReceipt"];
+            after: components["schemas"]["OperationalAgendaReceipt"];
+        };
+        OperationalAgendaReceiptVoidHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "receipt_void";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            /** @description Justificativa registrada pelo proprietário. */
+            reason: string;
+            receipt: components["schemas"]["OperationalAgendaReceipt"];
+        };
+        OperationalAgendaReceipt: {
+            /** Format: int32 */
+            charged_amount_cents: number;
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /** Format: int32 */
+            commission_amount_cents: number;
+        };
+        /** @description Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro. */
         OperationalStateCorrectionInput: {
             /** @description Versão exibida da reserva. */
             version: string;
             /** @enum {string} */
-            target_state: "scheduled" | "canceled" | "no_show";
+            target_state: "scheduled" | "completed" | "canceled" | "no_show";
+            charged_amount_cents?: components["schemas"]["OperationalChargedAmount"];
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
+        };
+        /** @description Resultado completo da correção, com a forma de pagamento sempre que o valor for positivo. */
+        OperationalCompletionCorrectionInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            charged_amount_cents: components["schemas"]["OperationalChargedAmount"];
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
+        };
+        OperationalCompletionVoidInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
             /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
             reason: string;
         };
@@ -1534,10 +1616,11 @@ export interface components {
             /** @description Versão exibida da reserva. */
             version: string;
         };
-        /** @description A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor. */
+        /** @description A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado. */
         OperationalCompletionInput: {
             /** @description Versão exibida da reserva. */
             version: string;
+            charged_amount_cents?: components["schemas"]["OperationalChargedAmount"];
             payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
         };
         OperationalCancellationInput: {
@@ -1622,7 +1705,12 @@ export interface components {
             completion?: components["schemas"]["OperationalAgendaCompletion"];
         };
         /**
-         * @description Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+         * Format: int32
+         * @description Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+         */
+        OperationalChargedAmount: number;
+        /**
+         * @description Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
          * @enum {string}
          */
         OperationalAgendaPaymentMethod: "pix" | "card" | "cash";
@@ -1644,6 +1732,11 @@ export interface components {
              * @description Instante UTC da conclusão.
              */
             completed_at: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC da anulação, presente somente quando o registro foi anulado. Os demais valores são os originais e deixam de compor os totais.
+             */
+            voided_at?: string;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
@@ -3439,6 +3532,122 @@ export interface operations {
                 };
             };
             /** @description A reserva mudou, já está em estado final (appointment_changed) ou ainda não iniciou (appointment_not_started). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalCompletionCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCompletionCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento corrigido, com a comissão recalculada pela regra da conclusão. Repetições e correções sem mudança não geram outro registro. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou não possui registro financeiro válido (appointment_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalCompletionVoid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCompletionVoidInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento ainda concluído, com o registro financeiro anulado. A anulação não representa reembolso. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou não possui registro financeiro válido (appointment_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;

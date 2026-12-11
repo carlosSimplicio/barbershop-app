@@ -230,7 +230,7 @@ WITH day_appointments AS NOT MATERIALIZED (
 SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name,
        reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
-       reservation.price_cents, record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at,
+       reservation.price_cents, record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at, record.voided_at,
        requested_page.page_offset
 FROM (
     SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version,
@@ -247,7 +247,18 @@ JOIN services AS service
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
 LEFT JOIN service_records AS record
-  ON (record.establishment_id, record.appointment_id) = (reservation.establishment_id, reservation.id)
+  ON record.establishment_id = reservation.establishment_id
+  -- Earlier voided records stay out, so each appointment is listed once.
+  AND record.id = (
+      SELECT latest.id
+      FROM service_records AS latest
+      WHERE latest.establishment_id = reservation.establishment_id AND latest.appointment_id = reservation.id
+        AND reservation.state = 'completed'
+        AND (latest.voided_schedule_version = reservation.schedule_version OR latest.voided_schedule_version IS NULL)
+      ORDER BY (latest.voided_at IS NULL) DESC, latest.voided_schedule_version DESC NULLS LAST,
+               latest.completed_at DESC, latest.id DESC
+      LIMIT 1
+  )
 ORDER BY reservation.starts_at, reservation.id;
 
 -- name: GetAgendaReservation :one
@@ -269,7 +280,7 @@ FOR UPDATE;
 SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name, appointment.starts_at, appointment.ends_at,
        appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes,
-       record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at
+       record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at, record.voided_at
 FROM appointments AS appointment
 JOIN clients AS client
   ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
@@ -278,7 +289,18 @@ JOIN services AS service
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
 LEFT JOIN service_records AS record
-  ON (record.establishment_id, record.appointment_id) = (appointment.establishment_id, appointment.id)
+  ON record.establishment_id = appointment.establishment_id
+  -- Earlier voided records stay out, so each appointment is listed once.
+  AND record.id = (
+      SELECT latest.id
+      FROM service_records AS latest
+      WHERE latest.establishment_id = appointment.establishment_id AND latest.appointment_id = appointment.id
+        AND appointment.state = 'completed'
+        AND (latest.voided_schedule_version = appointment.schedule_version OR latest.voided_schedule_version IS NULL)
+      ORDER BY (latest.voided_at IS NULL) DESC, latest.voided_schedule_version DESC NULLS LAST,
+               latest.completed_at DESC, latest.id DESC
+      LIMIT 1
+  )
 WHERE appointment.establishment_id = sqlc.arg(establishment_id)
   AND appointment.id = sqlc.arg(appointment_id)
   AND (sqlc.narg(professional_id)::uuid IS NULL OR appointment.professional_id = sqlc.narg(professional_id));

@@ -63,7 +63,7 @@ func (store *PostgresStore) readAgenda(ctx context.Context, tenant uuid.UUID, qu
 				ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName,
 				StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.ScheduleVersion,
 				PriceCents: row.PriceCents,
-				Completion: agendaCompletionFromColumns(row.ChargedAmountCents, row.PaymentMethod, row.CommissionAmountCents, row.CompletedAt),
+				Completion: agendaCompletionFromColumns(row.ChargedAmountCents, row.PaymentMethod, row.CommissionAmountCents, row.CompletedAt, row.VoidedAt),
 			})
 		}
 		return nil
@@ -72,12 +72,17 @@ func (store *PostgresStore) readAgenda(ctx context.Context, tenant uuid.UUID, qu
 }
 
 // agendaCompletionFromColumns returns nil when the appointment has no financial record.
-func agendaCompletionFromColumns(charged pgtype.Int4, payment pgtype.Text, commission pgtype.Int4, completedAt pgtype.Timestamptz) *agendaCompletion {
+func agendaCompletionFromColumns(charged pgtype.Int4, payment pgtype.Text, commission pgtype.Int4, completedAt, voidedAt pgtype.Timestamptz) *agendaCompletion {
 	if !charged.Valid {
 		return nil
 	}
-	return &agendaCompletion{
+	completion := &agendaCompletion{
 		ChargedAmountCents: charged.Int32, PaymentMethod: payment.String,
 		CommissionAmountCents: commission.Int32, CompletedAt: completedAt.Time.UTC(),
 	}
+	if voidedAt.Valid {
+		at := voidedAt.Time.UTC()
+		completion.VoidedAt = &at
+	}
+	return completion
 }

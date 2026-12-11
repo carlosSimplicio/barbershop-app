@@ -31,6 +31,14 @@ type agendaHistoryItem struct {
 	Reason        string
 	Before        agendaHistorySlot
 	After         agendaHistorySlot
+	Receipt       agendaHistoryReceipt // The voided receipt, or the one before a correction.
+	NewReceipt    agendaHistoryReceipt
+}
+
+type agendaHistoryReceipt struct {
+	ChargedAmountCents    int32
+	PaymentMethod         string // Empty when the service was free.
+	CommissionAmountCents int32
 }
 
 type agendaHistorySlot struct {
@@ -94,6 +102,14 @@ func (store *PostgresStore) readAgendaHistory(ctx context.Context, tenant uuid.U
 					StartsAt: row.NewStartsAt.Time.UTC(), EndsAt: row.NewEndsAt.Time.UTC(),
 					ProfessionalName: row.NewProfessionalName, ServiceName: row.NewServiceName,
 					BookingTerms: BookingTerms{PriceCents: row.NewPriceCents, DurationMinutes: row.NewDurationMinutes},
+				},
+				Receipt: agendaHistoryReceipt{
+					ChargedAmountCents: row.PreviousChargedAmountCents, PaymentMethod: row.PreviousPaymentMethod,
+					CommissionAmountCents: row.PreviousCommissionAmountCents,
+				},
+				NewReceipt: agendaHistoryReceipt{
+					ChargedAmountCents: row.NewChargedAmountCents, PaymentMethod: row.NewPaymentMethod,
+					CommissionAmountCents: row.NewCommissionAmountCents,
 				},
 			})
 		}

@@ -21,6 +21,7 @@ export type AgendaPage = Omit<AgendaResponse, "as_of" | "appointments"> & {
 };
 export type AgendaCompletion =
   components["schemas"]["OperationalAgendaCompletion"];
+export type AgendaReceipt = components["schemas"]["OperationalAgendaReceipt"];
 export type AgendaPaymentMethod =
   components["schemas"]["OperationalAgendaPaymentMethod"];
 export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];
@@ -43,6 +44,10 @@ export type AgendaCancellationInput =
 export type AgendaNoShowInput = components["schemas"]["OperationalNoShowInput"];
 export type AgendaCompletionInput =
   components["schemas"]["OperationalCompletionInput"];
+export type AgendaCompletionCorrectionInput =
+  components["schemas"]["OperationalCompletionCorrectionInput"];
+export type AgendaCompletionVoidInput =
+  components["schemas"]["OperationalCompletionVoidInput"];
 export type AgendaStateCorrectionInput =
   components["schemas"]["OperationalStateCorrectionInput"];
 export type AgendaAvailability =
@@ -180,6 +185,30 @@ export function completeAgendaBooking(
   );
 }
 
+export function correctAgendaCompletion(
+  id: string,
+  input: AgendaCompletionCorrectionInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/completion-correction`,
+    input,
+    signal,
+  );
+}
+
+export function voidAgendaCompletion(
+  id: string,
+  input: AgendaCompletionVoidInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/completion-void`,
+    input,
+    signal,
+  );
+}
+
 export function correctAgendaState(
   id: string,
   input: AgendaStateCorrectionInput,
@@ -200,6 +229,8 @@ function postBooking(
     | AgendaCancellationInput
     | AgendaNoShowInput
     | AgendaCompletionInput
+    | AgendaCompletionCorrectionInput
+    | AgendaCompletionVoidInput
     | AgendaStateCorrectionInput,
   signal: AbortSignal,
 ) {

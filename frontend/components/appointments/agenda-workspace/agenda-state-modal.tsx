@@ -15,25 +15,36 @@ import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-
 import {
   cancelAgendaBooking,
   completeAgendaBooking,
+  correctAgendaCompletion,
   correctAgendaState,
   markAgendaNoShow,
+  voidAgendaCompletion,
   type AgendaAppointment,
-  type AgendaPaymentMethod,
   type AgendaStateCorrectionInput,
 } from "@/lib/appointments/agenda-api";
 import {
-  agendaPaymentMethods,
   agendaStates,
   agendaTimeFormatters,
   isAgendaAppointment,
-  isAgendaPaymentMethod,
 } from "@/lib/appointments/agenda-display";
-import { formatOfferingPrice } from "@/lib/catalog/money";
+import {
+  isSameReceipt,
+  parseReceiptDraft,
+  receiptRequest,
+  toReceiptDraft,
+  type AgendaReceiptInput,
+} from "@/lib/appointments/agenda-receipt";
 
+import { AgendaReceiptFields } from "./agenda-receipt-fields";
 import styles from "./agenda-workspace.module.css";
 
 export type AgendaStateAction =
-  "cancellation" | "no-show" | "completion" | "state-correction";
+  | "cancellation"
+  | "no-show"
+  | "completion"
+  | "completion-correction"
+  | "completion-void"
+  | "state-correction";
 
 type AgendaCorrectionTarget = AgendaStateCorrectionInput["target_state"];
 
@@ -41,6 +52,7 @@ type AgendaStateModalProps = {
   action: AgendaStateAction;
   origin: AgendaAppointment;
   timeZone: string;
+  owner: boolean;
   canWrite: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -54,8 +66,15 @@ type AgendaStateModalProps = {
 type StateChangeResult =
   "error" | "stale" | "not-started" | "slot-unavailable" | "confirmed";
 
+type StateChangeInput = {
+  reason: string;
+  target?: AgendaCorrectionTarget;
+  receipt?: AgendaReceiptInput;
+};
+
 const correctionTargets: readonly AgendaCorrectionTarget[] = [
   "scheduled",
+  "completed",
   "canceled",
   "no_show",
 ];
@@ -85,6 +104,22 @@ const stateActions = {
     pending: "Concluindo…",
     expectedState: "completed",
   },
+  "completion-correction": {
+    title: "Corrigir valor do atendimento",
+    success: "Atendimento corrigido",
+    error: "Não foi possível corrigir o atendimento.",
+    stale: "Carregue a versão atual antes de corrigir o atendimento.",
+    pending: "Corrigindo…",
+    expectedState: "completed",
+  },
+  "completion-void": {
+    title: "Anular registro financeiro",
+    success: "Registro anulado",
+    error: "Não foi possível anular o registro.",
+    stale: "Carregue a versão atual antes de anular o registro.",
+    pending: "Anulando…",
+    expectedState: "completed",
+  },
   "state-correction": {
     title: "Corrigir estado do agendamento",
     success: "Estado corrigido",
@@ -99,6 +134,7 @@ export function AgendaStateModal({
   action,
   origin,
   timeZone,
+  owner,
   canWrite,
   triggerRef,
   fallbackFocusRef,
@@ -110,21 +146,37 @@ export function AgendaStateModal({
 }: AgendaStateModalProps) {
   const [reason, setReason] = useState("");
   const [target, setTarget] = useState<AgendaCorrectionTarget>();
-  const [payment, setPayment] = useState<AgendaPaymentMethod>();
+  const recorded =
+    action === "completion-correction" ? origin.completion : undefined;
+  const [receiptDraft, setReceiptDraft] = useState(() =>
+    toReceiptDraft(
+      recorded?.charged_amount_cents ?? origin.price_cents ?? 0,
+      recorded?.payment_method,
+    ),
+  );
   const [outcome, setOutcome] = useState<StateChangeResult>();
   const { begin, submitting, isPending } = useMutationRequest();
   const details = stateActions[action];
   const correction = action === "state-correction";
-  const requiresReason = action === "cancellation" || correction;
-  const priceCents = action === "completion" ? origin.price_cents : undefined;
-  const requiresPayment = priceCents !== undefined && priceCents > 0;
+  const requiresReason = action !== "completion" && action !== "no-show";
+  const requiresReceipt =
+    action === "completion" ||
+    action === "completion-correction" ||
+    target === "completed";
+  const receipt = requiresReceipt ? parseReceiptDraft(receiptDraft) : undefined;
+  const voidsRecord =
+    correction &&
+    origin.state === "completed" &&
+    !origin.completion?.voided_at &&
+    !!target;
   const fieldsDisabled = submitting || !canWrite || outcome === "stale";
   const canConfirm =
     canWrite &&
     !submitting &&
     outcome !== "stale" &&
     (!correction || !!target) &&
-    (!requiresPayment || !!payment) &&
+    (!requiresReceipt || !!receipt) &&
+    !isSameReceipt(receipt, recorded) &&
     (!requiresReason || (reason.trim().length > 0 && !reason.includes("\0")));
   const format = agendaTimeFormatters(timeZone);
   const start = new Date(origin.starts_at);
@@ -140,38 +192,12 @@ export function AgendaStateModal({
     if (!request) return;
     try {
       setOutcome(undefined);
-      const version = origin.version;
-      let operation;
-      switch (action) {
-        case "cancellation":
-          operation = cancelAgendaBooking(
-            origin.id,
-            { version, reason },
-            request.signal,
-          );
-          break;
-        case "no-show":
-          operation = markAgendaNoShow(origin.id, { version }, request.signal);
-          break;
-        case "completion":
-          operation = completeAgendaBooking(
-            origin.id,
-            requiresPayment
-              ? { version, payment_method: payment }
-              : { version },
-            request.signal,
-          );
-          break;
-        case "state-correction":
-          if (!target) return;
-          operation = correctAgendaState(
-            origin.id,
-            { version, target_state: target, reason },
-            request.signal,
-          );
-          break;
-      }
-      const result = await operation;
+      const result = await sendStateChange(
+        action,
+        origin,
+        { reason, target, receipt },
+        request.signal,
+      );
       if (request.signal.aborted) return;
       if (
         result.status === 401 ||
@@ -215,10 +241,9 @@ export function AgendaStateModal({
         isAgendaAppointment(appointment) &&
         appointment.id === origin.id &&
         appointment.state === (correction ? target : details.expectedState) &&
-        (action !== "completion" ||
-          (appointment.completion &&
-            appointment.completion.charged_amount_cents === priceCents &&
-            appointment.completion.payment_method === payment))
+        (!requiresReceipt || isSameReceipt(appointment.completion, receipt)) &&
+        (appointment.completion?.voided_at !== undefined) ===
+          (action === "completion-void")
       ) {
         setOutcome("confirmed");
         setReason("");
@@ -268,7 +293,7 @@ export function AgendaStateModal({
                 const value = event.currentTarget.value;
                 setTarget(
                   correctionTargets.find(
-                    (state) => state === value && state !== origin.state,
+                    (state) => state === value && canCorrectTo(origin, state),
                   ),
                 );
                 setOutcome(undefined);
@@ -277,7 +302,7 @@ export function AgendaStateModal({
             >
               <option value="">Selecione</option>
               {correctionTargets
-                .filter((state) => state !== origin.state)
+                .filter((state) => canCorrectTo(origin, state))
                 .map((state) => (
                   <option key={state} value={state}>
                     {agendaStates[state]}
@@ -285,31 +310,28 @@ export function AgendaStateModal({
                 ))}
             </SelectField>
           ) : null}
-          {priceCents !== undefined ? (
-            <p>
-              {requiresPayment ? "Valor: " : "Atendimento gratuito: "}
-              {formatOfferingPrice(priceCents)}
-            </p>
-          ) : null}
-          {requiresPayment ? (
-            <SelectField
-              label="Forma de pagamento"
-              value={payment ?? ""}
+          {requiresReceipt ? (
+            <AgendaReceiptFields
+              draft={receiptDraft}
+              editableAmount={owner}
               disabled={fieldsDisabled}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setPayment(isAgendaPaymentMethod(value) ? value : undefined);
+              onChange={(draft) => {
+                setReceiptDraft(draft);
                 setOutcome(undefined);
               }}
-              required
-            >
-              <option value="">Selecione</option>
-              {Object.entries(agendaPaymentMethods).map(([method, label]) => (
-                <option key={method} value={method}>
-                  {label}
-                </option>
-              ))}
-            </SelectField>
+            />
+          ) : null}
+          {action === "completion-void" ? (
+            <p>
+              Valor e comissão deixam de compor os totais. A anulação não pode
+              ser desfeita e não faz reembolso ao cliente.
+            </p>
+          ) : null}
+          {voidsRecord ? (
+            <p>
+              O registro financeiro deste atendimento será anulado, sem
+              reembolso ao cliente.
+            </p>
           ) : null}
           {requiresReason ? (
             <TextareaField
@@ -371,4 +393,48 @@ export function AgendaStateModal({
       )}
     </Modal>
   );
+}
+
+function canCorrectTo(
+  origin: AgendaAppointment,
+  target: AgendaCorrectionTarget,
+) {
+  if (target === origin.state) return false;
+  // A completed appointment has already started, so its slot cannot be restored.
+  if (target === "scheduled") return origin.state !== "completed";
+  return target !== "completed" || origin.price_cents !== undefined;
+}
+
+function sendStateChange(
+  action: AgendaStateAction,
+  origin: AgendaAppointment,
+  { reason, target, receipt }: StateChangeInput,
+  signal: AbortSignal,
+) {
+  const { id, version, price_cents: priceCents } = origin;
+  const receiptFields = receipt && receiptRequest(receipt, priceCents);
+  switch (action) {
+    case "cancellation":
+      return cancelAgendaBooking(id, { version, reason }, signal);
+    case "no-show":
+      return markAgendaNoShow(id, { version }, signal);
+    case "completion":
+      return completeAgendaBooking(id, { version, ...receiptFields }, signal);
+    case "completion-correction":
+      if (!receipt) throw new Error("A receipt correction requires a receipt.");
+      return correctAgendaCompletion(
+        id,
+        { version, ...receipt, reason },
+        signal,
+      );
+    case "completion-void":
+      return voidAgendaCompletion(id, { version, reason }, signal);
+    case "state-correction":
+      if (!target) throw new Error("A state correction requires a target.");
+      return correctAgendaState(
+        id,
+        { version, target_state: target, ...receiptFields, reason },
+        signal,
+      );
+  }
 }

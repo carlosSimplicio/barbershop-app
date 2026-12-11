@@ -26,7 +26,9 @@ WITH history AS (
            0::integer AS previous_price_cents, 0::integer AS previous_duration_minutes,
            NULL::timestamptz AS new_starts_at, NULL::timestamptz AS new_ends_at,
            ''::text AS new_professional_name, ''::text AS new_service_name,
-           0::integer AS new_price_cents, 0::integer AS new_duration_minutes
+           0::integer AS new_price_cents, 0::integer AS new_duration_minutes,
+           0::integer AS previous_charged_amount_cents, ''::text AS previous_payment_method, 0::integer AS previous_commission_amount_cents,
+           0::integer AS new_charged_amount_cents, ''::text AS new_payment_method, 0::integer AS new_commission_amount_cents
     FROM appointment_state_changes AS change
     LEFT JOIN users AS actor
       ON (actor.id, actor.establishment_id) = (change.changed_by, change.establishment_id)
@@ -44,7 +46,8 @@ WITH history AS (
            revision.previous_starts_at, revision.previous_ends_at, previous_professional.name, previous_service.name,
            revision.previous_price_cents, revision.previous_duration_minutes,
            revision.new_starts_at, revision.new_ends_at, new_professional.name, new_service.name,
-           revision.new_price_cents, revision.new_duration_minutes
+           revision.new_price_cents, revision.new_duration_minutes,
+           0, '', 0, 0, '', 0
     FROM appointment_reschedule_revisions AS revision
     JOIN professionals AS previous_professional
       ON (previous_professional.user_id, previous_professional.establishment_id) = (revision.previous_professional_id, revision.establishment_id)
@@ -60,11 +63,41 @@ WITH history AS (
       ON (actor_professional.user_id, actor_professional.establishment_id) = (actor.id, actor.establishment_id)
     WHERE revision.establishment_id = $3
       AND revision.appointment_id = $4
+
+    UNION ALL
+
+    SELECT correction.id::text, 'receipt_correction'::text, correction.corrected_at, correction.new_schedule_version,
+           'staff', actor.role, '', '', '', correction.reason,
+           NULL, NULL, '', '', 0, 0, NULL, NULL, '', '', 0, 0,
+           correction.previous_charged_amount_cents, COALESCE(correction.previous_payment_method, ''), correction.previous_commission_amount_cents,
+           correction.new_charged_amount_cents, COALESCE(correction.new_payment_method, ''), correction.new_commission_amount_cents
+    FROM service_record_corrections AS correction
+    JOIN users AS actor
+      ON (actor.id, actor.establishment_id) = (correction.corrected_by, correction.establishment_id)
+    WHERE correction.establishment_id = $3
+      AND correction.appointment_id = $4
+
+    UNION ALL
+
+    -- A void shares the instant of the state change that caused it and is listed right after it.
+    SELECT record.id::text, 'receipt_void'::text, record.voided_at, -1::bigint,
+           'staff', actor.role, '', '', '', record.void_reason,
+           NULL, NULL, '', '', 0, 0, NULL, NULL, '', '', 0, 0,
+           record.charged_amount_cents, COALESCE(record.payment_method, ''), record.commission_amount_cents,
+           0, '', 0
+    FROM service_records AS record
+    JOIN users AS actor
+      ON (actor.id, actor.establishment_id) = (record.voided_by, record.establishment_id)
+    WHERE record.establishment_id = $3
+      AND record.appointment_id = $4
+      AND record.voided_at IS NOT NULL
 )
 SELECT id, kind, changed_at, source, actor_role, actor_name, previous_state, new_state, reason,
        previous_starts_at, previous_ends_at, previous_professional_name, previous_service_name,
        previous_price_cents, previous_duration_minutes,
-       new_starts_at, new_ends_at, new_professional_name, new_service_name, new_price_cents, new_duration_minutes
+       new_starts_at, new_ends_at, new_professional_name, new_service_name, new_price_cents, new_duration_minutes,
+       previous_charged_amount_cents, previous_payment_method, previous_commission_amount_cents,
+       new_charged_amount_cents, new_payment_method, new_commission_amount_cents
 FROM history
 ORDER BY changed_at DESC, version_order DESC, kind DESC, id DESC
 LIMIT $2 OFFSET $1
@@ -78,27 +111,33 @@ type ListOperationalAppointmentHistoryParams struct {
 }
 
 type ListOperationalAppointmentHistoryRow struct {
-	ID                       string             `json:"id"`
-	Kind                     string             `json:"kind"`
-	ChangedAt                pgtype.Timestamptz `json:"changed_at"`
-	Source                   string             `json:"source"`
-	ActorRole                string             `json:"actor_role"`
-	ActorName                string             `json:"actor_name"`
-	PreviousState            string             `json:"previous_state"`
-	NewState                 string             `json:"new_state"`
-	Reason                   string             `json:"reason"`
-	PreviousStartsAt         pgtype.Timestamptz `json:"previous_starts_at"`
-	PreviousEndsAt           pgtype.Timestamptz `json:"previous_ends_at"`
-	PreviousProfessionalName string             `json:"previous_professional_name"`
-	PreviousServiceName      string             `json:"previous_service_name"`
-	PreviousPriceCents       int32              `json:"previous_price_cents"`
-	PreviousDurationMinutes  int32              `json:"previous_duration_minutes"`
-	NewStartsAt              pgtype.Timestamptz `json:"new_starts_at"`
-	NewEndsAt                pgtype.Timestamptz `json:"new_ends_at"`
-	NewProfessionalName      string             `json:"new_professional_name"`
-	NewServiceName           string             `json:"new_service_name"`
-	NewPriceCents            int32              `json:"new_price_cents"`
-	NewDurationMinutes       int32              `json:"new_duration_minutes"`
+	ID                            string             `json:"id"`
+	Kind                          string             `json:"kind"`
+	ChangedAt                     pgtype.Timestamptz `json:"changed_at"`
+	Source                        string             `json:"source"`
+	ActorRole                     string             `json:"actor_role"`
+	ActorName                     string             `json:"actor_name"`
+	PreviousState                 string             `json:"previous_state"`
+	NewState                      string             `json:"new_state"`
+	Reason                        string             `json:"reason"`
+	PreviousStartsAt              pgtype.Timestamptz `json:"previous_starts_at"`
+	PreviousEndsAt                pgtype.Timestamptz `json:"previous_ends_at"`
+	PreviousProfessionalName      string             `json:"previous_professional_name"`
+	PreviousServiceName           string             `json:"previous_service_name"`
+	PreviousPriceCents            int32              `json:"previous_price_cents"`
+	PreviousDurationMinutes       int32              `json:"previous_duration_minutes"`
+	NewStartsAt                   pgtype.Timestamptz `json:"new_starts_at"`
+	NewEndsAt                     pgtype.Timestamptz `json:"new_ends_at"`
+	NewProfessionalName           string             `json:"new_professional_name"`
+	NewServiceName                string             `json:"new_service_name"`
+	NewPriceCents                 int32              `json:"new_price_cents"`
+	NewDurationMinutes            int32              `json:"new_duration_minutes"`
+	PreviousChargedAmountCents    int32              `json:"previous_charged_amount_cents"`
+	PreviousPaymentMethod         string             `json:"previous_payment_method"`
+	PreviousCommissionAmountCents int32              `json:"previous_commission_amount_cents"`
+	NewChargedAmountCents         int32              `json:"new_charged_amount_cents"`
+	NewPaymentMethod              string             `json:"new_payment_method"`
+	NewCommissionAmountCents      int32              `json:"new_commission_amount_cents"`
 }
 
 func (q *Queries) ListOperationalAppointmentHistory(ctx context.Context, arg ListOperationalAppointmentHistoryParams) ([]ListOperationalAppointmentHistoryRow, error) {
@@ -137,6 +176,12 @@ func (q *Queries) ListOperationalAppointmentHistory(ctx context.Context, arg Lis
 			&i.NewServiceName,
 			&i.NewPriceCents,
 			&i.NewDurationMinutes,
+			&i.PreviousChargedAmountCents,
+			&i.PreviousPaymentMethod,
+			&i.PreviousCommissionAmountCents,
+			&i.NewChargedAmountCents,
+			&i.NewPaymentMethod,
+			&i.NewCommissionAmountCents,
 		); err != nil {
 			return nil, err
 		}

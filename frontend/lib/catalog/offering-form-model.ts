@@ -1,5 +1,9 @@
 import type { components } from "@/types/generated/api";
-import { formatOfferingPrice } from "./money";
+import {
+  formatMoneyInput,
+  formatOfferingPrice,
+  parseMoneyCents,
+} from "./money";
 import { OFFERING_LIMITS } from "./offering-limits";
 export type OfferingValues = { name: string; price: string; duration: string };
 export type FieldErrors = Partial<
@@ -42,12 +46,9 @@ export function validateOfferingValues(values: OfferingValues): {
   const name = values.name.trim();
   if (!name || Array.from(name).length > OFFERING_LIMITS.nameCodePoints.max)
     errors.name = offeringFieldMessages.invalid_name;
-  const match = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(values.price.trim());
-  const cents = match
-    ? BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))
-    : null;
+  const cents = parseMoneyCents(values.price);
   if (
-    cents === null ||
+    cents === undefined ||
     cents < BigInt(OFFERING_LIMITS.priceCents.min) ||
     cents > BigInt(OFFERING_LIMITS.priceCents.max)
   )
@@ -63,7 +64,7 @@ export function validateOfferingValues(values: OfferingValues): {
       minutes > OFFERING_LIMITS.durationMinutes.max)
   )
     errors.duration_minutes = offeringFieldMessages.invalid_duration;
-  if (Object.keys(errors).length || cents === null) return { errors };
+  if (Object.keys(errors).length || cents === undefined) return { errors };
   return {
     errors,
     request: { name, price_cents: Number(cents), duration_minutes: minutes },
@@ -99,10 +100,9 @@ export function focusOfferingError(
 export function offeringToFormValues(
   record: components["schemas"]["ServiceResponse"],
 ): OfferingValues {
-  const cents = BigInt(record.price_cents);
   return {
     name: record.name,
-    price: `${cents / 100n},${String(cents % 100n).padStart(2, "0")}`,
+    price: formatMoneyInput(record.price_cents),
     duration: String(record.duration_minutes),
   };
 }
