@@ -123,20 +123,9 @@ func (service *AgendaService) options(ctx context.Context, principal auth.Princi
 }
 
 func resolveAgendaScope(principal auth.Principal, requestedProfessional uuid.NullUUID) (uuid.UUID, uuid.NullUUID, error) {
-	tenant, err := uuid.Parse(principal.EstablishmentID)
-	if err != nil || principal.PasswordChangeRequired {
+	tenant, professional, ok := auth.StaffScope(principal, requestedProfessional)
+	if !ok {
 		return uuid.Nil, uuid.NullUUID{}, errAgendaForbidden
 	}
-	switch principal.Role {
-	case "owner":
-		return tenant, requestedProfessional, nil
-	case "professional":
-		professional, err := uuid.Parse(principal.UserID)
-		if err != nil || requestedProfessional.Valid && requestedProfessional.UUID != professional {
-			return uuid.Nil, uuid.NullUUID{}, errAgendaForbidden
-		}
-		return tenant, uuid.NullUUID{UUID: professional, Valid: true}, nil
-	default:
-		return uuid.Nil, uuid.NullUUID{}, errAgendaForbidden
-	}
+	return tenant, professional, nil
 }

@@ -2067,6 +2067,68 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /service-records:
+    get:
+      operationId: getServiceRecords
+      summary: Lista os atendimentos concluídos e os indicadores de um período
+      description: >-
+        O período usa a data de reconhecimento de cada registro, no fuso do estabelecimento. O profissional consulta
+        somente os próprios registros. O proprietário consulta todo o estabelecimento ou um profissional. A consulta
+        continua disponível em modo somente leitura.
+      tags: [finance]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Primeiro dia civil do período, inclusivo. Envie junto com end_date. Sem os dois, o período vai do primeiro dia do mês atual até hoje.
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Último dia civil do período, inclusivo. O período tem no máximo 366 dias.
+        - name: professional_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Filtro do proprietário. O profissional só pode informar o próprio identificador. Um profissional de outro estabelecimento resulta em lista vazia.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Indicadores do período inteiro e página de registros, do reconhecimento mais recente ao mais antigo
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceRecordsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -4323,6 +4385,112 @@ components:
           type: string
         terms:
           $ref: "#/components/schemas/PublicAppointmentTerms"
+    ServiceRecordsResponse:
+      type: object
+      additionalProperties: false
+      required: [start_date, end_date, time_zone, summary, service_records, limit, offset, has_more]
+      properties:
+        start_date:
+          type: string
+          format: date
+          description: Primeiro dia do período efetivo, inclusivo.
+        end_date:
+          type: string
+          format: date
+          description: Último dia do período efetivo, inclusivo.
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        summary:
+          $ref: "#/components/schemas/ServiceRecordsSummary"
+        service_records:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ServiceRecord"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
+    ServiceRecordsSummary:
+      type: object
+      additionalProperties: false
+      required: [completed_count, revenue_cents, commission_cents, average_ticket_cents]
+      description: Indicadores do período inteiro, calculados somente com registros não anulados.
+      properties:
+        completed_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Quantidade de atendimentos concluídos, inclusive gratuitos.
+        revenue_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Soma dos valores cobrados em centavos.
+        commission_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Soma das comissões calculadas em centavos.
+        average_ticket_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Faturamento dividido pela quantidade, arredondado com metade para cima. Zero sem atendimentos.
+    ServiceRecord:
+      type: object
+      additionalProperties: false
+      required: [id, professional_id, professional_name, service_id, service_name, occurred_at, completed_at, charged_amount_cents, commission_amount_cents]
+      properties:
+        id:
+          type: string
+          format: uuid
+        appointment_id:
+          type: string
+          format: uuid
+          description: Reserva de origem, ausente em atendimento sem agendamento.
+        professional_id:
+          type: string
+          format: uuid
+        professional_name:
+          type: string
+        service_id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        client_name:
+          type: string
+          description: Nome cadastrado do cliente, ausente quando ele não foi identificado.
+        occurred_at:
+          type: string
+          format: date-time
+          description: Instante UTC do início previsto da reserva ou do atendimento sem agendamento.
+        completed_at:
+          type: string
+          format: date-time
+          description: Instante UTC de reconhecimento da receita e da comissão.
+        charged_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        commission_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+        voided_at:
+          type: string
+          format: date-time
+          description: Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
     OperationalAgendaResponse:
       type: object
       additionalProperties: false

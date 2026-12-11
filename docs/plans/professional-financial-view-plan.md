@@ -55,7 +55,7 @@ Esta entrega conclui a fase 7. A API já atende o proprietário, que poderá con
 - **Onde:** `backend/openapi/openapi.yaml`; handler e store no slice da subtarefa 2; `backend/internal/httpapi/handler.go`; tipos gerados no frontend; `docs/architecture.md`.
 - **Base documental:** D1 a D4, P1 a P8; regras universais de isolamento no `AGENTS.md`.
 - **Requisitos de entrega:**
-  - Exige sessão autenticada e apta. O profissional recebe `403` ao enviar `professional_id` de outro profissional e pode omiti-lo. O proprietário pode omiti-lo ou informar qualquer profissional do próprio estabelecimento, inclusive inativo. Um profissional de outro estabelecimento resulta em lista vazia ou `404`, a decidir e documentar sem revelar existência.
+  - Exige sessão autenticada e apta. O profissional recebe `403` ao enviar `professional_id` de outro profissional e pode omiti-lo. O proprietário pode omiti-lo ou informar qualquer profissional do próprio estabelecimento, inclusive inativo. Um profissional de outro estabelecimento resulta em lista vazia, como no filtro da Agenda, sem revelar existência.
   - Período inválido recebe `400 validation_failed` no campo correspondente.
   - A resposta traz o período efetivo, o fuso, os indicadores do período inteiro, a página de registros e `has_more`. Cada registro traz identificador, origem com `appointment_id` quando houver, profissional, serviço, nome do cliente quando identificado, `occurred_at`, `completed_at`, valor cobrado, forma de pagamento quando houver, comissão e `voided_at` quando anulado.
   - Leitura com acesso expirado e `Cache-Control: no-store`. Nome, valores e identificadores de cliente não aparecem em logs.

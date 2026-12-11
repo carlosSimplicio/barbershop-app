@@ -32,6 +32,7 @@ import (
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/establishment"
+	"barbershop-app/backend/internal/finance"
 	"barbershop-app/backend/internal/health"
 	"barbershop-app/backend/internal/httpapi"
 	"barbershop-app/backend/internal/onboarding"
@@ -223,6 +224,8 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	appointmentReschedulingQuota := appointments.NewReschedulingRateLimit(publicLimiter, availabilityClock)
 	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, availabilityClock)
 	publicAvailabilityHandler := availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns)
+	financeStore := finance.NewPostgresStore(integrationPool)
+	financialRecords := finance.NewService(financeStore, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -236,6 +239,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		publicAvailabilityHandler,
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 		appointments.NewAgendaHandler(agendaService),
+		finance.NewHandler(financialRecords),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -6,6 +6,7 @@ import (
 	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/establishment"
+	"barbershop-app/backend/internal/finance"
 	"barbershop-app/backend/internal/health"
 	"barbershop-app/backend/internal/onboarding"
 	"barbershop-app/backend/internal/professionals"
@@ -29,10 +30,11 @@ type Handler struct {
 	authentication       *auth.Handler
 	onboarding           *onboarding.Handler
 	establishment        *establishment.Handler
+	finance              *finance.Handler
 	professionals        *professionals.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler, financeHandler *finance.Handler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -46,6 +48,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		availability:         availabilityHandler,
 		appointments:         appointmentsHandler,
 		agenda:               agendaHandler,
+		finance:              financeHandler,
 	}
 }
 
@@ -175,6 +178,10 @@ func (handler *Handler) PostWalkInVoid(httpContext *gin.Context, walkInID uuid.U
 
 func (handler *Handler) GetWalkInHistory(httpContext *gin.Context, walkInID uuid.UUID, parameters api.GetWalkInHistoryParams) {
 	handler.agenda.GetWalkInHistory(httpContext, walkInID, parameters)
+}
+
+func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters api.GetServiceRecordsParams) {
+	handler.finance.GetServiceRecords(httpContext, parameters)
 }
 
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
