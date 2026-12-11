@@ -1813,6 +1813,41 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/commission:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getProfessionalCommission
+      summary: Consulta a comissão padrão de um profissional do estabelecimento
+      description: Exclusivo ao proprietário. Permite consultar profissionais ativos e inativos mesmo sem direito de escrita.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Comissão padrão persistida e direito atual de escrita
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DefaultCommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/services:
     parameters:
       - name: professional_id
@@ -2916,6 +2951,14 @@ components:
           type: integer
           format: int64
           minimum: 0
+    DefaultCommissionResponse:
+      type: object
+      required: [commission, can_write]
+      properties:
+        commission:
+          $ref: "#/components/schemas/CommissionRule"
+        can_write:
+          type: boolean
     CommissionRule:
       description: Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
       oneOf:

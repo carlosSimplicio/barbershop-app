@@ -495,6 +495,14 @@ type DeactivationImpactResponse struct {
 	AffectedCount int64 `json:"affected_count"`
 }
 
+// DefaultCommissionResponse defines model for DefaultCommissionResponse.
+type DefaultCommissionResponse struct {
+	CanWrite bool `json:"can_write"`
+
+	// Commission Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+	Commission CommissionRule `json:"commission"`
+}
+
 // EditProfessionalScheduleBlockRequest defines model for EditProfessionalScheduleBlockRequest.
 type EditProfessionalScheduleBlockRequest struct {
 	// EndsAt Data e hora local com segundos zero e deslocamento correspondente ao fuso IANA do estabelecimento naquele instante. O ano deve ter quatro dígitos também após conversão para UTC.
@@ -1844,6 +1852,9 @@ type ServerInterface interface {
 	// PatchProfessional Altera somente o nome do profissional ativo ou inativo
 	// (PATCH /professionals/{professional_id})
 	PatchProfessional(c *gin.Context, professionalId openapi_types.UUID)
+	// GetProfessionalCommission Consulta a comissão padrão de um profissional do estabelecimento
+	// (GET /professionals/{professional_id}/commission)
+	GetProfessionalCommission(c *gin.Context, professionalId openapi_types.UUID)
 	// PostProfessionalDeactivation Desativa profissional e revoga seu acesso atomicamente
 	// (POST /professionals/{professional_id}/deactivation)
 	PostProfessionalDeactivation(c *gin.Context, professionalId openapi_types.UUID)
@@ -2537,6 +2548,31 @@ func (siw *ServerInterfaceWrapper) PatchProfessional(c *gin.Context) {
 	}
 
 	siw.Handler.PatchProfessional(c, professionalId)
+}
+
+// GetProfessionalCommission operation middleware
+func (siw *ServerInterfaceWrapper) GetProfessionalCommission(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfessionalCommission(c, professionalId)
 }
 
 // PostProfessionalDeactivation operation middleware
@@ -3372,6 +3408,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)
 	router.GET(options.BaseURL+"/professionals/:professional_id", wrapper.GetProfessional)
 	router.PATCH(options.BaseURL+"/professionals/:professional_id", wrapper.PatchProfessional)
+	router.GET(options.BaseURL+"/professionals/:professional_id/commission", wrapper.GetProfessionalCommission)
 	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
 	router.GET(options.BaseURL+"/professionals/:professional_id/deactivation-impact", wrapper.GetProfessionalDeactivationImpact)
 	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)

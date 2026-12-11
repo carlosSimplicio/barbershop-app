@@ -154,6 +154,30 @@ func (q *Queries) GetProfessional(ctx context.Context, arg GetProfessionalParams
 	return i, err
 }
 
+const getProfessionalCommission = `-- name: GetProfessionalCommission :one
+SELECT p.commission_rate_basis_points, p.commission_amount_cents
+FROM professionals AS p
+JOIN users AS u ON u.id = p.user_id AND u.establishment_id = p.establishment_id
+WHERE p.user_id = $1 AND p.establishment_id = $2 AND u.role = 'professional'
+`
+
+type GetProfessionalCommissionParams struct {
+	UserID          pgtype.UUID `json:"user_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+type GetProfessionalCommissionRow struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+}
+
+func (q *Queries) GetProfessionalCommission(ctx context.Context, arg GetProfessionalCommissionParams) (GetProfessionalCommissionRow, error) {
+	row := q.db.QueryRow(ctx, getProfessionalCommission, arg.UserID, arg.EstablishmentID)
+	var i GetProfessionalCommissionRow
+	err := row.Scan(&i.CommissionRateBasisPoints, &i.CommissionAmountCents)
+	return i, err
+}
+
 const listProfessionalsByEstablishment = `-- name: ListProfessionalsByEstablishment :many
 SELECT p.user_id, p.name, u.email, u.active
 FROM professionals AS p

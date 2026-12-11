@@ -139,6 +139,7 @@ func run() error {
 	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(pool)
 	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)
+	professionalCommissions := professionals.NewCommissionService(professionalStore, entitlementService)
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, emailSender, configuration.PublicAppURL)
 	passwordRecoveryVerification := passwordrecovery.NewPasswordRecoveryVerificationService(authStore, passwords)
 	publicAvailabilityStore := availability.NewPostgresStore(pool)
@@ -160,7 +161,7 @@ func run() error {
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
 		onboarding.NewHandler(registrations, confirmationRequests, confirmationVerification),
 		establishment.NewHandler(establishments, establishmentSettings, establishmentLogoUploads, publicEstablishments, publicEstablishmentLogos),
-		professionals.NewHandler(professionalService),
+		professionals.NewHandler(professionalService, professionalCommissions),
 		catalog.NewHandler(catalogService),
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),

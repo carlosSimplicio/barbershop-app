@@ -206,6 +206,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	scheduleBlocks := blocks.NewService(scheduleBlocksStore, entitlementService)
 	professionalStore := professionals.NewPostgresStore(integrationPool)
 	professionalService := professionals.NewService(professionalStore, passwords, entitlementService)
+	professionalCommissions := professionals.NewCommissionService(professionalStore, entitlementService)
 	passwordRecovery := passwordrecovery.NewPasswordRecoveryRequestService(authStore, rateLimitStore, rateKeys, messages, trustedOrigin)
 	passwordRecoveryVerification := passwordrecovery.NewPasswordRecoveryVerificationService(authStore, passwords)
 	publicAvailabilityStore := availability.NewPostgresStore(integrationPool)
@@ -227,7 +228,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
 		onboarding.NewHandler(registrations, confirmationRequests, confirmationVerification),
 		establishment.NewHandler(establishments, establishmentSettings, establishmentLogoUploads, publicEstablishments, publicEstablishmentLogos),
-		professionals.NewHandler(professionalService),
+		professionals.NewHandler(professionalService, professionalCommissions),
 		catalog.NewHandler(catalogService),
 		offerings.NewHandler(professionalServices),
 		schedule.NewHandler(professionalSchedule),

@@ -237,6 +237,10 @@ func (handler *Handler) PostProfessionalReactivation(httpContext *gin.Context, p
 	handler.professionals.PostProfessionalReactivation(httpContext, professionalID)
 }
 
+func (handler *Handler) GetProfessionalCommission(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.professionals.GetProfessionalCommission(httpContext, professionalID)
+}
+
 func (handler *Handler) GetProfessionalServices(httpContext *gin.Context, professionalID uuid.UUID, parameters api.GetProfessionalServicesParams) {
 	handler.professionalServices.GetProfessionalServices(httpContext, professionalID, parameters)
 }

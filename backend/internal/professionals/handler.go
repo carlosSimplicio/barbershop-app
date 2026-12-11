@@ -31,7 +31,8 @@ type Registry interface {
 }
 
 type Handler struct {
-	registry Registry
+	registry    Registry
+	commissions *CommissionService
 }
 
 type createRequest struct {
@@ -40,8 +41,8 @@ type createRequest struct {
 	TemporaryPassword string `json:"temporary_password"`
 }
 
-func NewHandler(registry Registry) *Handler {
-	return &Handler{registry: registry}
+func NewHandler(registry Registry, commissions *CommissionService) *Handler {
+	return &Handler{registry: registry, commissions: commissions}
 }
 
 func (handler *Handler) GetProfessionals(httpContext *gin.Context, parameters api.GetProfessionalsParams) {

@@ -610,6 +610,28 @@ export interface paths {
         patch: operations["patchProfessional"];
         trace?: never;
     };
+    "/professionals/{professional_id}/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Consulta a comissão padrão de um profissional do estabelecimento
+         * @description Exclusivo ao proprietário. Permite consultar profissionais ativos e inativos mesmo sem direito de escrita.
+         */
+        get: operations["getProfessionalCommission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/services": {
         parameters: {
             query?: never;
@@ -1102,6 +1124,10 @@ export interface components {
         DeactivationImpactResponse: {
             /** Format: int64 */
             affected_count: number;
+        };
+        DefaultCommissionResponse: {
+            commission: components["schemas"]["CommissionRule"];
+            can_write: boolean;
         };
         /** @description Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido. */
         CommissionRule: components["schemas"]["PercentageCommissionRule"] | components["schemas"]["FixedCommissionRule"];
@@ -3502,6 +3528,34 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getProfessionalCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comissão padrão persistida e direito atual de escrita */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultCommissionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
     };
