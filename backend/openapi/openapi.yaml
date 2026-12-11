@@ -1148,7 +1148,7 @@ paths:
   /appointments:
     get:
       operationId: getAppointments
-      summary: Lista os agendamentos da equipe em um dia do estabelecimento
+      summary: Lista os agendamentos e os atendimentos sem agendamento da equipe em um dia do estabelecimento
       tags: [appointments]
       security:
         - accessCookie: []
@@ -1187,7 +1187,7 @@ paths:
             default: 0
       responses:
         "200":
-          description: Página de agendamentos ordenados por início e identificador
+          description: Página única de agendamentos e atendimentos sem agendamento, ordenados por instante e identificador
           headers:
             Cache-Control:
               schema:
@@ -4158,7 +4158,7 @@ components:
     OperationalAgendaResponse:
       type: object
       additionalProperties: false
-      required: [date, time_zone, as_of, appointments, limit, offset, has_more, can_write]
+      required: [date, time_zone, as_of, appointments, walk_ins, limit, offset, has_more, can_write]
       properties:
         date:
           type: string
@@ -4176,10 +4176,17 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/OperationalAgendaAppointment"
+        walk_ins:
+          type: array
+          maxItems: 100
+          description: Atendimentos sem agendamento da mesma página. A ordem única da lista combina os dois arrays por instante e identificador.
+          items:
+            $ref: "#/components/schemas/WalkIn"
         limit:
           type: integer
           minimum: 1
           maximum: 100
+          description: Limite que soma agendamentos e atendimentos sem agendamento.
         offset:
           type: integer
           minimum: 0

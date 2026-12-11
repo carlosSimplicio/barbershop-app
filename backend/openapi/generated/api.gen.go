@@ -910,11 +910,16 @@ type OperationalAgendaResponse struct {
 	// Date Data civil da agenda no fuso do estabelecimento.
 	Date    openapi_types.Date `json:"date"`
 	HasMore bool               `json:"has_more"`
-	Limit   int                `json:"limit"`
-	Offset  int                `json:"offset"`
+
+	// Limit Limite que soma agendamentos e atendimentos sem agendamento.
+	Limit  int `json:"limit"`
+	Offset int `json:"offset"`
 
 	// TimeZone Identificador IANA do fuso do estabelecimento.
 	TimeZone string `json:"time_zone"`
+
+	// WalkIns Atendimentos sem agendamento da mesma página. A ordem única da lista combina os dois arrays por instante e identificador.
+	WalkIns []WalkIn `json:"walk_ins"`
 }
 
 // OperationalAgendaStateHistory defines model for OperationalAgendaStateHistory.
@@ -2127,7 +2132,7 @@ func (t *PatchProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []by
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetAppointments Lista os agendamentos da equipe em um dia do estabelecimento
+	// GetAppointments Lista os agendamentos e os atendimentos sem agendamento da equipe em um dia do estabelecimento
 	// (GET /appointments)
 	GetAppointments(c *gin.Context, params GetAppointmentsParams)
 	// PostOperationalAppointment Cria um agendamento pelo painel

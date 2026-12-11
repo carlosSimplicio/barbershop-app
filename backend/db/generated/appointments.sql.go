@@ -523,10 +523,11 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 }
 
 const listOperationalAgenda = `-- name: ListOperationalAgenda :many
-WITH day_appointments AS NOT MATERIALIZED (
+WITH day_entries AS NOT MATERIALIZED (
     SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
-           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version,
-           appointment.price_cents
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state,
+           appointment.schedule_version AS version, appointment.price_cents,
+           false AS is_walk_in, NULL::timestamptz AS registered_at
     FROM appointments AS appointment
     WHERE appointment.establishment_id = $2
       AND ($3::uuid IS NULL OR appointment.professional_id = $3)
@@ -534,50 +535,63 @@ WITH day_appointments AS NOT MATERIALIZED (
       AND appointment.starts_at >= (($4::date - 1)::timestamp AT TIME ZONE 'UTC')
       AND appointment.starts_at < (($4::date + 2)::timestamp AT TIME ZONE 'UTC')
       AND (appointment.starts_at AT TIME ZONE $5::text)::date = $4::date
+
+    UNION ALL
+
+    SELECT walk_in.id, walk_in.establishment_id, walk_in.professional_id, walk_in.service_id,
+           walk_in.client_id, walk_in.occurred_at, NULL, 'completed',
+           walk_in.walk_in_version, walk_in.service_price_cents, true, walk_in.registered_at
+    FROM service_records AS walk_in
+    WHERE walk_in.establishment_id = $2
+      AND walk_in.appointment_id IS NULL
+      AND ($3::uuid IS NULL OR walk_in.professional_id = $3)
+      AND walk_in.occurred_at >= (($4::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND walk_in.occurred_at < (($4::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (walk_in.occurred_at AT TIME ZONE $5::text)::date = $4::date
 ), requested_page AS MATERIALIZED (
     -- Locate within the same filtered order used by the daily list, including tied starts.
     SELECT COALESCE((
         SELECT ((SELECT count(*)
-                 FROM day_appointments AS preceding
+                 FROM day_entries AS preceding
                  WHERE (preceding.starts_at, preceding.id) < (target.starts_at, target.id))
                 / $1::integer * $1::integer)::integer
-        FROM day_appointments AS target
-        WHERE target.id = $6::uuid
+        FROM day_entries AS target
+        WHERE target.id = $6::uuid AND NOT target.is_walk_in
     ), $7::integer)::integer AS page_offset
 )
-SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+SELECT entry.id, entry.professional_id, entry.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name,
-       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
-       reservation.price_cents, record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at, record.voided_at,
+       entry.starts_at, entry.ends_at, entry.state, entry.version, entry.price_cents, entry.is_walk_in, entry.registered_at,
+       record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at, record.voided_at,
        requested_page.page_offset
 FROM (
-    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version,
-           price_cents
-    FROM day_appointments
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, version,
+           price_cents, is_walk_in, registered_at
+    FROM day_entries
     ORDER BY starts_at, id
     LIMIT ($1::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
-) AS reservation
+) AS entry
 CROSS JOIN requested_page
-JOIN clients AS client
-  ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
+LEFT JOIN clients AS client
+  ON (client.id, client.establishment_id) = (entry.client_id, entry.establishment_id)
 JOIN services AS service
-  ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
+  ON (service.id, service.establishment_id) = (entry.service_id, entry.establishment_id)
 JOIN professionals AS professional
-  ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+  ON (professional.user_id, professional.establishment_id) = (entry.professional_id, entry.establishment_id)
 LEFT JOIN service_records AS record
-  ON record.establishment_id = reservation.establishment_id
+  ON record.establishment_id = entry.establishment_id
   -- Earlier voided records stay out, so each appointment is listed once.
-  AND record.id = (
+  AND record.id = CASE WHEN entry.is_walk_in THEN entry.id ELSE (
       SELECT latest.id
       FROM service_records AS latest
-      WHERE latest.establishment_id = reservation.establishment_id AND latest.appointment_id = reservation.id
-        AND reservation.state = 'completed'
-        AND (latest.voided_schedule_version = reservation.schedule_version OR latest.voided_schedule_version IS NULL)
+      WHERE latest.establishment_id = entry.establishment_id AND latest.appointment_id = entry.id
+        AND entry.state = 'completed'
+        AND (latest.voided_schedule_version = entry.version OR latest.voided_schedule_version IS NULL)
       ORDER BY (latest.voided_at IS NULL) DESC, latest.voided_schedule_version DESC NULLS LAST,
                latest.completed_at DESC, latest.id DESC
       LIMIT 1
-  )
-ORDER BY reservation.starts_at, reservation.id
+  ) END
+ORDER BY entry.starts_at, entry.id
 `
 
 type ListOperationalAgendaParams struct {
@@ -594,14 +608,16 @@ type ListOperationalAgendaRow struct {
 	ID                    pgtype.UUID        `json:"id"`
 	ProfessionalID        pgtype.UUID        `json:"professional_id"`
 	ServiceID             pgtype.UUID        `json:"service_id"`
-	ClientName            string             `json:"client_name"`
+	ClientName            pgtype.Text        `json:"client_name"`
 	ProfessionalName      string             `json:"professional_name"`
 	ServiceName           string             `json:"service_name"`
 	StartsAt              pgtype.Timestamptz `json:"starts_at"`
 	EndsAt                pgtype.Timestamptz `json:"ends_at"`
 	State                 string             `json:"state"`
-	ScheduleVersion       int64              `json:"schedule_version"`
+	Version               int64              `json:"version"`
 	PriceCents            int32              `json:"price_cents"`
+	IsWalkIn              bool               `json:"is_walk_in"`
+	RegisteredAt          pgtype.Timestamptz `json:"registered_at"`
 	ChargedAmountCents    pgtype.Int4        `json:"charged_amount_cents"`
 	PaymentMethod         pgtype.Text        `json:"payment_method"`
 	CommissionAmountCents pgtype.Int4        `json:"commission_amount_cents"`
@@ -637,8 +653,10 @@ func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperational
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.State,
-			&i.ScheduleVersion,
+			&i.Version,
 			&i.PriceCents,
+			&i.IsWalkIn,
+			&i.RegisteredAt,
 			&i.ChargedAmountCents,
 			&i.PaymentMethod,
 			&i.CommissionAmountCents,

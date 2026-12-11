@@ -255,6 +255,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Quando o profissional registrar o próprio atendimento, use o preço atual do serviço e não permita que ele altere o valor. Ajustes de valor continuam exclusivos do proprietário e, no registro, não exigem justificativa.
 - O preço de referência e a regra de comissão de um atendimento sem agendamento são os vigentes no momento do registro, inclusive para data passada. Se o preço mudar antes da confirmação, informe o valor vigente e peça nova confirmação.
 - O atendimento sem agendamento não ocupa horário nem exige jornada, ausência de bloqueio ou horário livre.
+- A Agenda lista os atendimentos sem agendamento do dia em ordem cronológica com as reservas. O proprietário consulta todos e o profissional, somente os próprios, inclusive em modo somente leitura.
 - O proprietário pode informar a data e hora atual ou passada do atendimento; o profissional só pode registrar atendimentos ocorridos no dia atual do estabelecimento.
 - Rejeite datas futuras. Persista separadamente quando o atendimento ocorreu e quando e por quem o lançamento foi criado.
 - Somente o proprietário pode anular um atendimento concluído ou sem agendamento registrado por engano.

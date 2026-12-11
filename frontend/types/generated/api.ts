@@ -413,7 +413,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista os agendamentos da equipe em um dia do estabelecimento */
+        /** Lista os agendamentos e os atendimentos sem agendamento da equipe em um dia do estabelecimento */
         get: operations["getAppointments"];
         put?: never;
         /**
@@ -1687,6 +1687,9 @@ export interface components {
              */
             as_of: string;
             appointments: components["schemas"]["OperationalAgendaAppointment"][];
+            /** @description Atendimentos sem agendamento da mesma página. A ordem única da lista combina os dois arrays por instante e identificador. */
+            walk_ins: components["schemas"]["WalkIn"][];
+            /** @description Limite que soma agendamentos e atendimentos sem agendamento. */
             limit: number;
             offset: number;
             has_more: boolean;
@@ -3242,7 +3245,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Página de agendamentos ordenados por início e identificador */
+            /** @description Página única de agendamentos e atendimentos sem agendamento, ordenados por instante e identificador */
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";

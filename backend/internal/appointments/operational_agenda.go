@@ -57,6 +57,7 @@ type agendaPage struct {
 	AsOf         time.Time
 	Offset       int
 	Appointments []agendaAppointment
+	WalkIns      []walkIn // Shares one page and one order with Appointments.
 	HasMore      bool
 	CanWrite     bool
 }

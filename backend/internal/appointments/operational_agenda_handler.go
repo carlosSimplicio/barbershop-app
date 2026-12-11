@@ -61,8 +61,12 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 	for _, item := range page.Appointments {
 		items = append(items, agendaAppointmentResponse(item))
 	}
+	walkIns := make([]api.WalkIn, 0, len(page.WalkIns))
+	for _, item := range page.WalkIns {
+		walkIns = append(walkIns, walkInResponse(item))
+	}
 	httpContext.JSON(http.StatusOK, api.OperationalAgendaResponse{
-		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, AsOf: page.AsOf, Appointments: items,
+		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, AsOf: page.AsOf, Appointments: items, WalkIns: walkIns,
 		Limit: query.Limit, Offset: page.Offset, HasMore: page.HasMore, CanWrite: page.CanWrite,
 	})
 }
