@@ -142,7 +142,9 @@ test("profissional troca serviço e dia, repete a tentativa e vê a reserva sair
     }),
   ).toBe(true);
   expect(screen.getByLabelText("Data")).toHaveValue(date);
-  expect(screen.getByText("Nenhum agendamento neste dia.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Nenhum agendamento ou atendimento neste dia."),
+  ).toBeInTheDocument();
 });
 
 test("proprietário escolhe o profissional e pode atualizar a versão obsoleta da reserva", async () => {

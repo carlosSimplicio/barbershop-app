@@ -14,6 +14,10 @@ export { FileField, type FileFieldProps } from "./file-field/file-field";
 export { Feedback, type FeedbackProps } from "./feedback/feedback";
 export { IconButton, type IconButtonProps } from "./icon-button/icon-button";
 export { Input, type InputProps } from "./input/input";
+export {
+  LocalTimeField,
+  type LocalTimeFieldProps,
+} from "./local-time-field/local-time-field";
 export { Modal, type ModalProps } from "./modal/modal";
 export { ModalActions, type ModalActionsProps } from "./modal/modal-actions";
 export {

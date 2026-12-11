@@ -98,9 +98,7 @@ test("mostra as duas causas e abre diretamente a segunda página da reserva em m
     alertDialog.getByRole("button", { name: /Abrir dia de Cliente fictício/ }),
   );
   const agenda = within(
-    screen
-      .getByRole("heading", { name: "Agendamentos do dia" })
-      .closest("section")!,
+    screen.getByRole("heading", { name: "Agenda do dia" }).closest("section")!,
   );
   expect(await agenda.findByText(appointment.client_name)).toBeVisible();
   await waitFor(() =>

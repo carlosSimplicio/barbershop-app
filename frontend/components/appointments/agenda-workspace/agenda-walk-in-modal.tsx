@@ -1,0 +1,390 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import type { FormEvent, RefObject } from "react";
+
+import {
+  BrazilianPhoneField,
+  Button,
+  Feedback,
+  LocalTimeField,
+  Modal,
+  ModalActions,
+  TextField,
+} from "@/components/ui";
+import type { ApiError } from "@/lib/api/client";
+import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
+import {
+  registerWalkIn,
+  type AgendaPaymentMethod,
+  type AgendaWalkInConfirmation,
+} from "@/lib/appointments/agenda-api";
+import {
+  agendaInstantLabel,
+  isAgendaAmount,
+  isAgendaTimeZone,
+  isAgendaWalkIn,
+} from "@/lib/appointments/agenda-display";
+import {
+  parseReceiptDraft,
+  receiptRequest,
+} from "@/lib/appointments/agenda-receipt";
+import { formatMoneyInput } from "@/lib/catalog/money";
+import {
+  bookingLocalDate,
+  isBookingPhoneComplete,
+} from "@/lib/establishment/public-booking";
+import {
+  localTimeAt,
+  localTimeFormatter,
+  resolveLocalTime,
+  type LocalTime,
+} from "@/lib/time/local-time";
+
+import {
+  AgendaOfferingFields,
+  type AgendaOffering,
+} from "./agenda-offering-fields";
+import { AgendaReceiptFields } from "./agenda-receipt-fields";
+import styles from "./agenda-workspace.module.css";
+import { useAgendaOptions } from "./use-agenda-options";
+
+type AgendaWalkInModalProps = {
+  /** Server instant, in milliseconds, at which the modal was opened. */
+  openedAt: number;
+  listedDate: string;
+  initialTimeZone: string;
+  /** Present for a professional, who registers only for themself and today. */
+  professionalId?: string;
+  canWrite: boolean;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  fallbackFocusRef: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  onConfirmed: (confirmation: AgendaWalkInConfirmation) => void;
+  onReadOnly: () => void;
+  onSessionRefused: (requiresPasswordChange: boolean) => void;
+};
+
+type WalkInFailure = { title: string; detail: string; warning?: boolean };
+
+const temporaryFailure: WalkInFailure = {
+  title: "Não foi possível registrar o atendimento.",
+  detail:
+    "Tente novamente. Repetir com os mesmos dados não duplica o registro.",
+};
+const reviewDetail = "Confira os dados antes de registrar.";
+
+export function AgendaWalkInModal({
+  openedAt,
+  listedDate,
+  initialTimeZone,
+  professionalId,
+  canWrite,
+  triggerRef,
+  fallbackFocusRef,
+  onClose,
+  onConfirmed,
+  onReadOnly,
+  onSessionRefused,
+}: AgendaWalkInModalProps) {
+  const { options, setOptions, reloadOptions } =
+    useAgendaOptions(onSessionRefused);
+  const [target, setTarget] = useState<AgendaOffering>({
+    serviceId: "",
+    professionalId: professionalId ?? "",
+  });
+  const [timeDraft, setTimeDraft] = useState<LocalTime>();
+  // Undefined until edited, so the amount follows the price of the chosen service.
+  const [amountDraft, setAmountDraft] = useState<string>();
+  const [payment, setPayment] = useState<AgendaPaymentMethod>();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [failure, setFailure] = useState<WalkInFailure>();
+  const [timeError, setTimeError] = useState<string>();
+  const [confirmed, setConfirmed] = useState<AgendaWalkInConfirmation>();
+  const attempt = useRef<{ input: string; key: string } | undefined>(undefined);
+  const { begin, submitting, isPending } = useMutationRequest();
+
+  const timeZone = options?.time_zone ?? initialTimeZone;
+  const formatter = useMemo(() => localTimeFormatter(timeZone), [timeZone]);
+  const currentDay = professionalId
+    ? bookingLocalDate(new Date(openedAt), timeZone)
+    : undefined;
+  const time = useMemo(() => {
+    if (!timeDraft)
+      return localTimeAt(new Date(openedAt).toISOString(), formatter);
+    // Read the typed time again because a reload may have changed the zone.
+    const value =
+      currentDay && timeDraft.value
+        ? `${currentDay}${timeDraft.value.slice(currentDay.length)}`
+        : timeDraft.value;
+    return resolveLocalTime(value, formatter, timeDraft.timestamp);
+  }, [timeDraft, openedAt, formatter, currentDay]);
+
+  const service = options?.services.find(({ id }) => id === target.serviceId);
+  const validOffering = service?.professionals.some(
+    ({ id }) => id === target.professionalId,
+  );
+  const receiptDraft = service && {
+    amount: amountDraft ?? formatMoneyInput(service.price_cents),
+    payment,
+  };
+  const receipt = receiptDraft && parseReceiptDraft(receiptDraft);
+  const clientName = name.trim();
+  const anonymous = clientName === "" && !/\d/.test(phone);
+  const validClient =
+    anonymous ||
+    (clientName !== "" &&
+      !clientName.includes("\0") &&
+      isBookingPhoneComplete(phone));
+  const disabled = submitting || !canWrite;
+  const canConfirm =
+    !disabled && validOffering && receipt && time.timestamp && validClient;
+
+  function close() {
+    if (!isPending()) onClose();
+  }
+
+  function reloadChangedOptions(title: string) {
+    setTarget({ serviceId: "", professionalId: professionalId ?? "" });
+    reloadOptions();
+    setFailure({ title, detail: reviewDetail, warning: true });
+  }
+
+  function refuse(status: number | undefined, error: ApiError) {
+    const occurrence = error.fields?.find(
+      ({ field }) => field === "occurred_at",
+    );
+    if (occurrence) {
+      setTimeError(occurrence.message);
+      return;
+    }
+    if (error.fields?.some(({ field }) => field.startsWith("client."))) {
+      setFailure({
+        title: "Confira o nome e o telefone do cliente.",
+        detail: "Informe um telefone brasileiro com DDD.",
+        warning: true,
+      });
+      return;
+    }
+    if (error.code === "read_only") {
+      onReadOnly();
+      return;
+    }
+    const currentPrice =
+      error.code === "price_changed" && "current_price_cents" in error
+        ? error.current_price_cents
+        : undefined;
+    if (options && isAgendaAmount(currentPrice)) {
+      setOptions({
+        ...options,
+        services: options.services.map((item) =>
+          item.id === target.serviceId
+            ? { ...item, price_cents: currentPrice }
+            : item,
+        ),
+      });
+      setFailure({
+        title: "O preço do serviço mudou.",
+        detail: "Confira o valor antes de registrar.",
+        warning: true,
+      });
+      return;
+    }
+    if (error.code === "time_zone_changed") {
+      reloadChangedOptions("O fuso do estabelecimento mudou.");
+      return;
+    }
+    if (status === 404) {
+      reloadChangedOptions("O serviço não está mais disponível.");
+      return;
+    }
+    setFailure(temporaryFailure);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canConfirm || !service || !receipt || !time.timestamp) return;
+    const request = begin();
+    if (!request) return;
+    try {
+      setFailure(undefined);
+      setTimeError(undefined);
+      const input = {
+        professional_id: target.professionalId,
+        service_id: target.serviceId,
+        occurred_at: time.timestamp,
+        time_zone: timeZone,
+        expected_price_cents: service.price_cents,
+        ...receiptRequest(receipt, service.price_cents),
+        ...(anonymous ? {} : { client: { name: clientName, phone } }),
+      };
+      const fingerprint = JSON.stringify(input);
+      if (attempt.current?.input !== fingerprint)
+        attempt.current = { input: fingerprint, key: crypto.randomUUID() };
+      const result = await registerWalkIn(
+        { ...input, operation_key: attempt.current.key },
+        request.signal,
+      );
+      if (request.signal.aborted) return;
+      if (
+        result.status === 401 ||
+        (result.state === "error" &&
+          result.error.code === "password_change_required")
+      ) {
+        onSessionRefused(result.status !== 401);
+        return;
+      }
+      if (result.state === "error") {
+        refuse(result.status, result.error);
+        return;
+      }
+      const confirmation = result.state === "success" ? result.data : undefined;
+      const walkIn = confirmation?.walk_in;
+      if (
+        result.status === 201 &&
+        confirmation &&
+        isAgendaTimeZone(confirmation.time_zone) &&
+        isAgendaWalkIn(walkIn) &&
+        walkIn.professional_id === input.professional_id &&
+        walkIn.service_id === input.service_id &&
+        Date.parse(walkIn.occurred_at) === Date.parse(input.occurred_at)
+      ) {
+        setName("");
+        setPhone("");
+        attempt.current = undefined;
+        setConfirmed(confirmation);
+        onConfirmed(confirmation);
+        return;
+      }
+      setFailure(temporaryFailure);
+    } catch {
+      if (!request.signal.aborted) setFailure(temporaryFailure);
+    } finally {
+      request.finish();
+    }
+  }
+
+  return (
+    <Modal
+      open
+      title="Registrar atendimento"
+      description="Para encaixes e chegadas sem agendamento."
+      onClose={close}
+      closeDisabled={submitting}
+      returnFocusRef={triggerRef}
+      fallbackFocusRef={fallbackFocusRef}
+    >
+      {confirmed ? (
+        <>
+          <Feedback variant="success" title="Atendimento registrado">
+            <p>
+              {confirmed.walk_in.service_name} com{" "}
+              {confirmed.walk_in.professional_name},{" "}
+              <time dateTime={confirmed.walk_in.occurred_at}>
+                {agendaInstantLabel(
+                  confirmed.walk_in.occurred_at,
+                  confirmed.time_zone,
+                )}
+              </time>
+              .
+            </p>
+            {bookingLocalDate(
+              new Date(confirmed.walk_in.occurred_at),
+              confirmed.time_zone,
+            ) !== listedDate ? (
+              <p>Selecione essa data na Agenda para consultar o registro.</p>
+            ) : null}
+          </Feedback>
+          <ModalActions>
+            <Button variant="secondary" onClick={close}>
+              Fechar
+            </Button>
+          </ModalActions>
+        </>
+      ) : (
+        <form
+          onSubmit={(event) => void submit(event)}
+          className={styles.bookingForm}
+        >
+          <AgendaOfferingFields
+            options={options}
+            target={target}
+            professionalId={professionalId}
+            disabled={disabled}
+            emptyMessage="Nenhum serviço disponível para registrar."
+            onChange={(offering) => {
+              setTarget(offering);
+              setFailure(undefined);
+            }}
+            onReload={reloadOptions}
+          />
+          <LocalTimeField
+            label="Horário"
+            draft={time}
+            formatter={formatter}
+            day={currentDay}
+            disabled={disabled}
+            hint={`${currentDay ? "Hoje, no" : "Atual ou passado, no"} fuso ${timeZone}.`}
+            error={
+              timeError ??
+              (time.timestamp
+                ? undefined
+                : "Informe um horário válido no fuso indicado.")
+            }
+            onChange={(draft) => {
+              setTimeDraft(draft);
+              setTimeError(undefined);
+            }}
+          />
+          {receiptDraft ? (
+            <AgendaReceiptFields
+              draft={receiptDraft}
+              editableAmount={!professionalId}
+              disabled={disabled}
+              onChange={(draft) => {
+                if (draft.amount !== receiptDraft.amount)
+                  setAmountDraft(draft.amount);
+                setPayment(draft.payment);
+              }}
+            />
+          ) : null}
+          <p>Cliente opcional. Informe nome e telefone juntos.</p>
+          <TextField
+            label="Nome do cliente"
+            value={name}
+            disabled={disabled}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+          <BrazilianPhoneField
+            label="Telefone"
+            value={phone}
+            disabled={disabled}
+            onValueChange={setPhone}
+          />
+          {!canWrite ? (
+            <Feedback variant="warning" title="Modo somente leitura">
+              O acesso do estabelecimento está expirado.
+            </Feedback>
+          ) : null}
+          {failure ? (
+            <Feedback
+              title={failure.title}
+              variant={failure.warning ? "warning" : "error"}
+            >
+              {failure.detail}
+            </Feedback>
+          ) : null}
+          <ModalActions compactOnNarrowScreens>
+            <Button onClick={close} variant="secondary" disabled={submitting}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={!canConfirm}>
+              {submitting ? "Registrando…" : "Registrar"}
+            </Button>
+          </ModalActions>
+        </form>
+      )}
+    </Modal>
+  );
+}

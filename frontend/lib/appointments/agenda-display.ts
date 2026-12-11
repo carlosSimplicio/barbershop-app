@@ -16,6 +16,7 @@ import type {
   AgendaPaymentMethod,
   AgendaQuery,
   AgendaReceipt,
+  AgendaWalkIn,
 } from "./agenda-api";
 
 export const agendaStates = {
@@ -49,16 +50,17 @@ export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
     typeof page.has_more !== "boolean" ||
     typeof page.can_write !== "boolean" ||
     !Array.isArray(page.appointments) ||
-    page.appointments.length > page.limit
+    (page.walk_ins !== undefined && !Array.isArray(page.walk_ins)) ||
+    page.appointments.length + (page.walk_ins?.length ?? 0) > page.limit
   )
     return false;
 
   return (
-    page.appointments.every(
+    page.appointments.every(isAgendaAppointment) &&
+    (page.walk_ins ?? []).every(isAgendaWalkIn) &&
+    [...page.appointments, ...(page.walk_ins ?? [])].every(
       (item) =>
-        isAgendaAppointment(item) &&
-        (!query.professionalId ||
-          item.professional_id === query.professionalId),
+        !query.professionalId || item.professional_id === query.professionalId,
     ) &&
     (query.appointmentId === undefined ||
       page.offset === FIRST_PAGE_OFFSET ||
@@ -98,6 +100,27 @@ export function isAgendaAppointment(
   );
 }
 
+export function isAgendaWalkIn(value: unknown): value is AgendaWalkIn {
+  return (
+    isRecord(value) &&
+    [
+      value.id,
+      value.professional_id,
+      value.service_id,
+      value.professional_name,
+      value.service_name,
+      value.version,
+    ].every((field) => typeof field === "string" && field.length > 0) &&
+    (value.client_name === undefined ||
+      (typeof value.client_name === "string" &&
+        value.client_name.length > 0)) &&
+    isBookingInstant(value.occurred_at) &&
+    isBookingInstant(value.registered_at) &&
+    isAgendaAmount(value.price_cents) &&
+    isAgendaCompletion(value.completion)
+  );
+}
+
 function hasValidAgendaFinancialDetails({
   price_cents: priceCents,
   state,
@@ -132,7 +155,7 @@ export function isAgendaReceipt(value: unknown): value is AgendaReceipt {
   );
 }
 
-function isAgendaAmount(value: unknown): value is number {
+export function isAgendaAmount(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&
@@ -166,4 +189,14 @@ export function agendaTimeFormatters(timeZone: string) {
     timeZoneName: "longOffset",
   });
   return { civilDate, time };
+}
+
+export function agendaInstantLabel(instant: string, timeZone: string) {
+  const { civilDate, time } = agendaTimeFormatters(timeZone);
+  const value = new Date(instant);
+  return `${civilDate.format(value)} às ${time.format(value)}`;
+}
+
+export function walkInClientLabel(walkIn: AgendaWalkIn) {
+  return walkIn.client_name ?? "Cliente não identificado";
 }

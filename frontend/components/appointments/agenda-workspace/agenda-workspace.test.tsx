@@ -105,14 +105,14 @@ test("descarta a resposta antiga quando a profissional troca de dia", async () =
     });
   render(<AgendaWorkspace owner={false} professionalId="active" />);
   expect(screen.queryByLabelText("Profissional")).not.toBeInTheDocument();
-  expect(screen.getByText("Carregando agendamentos…")).toBeInTheDocument();
+  expect(screen.getByText("Carregando agenda…")).toBeInTheDocument();
   expect(finishFirst).toBeDefined();
 
   fireEvent.change(screen.getByLabelText("Data"), {
     target: { value: "2027-11-01" },
   });
   expect(
-    await screen.findByText("Nenhum agendamento neste dia."),
+    await screen.findByText("Nenhum agendamento ou atendimento neste dia."),
   ).toBeInTheDocument();
   expect(originalSignal?.aborted).toBe(true);
   await act(async () => finishFirst?.(json(agenda("Cliente de outro dia"))));
@@ -170,7 +170,7 @@ test("exibe reservas e o estado vazio quando o backend anterior não envia a ref
     target: { value: emptyDate },
   });
   expect(
-    await screen.findByText("Nenhum agendamento neste dia."),
+    await screen.findByText("Nenhum agendamento ou atendimento neste dia."),
   ).toBeVisible();
   expect(
     screen.queryByText("Não foi possível consultar a agenda"),
@@ -291,7 +291,7 @@ test("repete o cadastro com a mesma chave e pede confirmação dos novos termos"
   });
   render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
   expect(
-    await screen.findByText("Nenhum agendamento neste dia."),
+    await screen.findByText("Nenhum agendamento ou atendimento neste dia."),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
   expect(
@@ -375,7 +375,7 @@ test("ignora os horários de uma data anterior no formulário de cadastro", asyn
   });
   render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
   expect(
-    await screen.findByText("Nenhum agendamento neste dia."),
+    await screen.findByText("Nenhum agendamento ou atendimento neste dia."),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
   expect(
@@ -457,7 +457,7 @@ test("recarrega as opções se o fuso mudar e conserva o cliente no formulário"
   });
   render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
   expect(
-    await screen.findByText("Nenhum agendamento neste dia."),
+    await screen.findByText("Nenhum agendamento ou atendimento neste dia."),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
   expect(
@@ -545,7 +545,7 @@ test("mostra o horário vigente se a reserva foi reagendada antes da repetição
   });
   render(<AgendaWorkspace owner={false} professionalId={professionalId} />);
   expect(
-    await screen.findByText("Nenhum agendamento neste dia."),
+    await screen.findByText("Nenhum agendamento ou atendimento neste dia."),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
   expect(
@@ -576,7 +576,9 @@ test("mostra o horário vigente se a reserva foi reagendada antes da repetição
   expect(attempts[0]).toBe(attempts[1]);
   fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(screen.getByLabelText("Data")).toHaveValue("2027-10-31");
-  expect(screen.getByText("Nenhum agendamento neste dia.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Nenhum agendamento ou atendimento neste dia."),
+  ).toBeInTheDocument();
 });
 
 test("preserva a data consultada enquanto a digitação está incompleta", async () => {
@@ -638,7 +640,7 @@ test("libera as ações quando uma nova consulta confirma o acesso restaurado", 
   });
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   expect(
-    await screen.findByText(/Você pode consultar os agendamentos/),
+    await screen.findByText(/Você pode consultar a agenda/),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
   const create = screen.getByRole("button", { name: "Novo agendamento" });
@@ -653,7 +655,7 @@ test("libera as ações quando uma nova consulta confirma o acesso restaurado", 
   fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
   await waitFor(() => expect(create).toBeEnabled());
   expect(
-    screen.queryByText(/Você pode consultar os agendamentos/),
+    screen.queryByText(/Você pode consultar a agenda/),
   ).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", {

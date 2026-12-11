@@ -11,39 +11,43 @@ import {
   Button,
   Feedback,
   RecordListPanel,
-  RecordSummary,
   TextField,
 } from "@/components/ui";
 import {
   listAgenda,
   type AgendaAlert,
-  type AgendaAppointment,
-  type AgendaBooking,
   type AgendaPage,
   type AgendaQuery,
 } from "@/lib/appointments/agenda-api";
 import {
-  agendaStates,
   agendaTimeFormatters,
-  describeAgendaPayment,
   isAgendaPage,
   maximumTimerDelay,
 } from "@/lib/appointments/agenda-display";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
-import { formatOfferingPrice } from "@/lib/catalog/money";
+import {
+  agendaRecordInstant,
+  agendaRecords,
+  placeAgendaRecord,
+  type AgendaRecord,
+} from "@/lib/appointments/agenda-records";
 import {
   bookingLocalDate,
   isBookingDate,
 } from "@/lib/establishment/public-booking";
 
 import { AgendaAlerts } from "./agenda-alerts";
+import { AgendaAppointmentRow } from "./agenda-appointment-row";
 import { AgendaBookingModal } from "./agenda-booking-modal";
+import type { AgendaEditor } from "./agenda-editor";
 import { AgendaHistoryModal } from "./agenda-history-modal";
 import {
   AgendaProfessionalFilter,
   type AgendaProfessional,
 } from "./agenda-professional-filter";
-import { AgendaStateModal, type AgendaStateAction } from "./agenda-state-modal";
+import { AgendaStateModal } from "./agenda-state-modal";
+import { AgendaWalkInModal } from "./agenda-walk-in-modal";
+import { AgendaWalkInRow } from "./agenda-walk-in-row";
 import styles from "./agenda-workspace.module.css";
 
 // Native date inputs emit years such as 0002 while the year is being typed.
@@ -61,22 +65,6 @@ type AgendaWorkspaceProps = {
   owner: boolean;
   professionalId?: string;
 };
-
-type AgendaEditor =
-  | {
-      kind: "booking";
-      date: string;
-      timeZone: string;
-      origin?: AgendaAppointment;
-    }
-  | {
-      kind: "state";
-      action: AgendaStateAction;
-      timeZone: string;
-      origin: AgendaAppointment;
-    }
-  | { kind: "history"; origin: AgendaAppointment }
-  | { kind: "alerts" };
 
 export function AgendaEntry() {
   const { state } = useAuthSession();
@@ -205,8 +193,8 @@ export function AgendaWorkspace({
           response.status !== 200 ||
           !isAgendaPage(response.data, query) ||
           (professionalId &&
-            response.data.appointments.some(
-              (item) => item.professional_id !== professionalId,
+            agendaRecords(response.data).some(
+              ({ item }) => item.professional_id !== professionalId,
             ))
         ) {
           setRead({ query, result: { status: "error" } });
@@ -215,7 +203,7 @@ export function AgendaWorkspace({
         if (
           query.offset !== undefined &&
           query.offset > FIRST_PAGE_OFFSET &&
-          response.data.appointments.length === 0
+          agendaRecords(response.data).length === 0
         ) {
           const offset = Math.max(
             FIRST_PAGE_OFFSET,
@@ -292,20 +280,16 @@ export function AgendaWorkspace({
     });
   }
 
-  function acceptBooking(booking: AgendaBooking) {
-    refreshAlerts();
+  function acceptRecord(record: AgendaRecord, timeZone: string) {
     if (current?.status !== "success") return;
     const { page } = current;
     const belongsToPage =
       page.date ===
-        bookingLocalDate(
-          new Date(booking.appointment.starts_at),
-          booking.time_zone,
-        ) &&
+        bookingLocalDate(new Date(agendaRecordInstant(record)), timeZone) &&
       (!query.professionalId ||
-        booking.appointment.professional_id === query.professionalId);
-    const alreadyListed = page.appointments.some(
-      (item) => item.id === booking.appointment.id,
+        record.item.professional_id === query.professionalId);
+    const alreadyListed = agendaRecords(page).some(
+      ({ item }) => item.id === record.item.id,
     );
     if (!belongsToPage && !alreadyListed) return;
 
@@ -313,25 +297,11 @@ export function AgendaWorkspace({
       selectAgendaPage(page.offset);
       return;
     }
-    const retained = page.appointments.filter(
-      (item) => item.id !== booking.appointment.id,
-    );
-    const ordered = (
-      belongsToPage ? [...retained, booking.appointment] : retained
-    ).sort(
-      (left, right) =>
-        Date.parse(left.starts_at) - Date.parse(right.starts_at) ||
-        left.id.localeCompare(right.id),
-    );
     setRead({
       query,
       result: {
         ...current,
-        page: {
-          ...page,
-          appointments: ordered.slice(0, page.limit),
-          has_more: page.has_more || ordered.length > page.limit,
-        },
+        page: placeAgendaRecord(page, record, belongsToPage),
       },
     });
   }
@@ -350,28 +320,18 @@ export function AgendaWorkspace({
     });
   }
 
-  function acceptStateChange(appointment: AgendaAppointment) {
-    refreshAlerts();
-    setRead((currentRead) => {
-      if (
-        currentRead?.query !== query ||
-        currentRead.result.status !== "success"
-      )
-        return currentRead;
-      const currentPage = currentRead.result.page;
-      return {
-        query,
-        result: {
-          ...currentRead.result,
-          page: {
-            ...currentPage,
-            appointments: currentPage.appointments.map((item) =>
-              item.id === appointment.id ? appointment : item,
-            ),
-          },
-        },
-      };
-    });
+  function acceptChange(record: AgendaRecord) {
+    setRead((currentRead) =>
+      currentRead?.query === query && currentRead.result.status === "success"
+        ? {
+            query,
+            result: {
+              ...currentRead.result,
+              page: placeAgendaRecord(currentRead.result.page, record),
+            },
+          }
+        : currentRead,
+    );
   }
 
   const dialogProps = {
@@ -387,178 +347,41 @@ export function AgendaWorkspace({
     onSessionRefused,
   };
 
-  function appointmentRow(item: AgendaAppointment) {
+  function openEditor(trigger: HTMLButtonElement, next: AgendaEditor) {
+    bookingTrigger.current = trigger;
+    setEditor(next);
+  }
+
+  function recordRow(record: AgendaRecord) {
     if (!formatters || !page) return null;
-    const start = new Date(item.starts_at);
-    const end = new Date(item.ends_at);
-    const { completion } = item;
-    const started = clock !== undefined && start.getTime() <= clock;
-    const crossesDate =
-      formatters.civilDate.format(start) !== formatters.civilDate.format(end);
-
-    function stateButton(
-      action: AgendaStateAction,
-      label: string,
-      accessiblePrefix: string,
-    ) {
-      if (!formatters || !page) return null;
-      return (
-        <Button
-          variant="secondary"
-          aria-haspopup="dialog"
-          aria-label={`${accessiblePrefix} ${item.client_name}, ${formatters.time.format(start)}`}
-          disabled={!!editor}
-          onClick={(event) => {
-            bookingTrigger.current = event.currentTarget;
-            setEditor({
-              kind: "state",
-              action,
-              timeZone: page.time_zone,
-              origin: item,
-            });
-          }}
-        >
-          {label}
-        </Button>
-      );
-    }
-
+    const rowProps = {
+      owner,
+      canWrite,
+      disabled: !!editor,
+      date: page.date,
+      timeZone: page.time_zone,
+      formatters,
+      onEdit: openEditor,
+    };
+    if (record.kind === "walk-in")
+      return <AgendaWalkInRow {...rowProps} walkIn={record.item} />;
+    const { item } = record;
     return (
-      <RecordSummary
-        title={item.client_name}
-        actions={
-          <div className={styles.rowActions}>
-            <Button
-              ref={
-                item.id === query.appointmentId
-                  ? locatedAppointmentAction
-                  : undefined
-              }
-              variant="secondary"
-              aria-haspopup="dialog"
-              aria-label={`Histórico de ${item.client_name}, ${formatters.time.format(start)}`}
-              disabled={!!editor}
-              onClick={(event) => {
-                bookingTrigger.current = event.currentTarget;
-                setEditor({
-                  kind: "history",
-                  origin: item,
-                });
-              }}
-            >
-              Histórico
-            </Button>
-            {item.state === "scheduled" && canWrite ? (
-              <>
-                <Button
-                  variant="secondary"
-                  aria-haspopup="dialog"
-                  aria-label={`Reagendar ${item.client_name}, ${formatters.time.format(start)}`}
-                  disabled={!!editor}
-                  onClick={(event) => {
-                    bookingTrigger.current = event.currentTarget;
-                    setEditor({
-                      kind: "booking",
-                      date: page.date,
-                      timeZone: page.time_zone,
-                      origin: item,
-                    });
-                  }}
-                >
-                  Reagendar
-                </Button>
-                {stateButton(
-                  "cancellation",
-                  "Cancelar",
-                  "Cancelar agendamento de",
-                )}
-                {started && item.price_cents !== undefined
-                  ? stateButton(
-                      "completion",
-                      "Concluir",
-                      "Concluir atendimento de",
-                    )
-                  : null}
-                {started
-                  ? stateButton("no-show", "Não compareceu", "Não compareceu:")
-                  : null}
-              </>
-            ) : owner && canWrite && item.state !== "scheduled" ? (
-              <>
-                {completion && !completion.voided_at ? (
-                  <>
-                    {stateButton(
-                      "completion-correction",
-                      "Corrigir valor",
-                      "Corrigir valor de",
-                    )}
-                    {stateButton(
-                      "completion-void",
-                      "Anular",
-                      "Anular registro de",
-                    )}
-                  </>
-                ) : null}
-                {item.state !== "completed" || completion
-                  ? stateButton(
-                      "state-correction",
-                      "Corrigir estado",
-                      "Corrigir estado de",
-                    )
-                  : null}
-              </>
-            ) : null}
-          </div>
+      <AgendaAppointmentRow
+        {...rowProps}
+        appointment={item}
+        started={clock !== undefined && Date.parse(item.starts_at) <= clock}
+        historyRef={
+          item.id === query.appointmentId ? locatedAppointmentAction : undefined
         }
-        status={{
-          label: agendaStates[item.state],
-          tone:
-            item.state === "completed" && !completion?.voided_at
-              ? "success"
-              : "neutral",
-        }}
-      >
-        <span>{item.service_name}</span>
-        {owner ? <span>{item.professional_name}</span> : null}
-        <span className={styles.interval}>
-          <time dateTime={item.starts_at}>{formatters.time.format(start)}</time>
-          <span>até</span>
-          <time dateTime={item.ends_at}>
-            {crossesDate ? `${formatters.civilDate.format(end)} às ` : ""}
-            {formatters.time.format(end)}
-          </time>
-        </span>
-        {completion ? (
-          <>
-            {completion.voided_at ? (
-              <strong>Registro financeiro anulado</strong>
-            ) : null}
-            <span>
-              {completion.voided_at ? "Valor desconsiderado: " : "Valor: "}
-              {describeAgendaPayment(completion)}
-            </span>
-            {completion.charged_amount_cents !== item.price_cents &&
-            item.price_cents !== undefined ? (
-              <span>
-                Preço da reserva: {formatOfferingPrice(item.price_cents)}
-              </span>
-            ) : null}
-            <span>
-              {completion.voided_at
-                ? "Comissão desconsiderada: "
-                : "Comissão: "}
-              {formatOfferingPrice(completion.commission_amount_cents)}
-            </span>
-          </>
-        ) : null}
-      </RecordSummary>
+      />
     );
   }
 
   return (
     <OwnerPanelPage
       title="Agenda"
-      description="Consulte os agendamentos por dia."
+      description="Consulte os agendamentos e atendimentos por dia."
       actions={
         <div className={styles.pageActions}>
           {!owner ? (
@@ -567,17 +390,34 @@ export function AgendaWorkspace({
             </ActionLink>
           ) : null}
           <Button
+            variant="secondary"
+            disabled={!canWrite || !!editor || !page?.walk_ins || !clockSample}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              if (!page || !clockSample) return;
+              openEditor(event.currentTarget, {
+                kind: "walk-in",
+                openedAt:
+                  clockSample.serverTime +
+                  performance.now() -
+                  clockSample.receivedAt,
+                listedDate: page.date,
+                timeZone: page.time_zone,
+              });
+            }}
+          >
+            Registrar atendimento
+          </Button>
+          <Button
             disabled={!canWrite || !!editor}
             aria-haspopup="dialog"
             onClick={(event) => {
-              if (page && canWrite) {
-                bookingTrigger.current = event.currentTarget;
-                setEditor({
-                  kind: "booking",
-                  date: page.date,
-                  timeZone: page.time_zone,
-                });
-              }
+              if (!page) return;
+              openEditor(event.currentTarget, {
+                kind: "booking",
+                date: page.date,
+                timeZone: page.time_zone,
+              });
             }}
           >
             Novo agendamento
@@ -592,7 +432,25 @@ export function AgendaWorkspace({
           initialTimeZone={editor.timeZone}
           origin={editor.origin}
           professionalId={professionalId}
-          onConfirmed={acceptBooking}
+          onConfirmed={({ appointment, time_zone: timeZone }) => {
+            refreshAlerts();
+            acceptRecord({ kind: "appointment", item: appointment }, timeZone);
+          }}
+        />
+      ) : null}
+      {editor?.kind === "walk-in" ? (
+        <AgendaWalkInModal
+          {...dialogProps}
+          openedAt={editor.openedAt}
+          listedDate={editor.listedDate}
+          initialTimeZone={editor.timeZone}
+          professionalId={professionalId}
+          onConfirmed={(confirmation) =>
+            acceptRecord(
+              { kind: "walk-in", item: confirmation.walk_in },
+              confirmation.time_zone,
+            )
+          }
         />
       ) : null}
       {editor?.kind === "state" ? (
@@ -602,7 +460,10 @@ export function AgendaWorkspace({
           origin={editor.origin}
           timeZone={editor.timeZone}
           owner={owner}
-          onConfirmed={acceptStateChange}
+          onConfirmed={(appointment) => {
+            refreshAlerts();
+            acceptChange({ kind: "appointment", item: appointment });
+          }}
         />
       ) : null}
       {editor?.kind === "history" ? (
@@ -674,7 +535,7 @@ export function AgendaWorkspace({
       </div>
       {readOnly || (page && !page.can_write) ? (
         <Feedback title="Modo somente leitura" variant="warning">
-          Você pode consultar os agendamentos. O acesso do estabelecimento está
+          Você pode consultar a agenda. O acesso do estabelecimento está
           expirado.
         </Feedback>
       ) : null}
@@ -687,23 +548,26 @@ export function AgendaWorkspace({
       ) : null}
       <RecordListPanel
         ref={list}
-        title="Agendamentos do dia"
-        label="Agendamentos do dia"
+        title="Agenda do dia"
+        label="Agenda do dia"
         paginationLabel="Páginas da agenda"
         view={
           page
-            ? { status: "success", page: { ...page, items: page.appointments } }
+            ? {
+                status: "success",
+                page: { ...page, items: agendaRecords(page) },
+              }
             : { status: current?.status === "error" ? "error" : "loading" }
         }
         busy={false}
         messages={{
-          loading: "Carregando agendamentos…",
-          empty: "Nenhum agendamento neste dia.",
+          loading: "Carregando agenda…",
+          empty: "Nenhum agendamento ou atendimento neste dia.",
           errorTitle: "Não foi possível consultar a agenda",
           errorDescription: "Verifique sua conexão e tente novamente.",
         }}
-        getKey={(item) => item.id}
-        renderItem={appointmentRow}
+        getKey={({ item }) => item.id}
+        renderItem={recordRow}
         onRefresh={refreshAgenda}
         onPageChange={selectAgendaPage}
       />

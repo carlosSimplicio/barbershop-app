@@ -7,16 +7,10 @@ import {
 } from "react";
 import {
   Button,
+  LocalTimeField,
   ModalActions,
-  SelectField,
   TextareaField,
-  TextField,
 } from "@/components/ui";
-import {
-  scheduleBlockTimeDraft,
-  scheduleBlockTimeFormatter,
-  scheduleBlockTimeOptions,
-} from "@/lib/professionals/schedule-block-time";
 import type {
   EditScheduleBlock,
   ScheduleBlock,
@@ -26,17 +20,17 @@ import {
   MAX_BLOCK_REASON_CODE_POINTS,
   type ScheduleBlockValues,
 } from "@/lib/professionals/schedule-blocks";
+import {
+  localTimeAt,
+  localTimeFormatter,
+  type LocalTime,
+} from "@/lib/time/local-time";
 import styles from "./schedule-blocks.module.css";
 
-type DraftTime = {
-  value: string;
-  options: string[];
-  timestamp: string | undefined;
-};
 type BlockDraft = {
   initial: ScheduleBlock | undefined;
-  start?: DraftTime;
-  end?: DraftTime;
+  start?: LocalTime;
+  end?: LocalTime;
   reason?: string;
 };
 export type ScheduleBlockSubmission =
@@ -56,39 +50,9 @@ type Props = {
   formRef: React.RefObject<HTMLFormElement | null>;
 };
 
-type TimeFieldProps = {
-  label: string;
-  draft: DraftTime;
-  formatter: Intl.DateTimeFormat;
-  disabled: boolean;
-  readOnly?: boolean;
-  error?: string;
-  onChange: (draft: DraftTime) => void;
-};
-
 const maxTimeout = 2 ** 31 - 1;
 
-function resolveTime(
-  value: string,
-  formatter: Intl.DateTimeFormat,
-  preferred?: string,
-): DraftTime {
-  const options = scheduleBlockTimeOptions(value, formatter);
-  const timestamp =
-    preferred && options.includes(preferred) ? preferred : options[0];
-  return { value, options, timestamp };
-}
-
-function confirmedTime(
-  recorded: string | undefined,
-  formatter: Intl.DateTimeFormat,
-): DraftTime {
-  if (!recorded) return { value: "", options: [], timestamp: undefined };
-  const { value, preferred } = scheduleBlockTimeDraft(recorded, formatter);
-  return resolveTime(value, formatter, preferred);
-}
-
-function changedTime(draft: DraftTime, recorded: string | undefined) {
+function changedTime(draft: LocalTime, recorded: string | undefined) {
   return recorded &&
     draft.timestamp &&
     Date.parse(draft.timestamp) === Date.parse(recorded)
@@ -98,56 +62,6 @@ function changedTime(draft: DraftTime, recorded: string | undefined) {
 
 function normalizeReason(reason: string) {
   return reason.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-}
-
-function BlockTimeField({
-  label,
-  draft,
-  formatter,
-  disabled,
-  readOnly = false,
-  error,
-  onChange,
-}: TimeFieldProps) {
-  return (
-    <>
-      <TextField
-        label={label}
-        type="datetime-local"
-        fieldClassName={styles.timeField}
-        step={60}
-        required
-        value={draft.value}
-        readOnly={readOnly}
-        hint={
-          readOnly
-            ? "O início é preservado após o bloqueio começar."
-            : undefined
-        }
-        onChange={(event) => {
-          if (!readOnly) onChange(resolveTime(event.target.value, formatter));
-        }}
-        disabled={disabled}
-        error={error}
-      />
-      {draft.options.length > 1 ? (
-        <SelectField
-          label={`Deslocamento do ${label.toLocaleLowerCase("pt-BR")}`}
-          value={draft.timestamp}
-          onChange={(event) =>
-            onChange({ ...draft, timestamp: event.target.value })
-          }
-          disabled={disabled || readOnly}
-        >
-          {draft.options.map((option) => (
-            <option key={option} value={option}>
-              UTC{option.endsWith("Z") ? "+00:00" : option.slice(19)}
-            </option>
-          ))}
-        </SelectField>
-      ) : null}
-    </>
-  );
 }
 
 export function ScheduleBlockForm({
@@ -163,13 +77,10 @@ export function ScheduleBlockForm({
   saveRef,
   formRef,
 }: Props) {
-  const formatter = useMemo(
-    () => scheduleBlockTimeFormatter(timeZone),
-    [timeZone],
-  );
+  const formatter = useMemo(() => localTimeFormatter(timeZone), [timeZone]);
   const recordedStart = initial?.starts_at;
   const confirmedStart = useMemo(
-    () => confirmedTime(recordedStart, formatter),
+    () => localTimeAt(recordedStart, formatter),
     [recordedStart, formatter],
   );
   const [draft, setDraft] = useState<BlockDraft>({ initial });
@@ -202,7 +113,7 @@ export function ScheduleBlockForm({
   }, [recordedStart, startLocked]);
   const recordedEnd = initial?.ends_at;
   const confirmedEnd = useMemo(
-    () => confirmedTime(recordedEnd, formatter),
+    () => localTimeAt(recordedEnd, formatter),
     [recordedEnd, formatter],
   );
   const end = draft.end ?? confirmedEnd;
@@ -276,12 +187,17 @@ export function ScheduleBlockForm({
       <p>
         Fuso horário <strong>{timeZone}</strong>
       </p>
-      <BlockTimeField
+      <LocalTimeField
         label="Início"
         draft={start}
         formatter={formatter}
         disabled={locked}
         readOnly={startLocked}
+        hint={
+          startLocked
+            ? "O início é preservado após o bloqueio começar."
+            : undefined
+        }
         onChange={(value) => {
           setDraft((current) => ({
             ...current,
@@ -291,7 +207,7 @@ export function ScheduleBlockForm({
         }}
         error={validated ? startError : undefined}
       />
-      <BlockTimeField
+      <LocalTimeField
         label="Fim"
         draft={end}
         formatter={formatter}

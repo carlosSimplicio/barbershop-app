@@ -15,10 +15,19 @@ export type AgendaAppointment = Omit<
   price_cents?: AgendaAppointmentResponse["price_cents"];
 };
 // During a backend rollout, older responses can still lack the clock sample.
-export type AgendaPage = Omit<AgendaResponse, "as_of" | "appointments"> & {
+// Those that predate walk-ins also lack their list.
+export type AgendaPage = Omit<
+  AgendaResponse,
+  "as_of" | "appointments" | "walk_ins"
+> & {
   as_of?: AgendaResponse["as_of"];
   appointments: AgendaAppointment[];
+  walk_ins?: AgendaWalkIn[];
 };
+export type AgendaWalkIn = components["schemas"]["WalkIn"];
+export type AgendaWalkInInput = components["schemas"]["WalkInInput"];
+export type AgendaWalkInConfirmation =
+  components["schemas"]["WalkInConfirmation"];
 export type AgendaCompletion =
   components["schemas"]["OperationalAgendaCompletion"];
 export type AgendaReceipt = components["schemas"]["OperationalAgendaReceipt"];
@@ -221,6 +230,14 @@ export function correctAgendaState(
   );
 }
 
+export function registerWalkIn(input: AgendaWalkInInput, signal: AbortSignal) {
+  return postAgenda<AgendaWalkInConfirmation>(
+    "/api/v1/walk-ins",
+    input,
+    signal,
+  );
+}
+
 function postBooking(
   path: `/api/v1/${string}`,
   input:
@@ -234,7 +251,15 @@ function postBooking(
     | AgendaStateCorrectionInput,
   signal: AbortSignal,
 ) {
-  return apiFetch<AgendaBooking>(path, {
+  return postAgenda<AgendaBooking>(path, input, signal);
+}
+
+function postAgenda<Confirmation>(
+  path: `/api/v1/${string}`,
+  input: object,
+  signal: AbortSignal,
+) {
+  return apiFetch<Confirmation>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     csrf: true,
