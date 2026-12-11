@@ -13,6 +13,7 @@ import {
   Feedback,
   IconButton,
   LocalTimeField,
+  MetricGroup,
   Modal,
   ModalActions,
   PasswordField,
@@ -439,6 +440,32 @@ export function DesignSystemShowcase() {
             continuar visível. Selecione “Lista longa” para conferir o
             comportamento.
           </p>
+        </Showcase>
+        <Showcase title="Indicadores somente leitura">
+          <p>
+            MetricGroup apresenta indicadores de um contexto em cartões com
+            rótulo visível e valor já formatado, em uma lista de definições
+            identificada. Os cartões se reorganizam em uma coluna em telas
+            estreitas. Durante uma nova consulta, o grupo é marcado como ocupado
+            e mantém os valores anteriores até a resposta.
+          </p>
+          <MetricGroup
+            label="Indicadores de exemplo"
+            metrics={[
+              { key: "count", label: "Atendimentos", value: "12" },
+              { key: "revenue", label: "Faturamento", value: "R$\u00a0540,00" },
+              { key: "commission", label: "Comissões", value: "R$\u00a054,00" },
+              { key: "ticket", label: "Ticket médio", value: "R$\u00a045,00" },
+            ]}
+          />
+          <MetricGroup
+            busy
+            label="Indicadores em atualização"
+            metrics={[
+              { key: "count", label: "Atendimentos", value: "12" },
+              { key: "revenue", label: "Faturamento", value: "R$\u00a0540,00" },
+            ]}
+          />
         </Showcase>
       </section>
 

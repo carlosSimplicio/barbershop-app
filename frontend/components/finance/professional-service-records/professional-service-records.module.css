@@ -1,0 +1,11 @@
+.period {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.submit {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
