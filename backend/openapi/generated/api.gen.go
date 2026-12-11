@@ -470,6 +470,21 @@ func (e WalkInConflictResponseCode) Valid() bool {
 	}
 }
 
+// Defines values for WalkInRegistrationHistoryKind.
+const (
+	WalkInRegistration WalkInRegistrationHistoryKind = "walk_in_registration"
+)
+
+// Valid indicates whether the value is a known member of the WalkInRegistrationHistoryKind enum.
+func (e WalkInRegistrationHistoryKind) Valid() bool {
+	switch e {
+	case WalkInRegistration:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetProfessionalScheduleBlocksParamsView.
 const (
 	GetProfessionalScheduleBlocksParamsViewHistory  GetProfessionalScheduleBlocksParamsView = "history"
@@ -968,7 +983,7 @@ type OperationalCompletionCorrectionInput struct {
 	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
 	Reason string `json:"reason"`
 
-	// Version Versão exibida da reserva.
+	// Version Versão exibida do registro.
 	Version string `json:"version"`
 }
 
@@ -989,7 +1004,7 @@ type OperationalCompletionVoidInput struct {
 	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
 	Reason string `json:"reason"`
 
-	// Version Versão exibida da reserva.
+	// Version Versão exibida do registro.
 	Version string `json:"version"`
 }
 
@@ -1583,6 +1598,21 @@ type WalkInConflictResponse struct {
 // WalkInConflictResponseCode defines model for WalkInConflictResponse.Code.
 type WalkInConflictResponseCode string
 
+// WalkInHistoryItem defines model for WalkInHistoryItem.
+type WalkInHistoryItem struct {
+	union json.RawMessage
+}
+
+// WalkInHistoryResponse defines model for WalkInHistoryResponse.
+type WalkInHistoryResponse struct {
+	HasMore  bool                `json:"has_more"`
+	Items    []WalkInHistoryItem `json:"items"`
+	Limit    int                 `json:"limit"`
+	Offset   int                 `json:"offset"`
+	TimeZone string              `json:"time_zone"`
+	WalkInId openapi_types.UUID  `json:"walk_in_id"`
+}
+
 // WalkInInput defines model for WalkInInput.
 type WalkInInput struct {
 	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
@@ -1608,6 +1638,19 @@ type WalkInInput struct {
 	// TimeZone Identificador IANA usado na seleção do horário.
 	TimeZone string `json:"time_zone"`
 }
+
+// WalkInRegistrationHistory defines model for WalkInRegistrationHistory.
+type WalkInRegistrationHistory struct {
+	Actor OperationalAgendaHistoryActor `json:"actor"`
+
+	// ChangedAt Instante UTC do lançamento.
+	ChangedAt time.Time                     `json:"changed_at"`
+	Id        string                        `json:"id"`
+	Kind      WalkInRegistrationHistoryKind `json:"kind"`
+}
+
+// WalkInRegistrationHistoryKind defines model for WalkInRegistrationHistory.Kind.
+type WalkInRegistrationHistoryKind string
 
 // BadRequest defines model for BadRequest.
 type BadRequest = ErrorResponse
@@ -1722,6 +1765,12 @@ type GetServicesParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetWalkInHistoryParams defines parameters for GetWalkInHistory.
+type GetWalkInHistoryParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // PostOperationalAppointmentJSONRequestBody defines body for PostOperationalAppointment for application/json ContentType.
 type PostOperationalAppointmentJSONRequestBody = PublicAppointmentInput
 
@@ -1829,6 +1878,12 @@ type PutServiceStatusJSONRequestBody = ServiceStatusRequest
 
 // PostWalkInJSONRequestBody defines body for PostWalkIn for application/json ContentType.
 type PostWalkInJSONRequestBody = WalkInInput
+
+// PostWalkInCorrectionJSONRequestBody defines body for PostWalkInCorrection for application/json ContentType.
+type PostWalkInCorrectionJSONRequestBody = OperationalCompletionCorrectionInput
+
+// PostWalkInVoidJSONRequestBody defines body for PostWalkInVoid for application/json ContentType.
+type PostWalkInVoidJSONRequestBody = OperationalCompletionVoidInput
 
 // AsPercentageCommissionRule returns the union data inside the CommissionRule as a PercentageCommissionRule
 func (t CommissionRule) AsPercentageCommissionRule() (PercentageCommissionRule, error) {
@@ -2002,6 +2057,94 @@ func (t OperationalAgendaHistoryItem) MarshalJSON() ([]byte, error) {
 }
 
 func (t *OperationalAgendaHistoryItem) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsWalkInRegistrationHistory returns the union data inside the WalkInHistoryItem as a WalkInRegistrationHistory
+func (t WalkInHistoryItem) AsWalkInRegistrationHistory() (WalkInRegistrationHistory, error) {
+	var body WalkInRegistrationHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWalkInRegistrationHistory overwrites any union data inside the WalkInHistoryItem as the provided WalkInRegistrationHistory
+func (t *WalkInHistoryItem) FromWalkInRegistrationHistory(v WalkInRegistrationHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWalkInRegistrationHistory performs a merge with any union data inside the WalkInHistoryItem, using the provided WalkInRegistrationHistory
+func (t *WalkInHistoryItem) MergeWalkInRegistrationHistory(v WalkInRegistrationHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOperationalAgendaReceiptCorrectionHistory returns the union data inside the WalkInHistoryItem as a OperationalAgendaReceiptCorrectionHistory
+func (t WalkInHistoryItem) AsOperationalAgendaReceiptCorrectionHistory() (OperationalAgendaReceiptCorrectionHistory, error) {
+	var body OperationalAgendaReceiptCorrectionHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReceiptCorrectionHistory overwrites any union data inside the WalkInHistoryItem as the provided OperationalAgendaReceiptCorrectionHistory
+func (t *WalkInHistoryItem) FromOperationalAgendaReceiptCorrectionHistory(v OperationalAgendaReceiptCorrectionHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReceiptCorrectionHistory performs a merge with any union data inside the WalkInHistoryItem, using the provided OperationalAgendaReceiptCorrectionHistory
+func (t *WalkInHistoryItem) MergeOperationalAgendaReceiptCorrectionHistory(v OperationalAgendaReceiptCorrectionHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOperationalAgendaReceiptVoidHistory returns the union data inside the WalkInHistoryItem as a OperationalAgendaReceiptVoidHistory
+func (t WalkInHistoryItem) AsOperationalAgendaReceiptVoidHistory() (OperationalAgendaReceiptVoidHistory, error) {
+	var body OperationalAgendaReceiptVoidHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReceiptVoidHistory overwrites any union data inside the WalkInHistoryItem as the provided OperationalAgendaReceiptVoidHistory
+func (t *WalkInHistoryItem) FromOperationalAgendaReceiptVoidHistory(v OperationalAgendaReceiptVoidHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReceiptVoidHistory performs a merge with any union data inside the WalkInHistoryItem, using the provided OperationalAgendaReceiptVoidHistory
+func (t *WalkInHistoryItem) MergeOperationalAgendaReceiptVoidHistory(v OperationalAgendaReceiptVoidHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t WalkInHistoryItem) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *WalkInHistoryItem) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -2321,6 +2464,15 @@ type ServerInterface interface {
 	// PostWalkIn Registra um atendimento sem agendamento com receita e comissão
 	// (POST /walk-ins)
 	PostWalkIn(c *gin.Context)
+	// PostWalkInCorrection Corrige valor e forma de pagamento de um atendimento sem agendamento
+	// (POST /walk-ins/{walk_in_id}/correction)
+	PostWalkInCorrection(c *gin.Context, walkInId openapi_types.UUID)
+	// GetWalkInHistory Consulta o histórico de um atendimento sem agendamento
+	// (GET /walk-ins/{walk_in_id}/history)
+	GetWalkInHistory(c *gin.Context, walkInId openapi_types.UUID, params GetWalkInHistoryParams)
+	// PostWalkInVoid Anula um atendimento sem agendamento lançado por engano
+	// (POST /walk-ins/{walk_in_id}/void)
+	PostWalkInVoid(c *gin.Context, walkInId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -3919,6 +4071,100 @@ func (siw *ServerInterfaceWrapper) PostWalkIn(c *gin.Context) {
 	siw.Handler.PostWalkIn(c)
 }
 
+// PostWalkInCorrection operation middleware
+func (siw *ServerInterfaceWrapper) PostWalkInCorrection(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "walk_in_id" -------------
+	var walkInId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "walk_in_id", c.Param("walk_in_id"), &walkInId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter walk_in_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostWalkInCorrection(c, walkInId)
+}
+
+// GetWalkInHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetWalkInHistory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "walk_in_id" -------------
+	var walkInId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "walk_in_id", c.Param("walk_in_id"), &walkInId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter walk_in_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWalkInHistoryParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetWalkInHistory(c, walkInId, params)
+}
+
+// PostWalkInVoid operation middleware
+func (siw *ServerInterfaceWrapper) PostWalkInVoid(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "walk_in_id" -------------
+	var walkInId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "walk_in_id", c.Param("walk_in_id"), &walkInId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter walk_in_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostWalkInVoid(c, walkInId)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -4009,4 +4255,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
 	router.POST(options.BaseURL+"/walk-ins", wrapper.PostWalkIn)
+	router.POST(options.BaseURL+"/walk-ins/:walk_in_id/correction", wrapper.PostWalkInCorrection)
+	router.GET(options.BaseURL+"/walk-ins/:walk_in_id/history", wrapper.GetWalkInHistory)
+	router.POST(options.BaseURL+"/walk-ins/:walk_in_id/void", wrapper.PostWalkInVoid)
 }

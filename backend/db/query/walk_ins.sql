@@ -38,3 +38,72 @@ WHERE record.establishment_id = sqlc.arg(establishment_id)
   AND record.id = sqlc.arg(walk_in_id)
   AND record.appointment_id IS NULL
   AND (sqlc.narg(professional_id)::uuid IS NULL OR record.professional_id = sqlc.narg(professional_id));
+
+-- name: LockWalkIn :one
+SELECT id, professional_id, walk_in_version, charged_amount_cents, payment_method,
+       commission_rate_basis_points, commission_rule_amount_cents, voided_at, voided_by, void_reason
+FROM service_records
+WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(walk_in_id) AND appointment_id IS NULL
+FOR UPDATE;
+
+-- name: AdvanceWalkInVersion :execrows
+UPDATE service_records
+SET walk_in_version = walk_in_version + 1
+WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(walk_in_id) AND appointment_id IS NULL
+  AND voided_at IS NULL AND walk_in_version = sqlc.arg(previous_version)::bigint;
+
+-- name: GetWalkInCorrection :one
+SELECT corrected_by, reason, new_schedule_version, new_charged_amount_cents, new_payment_method
+FROM service_record_corrections
+WHERE establishment_id = sqlc.arg(establishment_id) AND service_record_id = sqlc.arg(walk_in_id) AND appointment_id IS NULL
+  AND previous_schedule_version = sqlc.arg(previous_version);
+
+-- name: VoidWalkIn :execrows
+UPDATE service_records
+SET voided_at = sqlc.arg(voided_at), voided_by = sqlc.arg(voided_by), void_reason = sqlc.arg(void_reason),
+    walk_in_version = walk_in_version + 1
+WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(walk_in_id) AND appointment_id IS NULL
+  AND voided_at IS NULL AND walk_in_version = sqlc.arg(previous_version)::bigint;
+
+-- name: ListWalkInHistory :many
+WITH history AS (
+    SELECT record.id, 'walk_in_registration'::text AS kind, record.registered_at AS changed_at, 0::bigint AS version_order,
+           record.completed_by AS actor_id, ''::text AS reason,
+           0::integer AS previous_charged_amount_cents, ''::text AS previous_payment_method, 0::integer AS previous_commission_amount_cents,
+           0::integer AS new_charged_amount_cents, ''::text AS new_payment_method, 0::integer AS new_commission_amount_cents
+    FROM service_records AS record
+    WHERE record.establishment_id = sqlc.arg(establishment_id) AND record.id = sqlc.arg(walk_in_id)
+      AND record.appointment_id IS NULL
+
+    UNION ALL
+
+    SELECT correction.id, 'receipt_correction', correction.corrected_at, correction.new_schedule_version,
+           correction.corrected_by, correction.reason,
+           correction.previous_charged_amount_cents, COALESCE(correction.previous_payment_method, ''), correction.previous_commission_amount_cents,
+           correction.new_charged_amount_cents, COALESCE(correction.new_payment_method, ''), correction.new_commission_amount_cents
+    FROM service_record_corrections AS correction
+    WHERE correction.establishment_id = sqlc.arg(establishment_id) AND correction.service_record_id = sqlc.arg(walk_in_id)
+      AND correction.appointment_id IS NULL
+
+    UNION ALL
+
+    SELECT record.id, 'receipt_void', record.voided_at, record.walk_in_version,
+           record.voided_by, record.void_reason,
+           record.charged_amount_cents, COALESCE(record.payment_method, ''), record.commission_amount_cents,
+           0, '', 0
+    FROM service_records AS record
+    WHERE record.establishment_id = sqlc.arg(establishment_id) AND record.id = sqlc.arg(walk_in_id)
+      AND record.appointment_id IS NULL AND record.voided_at IS NOT NULL
+)
+SELECT history.id::text AS id, history.kind, history.changed_at, actor.role AS actor_role,
+       COALESCE(actor_professional.name, '') AS actor_name, history.reason,
+       history.previous_charged_amount_cents, history.previous_payment_method, history.previous_commission_amount_cents,
+       history.new_charged_amount_cents, history.new_payment_method, history.new_commission_amount_cents
+FROM history
+JOIN users AS actor
+  ON (actor.id, actor.establishment_id) = (history.actor_id, sqlc.arg(establishment_id))
+LEFT JOIN professionals AS actor_professional
+  ON (actor_professional.user_id, actor_professional.establishment_id) = (actor.id, actor.establishment_id)
+-- Each change has its own version, which stays ordered even if the clock moves backward.
+ORDER BY history.version_order DESC
+LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);

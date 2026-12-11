@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceWalkInVersion = `-- name: AdvanceWalkInVersion :execrows
+UPDATE service_records
+SET walk_in_version = walk_in_version + 1
+WHERE establishment_id = $1 AND id = $2 AND appointment_id IS NULL
+  AND voided_at IS NULL AND walk_in_version = $3::bigint
+`
+
+type AdvanceWalkInVersionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	WalkInID        pgtype.UUID `json:"walk_in_id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+func (q *Queries) AdvanceWalkInVersion(ctx context.Context, arg AdvanceWalkInVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceWalkInVersion, arg.EstablishmentID, arg.WalkInID, arg.PreviousVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getWalkIn = `-- name: GetWalkIn :one
 SELECT record.id, record.professional_id, record.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name,
@@ -72,6 +93,40 @@ func (q *Queries) GetWalkIn(ctx context.Context, arg GetWalkInParams) (GetWalkIn
 		&i.CommissionAmountCents,
 		&i.CompletedAt,
 		&i.VoidedAt,
+	)
+	return i, err
+}
+
+const getWalkInCorrection = `-- name: GetWalkInCorrection :one
+SELECT corrected_by, reason, new_schedule_version, new_charged_amount_cents, new_payment_method
+FROM service_record_corrections
+WHERE establishment_id = $1 AND service_record_id = $2 AND appointment_id IS NULL
+  AND previous_schedule_version = $3
+`
+
+type GetWalkInCorrectionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	WalkInID        pgtype.UUID `json:"walk_in_id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+type GetWalkInCorrectionRow struct {
+	CorrectedBy           pgtype.UUID `json:"corrected_by"`
+	Reason                string      `json:"reason"`
+	NewScheduleVersion    int64       `json:"new_schedule_version"`
+	NewChargedAmountCents int32       `json:"new_charged_amount_cents"`
+	NewPaymentMethod      pgtype.Text `json:"new_payment_method"`
+}
+
+func (q *Queries) GetWalkInCorrection(ctx context.Context, arg GetWalkInCorrectionParams) (GetWalkInCorrectionRow, error) {
+	row := q.db.QueryRow(ctx, getWalkInCorrection, arg.EstablishmentID, arg.WalkInID, arg.PreviousVersion)
+	var i GetWalkInCorrectionRow
+	err := row.Scan(
+		&i.CorrectedBy,
+		&i.Reason,
+		&i.NewScheduleVersion,
+		&i.NewChargedAmountCents,
+		&i.NewPaymentMethod,
 	)
 	return i, err
 }
@@ -152,6 +207,154 @@ func (q *Queries) InsertWalkIn(ctx context.Context, arg InsertWalkInParams) (pgt
 	return id, err
 }
 
+const listWalkInHistory = `-- name: ListWalkInHistory :many
+WITH history AS (
+    SELECT record.id, 'walk_in_registration'::text AS kind, record.registered_at AS changed_at, 0::bigint AS version_order,
+           record.completed_by AS actor_id, ''::text AS reason,
+           0::integer AS previous_charged_amount_cents, ''::text AS previous_payment_method, 0::integer AS previous_commission_amount_cents,
+           0::integer AS new_charged_amount_cents, ''::text AS new_payment_method, 0::integer AS new_commission_amount_cents
+    FROM service_records AS record
+    WHERE record.establishment_id = $1 AND record.id = $4
+      AND record.appointment_id IS NULL
+
+    UNION ALL
+
+    SELECT correction.id, 'receipt_correction', correction.corrected_at, correction.new_schedule_version,
+           correction.corrected_by, correction.reason,
+           correction.previous_charged_amount_cents, COALESCE(correction.previous_payment_method, ''), correction.previous_commission_amount_cents,
+           correction.new_charged_amount_cents, COALESCE(correction.new_payment_method, ''), correction.new_commission_amount_cents
+    FROM service_record_corrections AS correction
+    WHERE correction.establishment_id = $1 AND correction.service_record_id = $4
+      AND correction.appointment_id IS NULL
+
+    UNION ALL
+
+    SELECT record.id, 'receipt_void', record.voided_at, record.walk_in_version,
+           record.voided_by, record.void_reason,
+           record.charged_amount_cents, COALESCE(record.payment_method, ''), record.commission_amount_cents,
+           0, '', 0
+    FROM service_records AS record
+    WHERE record.establishment_id = $1 AND record.id = $4
+      AND record.appointment_id IS NULL AND record.voided_at IS NOT NULL
+)
+SELECT history.id::text AS id, history.kind, history.changed_at, actor.role AS actor_role,
+       COALESCE(actor_professional.name, '') AS actor_name, history.reason,
+       history.previous_charged_amount_cents, history.previous_payment_method, history.previous_commission_amount_cents,
+       history.new_charged_amount_cents, history.new_payment_method, history.new_commission_amount_cents
+FROM history
+JOIN users AS actor
+  ON (actor.id, actor.establishment_id) = (history.actor_id, $1)
+LEFT JOIN professionals AS actor_professional
+  ON (actor_professional.user_id, actor_professional.establishment_id) = (actor.id, actor.establishment_id)
+ORDER BY history.version_order DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListWalkInHistoryParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	PageOffset      int32       `json:"page_offset"`
+	PageSize        int32       `json:"page_size"`
+	WalkInID        pgtype.UUID `json:"walk_in_id"`
+}
+
+type ListWalkInHistoryRow struct {
+	ID                            string             `json:"id"`
+	Kind                          string             `json:"kind"`
+	ChangedAt                     pgtype.Timestamptz `json:"changed_at"`
+	ActorRole                     string             `json:"actor_role"`
+	ActorName                     string             `json:"actor_name"`
+	Reason                        string             `json:"reason"`
+	PreviousChargedAmountCents    int32              `json:"previous_charged_amount_cents"`
+	PreviousPaymentMethod         string             `json:"previous_payment_method"`
+	PreviousCommissionAmountCents int32              `json:"previous_commission_amount_cents"`
+	NewChargedAmountCents         int32              `json:"new_charged_amount_cents"`
+	NewPaymentMethod              string             `json:"new_payment_method"`
+	NewCommissionAmountCents      int32              `json:"new_commission_amount_cents"`
+}
+
+// Each change has its own version, which stays ordered even if the clock moves backward.
+func (q *Queries) ListWalkInHistory(ctx context.Context, arg ListWalkInHistoryParams) ([]ListWalkInHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listWalkInHistory,
+		arg.EstablishmentID,
+		arg.PageOffset,
+		arg.PageSize,
+		arg.WalkInID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWalkInHistoryRow{}
+	for rows.Next() {
+		var i ListWalkInHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ChangedAt,
+			&i.ActorRole,
+			&i.ActorName,
+			&i.Reason,
+			&i.PreviousChargedAmountCents,
+			&i.PreviousPaymentMethod,
+			&i.PreviousCommissionAmountCents,
+			&i.NewChargedAmountCents,
+			&i.NewPaymentMethod,
+			&i.NewCommissionAmountCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockWalkIn = `-- name: LockWalkIn :one
+SELECT id, professional_id, walk_in_version, charged_amount_cents, payment_method,
+       commission_rate_basis_points, commission_rule_amount_cents, voided_at, voided_by, void_reason
+FROM service_records
+WHERE establishment_id = $1 AND id = $2 AND appointment_id IS NULL
+FOR UPDATE
+`
+
+type LockWalkInParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	WalkInID        pgtype.UUID `json:"walk_in_id"`
+}
+
+type LockWalkInRow struct {
+	ID                        pgtype.UUID        `json:"id"`
+	ProfessionalID            pgtype.UUID        `json:"professional_id"`
+	WalkInVersion             pgtype.Int8        `json:"walk_in_version"`
+	ChargedAmountCents        int32              `json:"charged_amount_cents"`
+	PaymentMethod             pgtype.Text        `json:"payment_method"`
+	CommissionRateBasisPoints pgtype.Int4        `json:"commission_rate_basis_points"`
+	CommissionRuleAmountCents pgtype.Int8        `json:"commission_rule_amount_cents"`
+	VoidedAt                  pgtype.Timestamptz `json:"voided_at"`
+	VoidedBy                  pgtype.UUID        `json:"voided_by"`
+	VoidReason                pgtype.Text        `json:"void_reason"`
+}
+
+func (q *Queries) LockWalkIn(ctx context.Context, arg LockWalkInParams) (LockWalkInRow, error) {
+	row := q.db.QueryRow(ctx, lockWalkIn, arg.EstablishmentID, arg.WalkInID)
+	var i LockWalkInRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProfessionalID,
+		&i.WalkInVersion,
+		&i.ChargedAmountCents,
+		&i.PaymentMethod,
+		&i.CommissionRateBasisPoints,
+		&i.CommissionRuleAmountCents,
+		&i.VoidedAt,
+		&i.VoidedBy,
+		&i.VoidReason,
+	)
+	return i, err
+}
+
 const recordWalkInCreation = `-- name: RecordWalkInCreation :exec
 INSERT INTO walk_in_creation_operations (establishment_id, operation_key, service_record_id, request_digest)
 VALUES ($1, $2, $3, $4)
@@ -172,4 +375,36 @@ func (q *Queries) RecordWalkInCreation(ctx context.Context, arg RecordWalkInCrea
 		arg.RequestDigest,
 	)
 	return err
+}
+
+const voidWalkIn = `-- name: VoidWalkIn :execrows
+UPDATE service_records
+SET voided_at = $1, voided_by = $2, void_reason = $3,
+    walk_in_version = walk_in_version + 1
+WHERE establishment_id = $4 AND id = $5 AND appointment_id IS NULL
+  AND voided_at IS NULL AND walk_in_version = $6::bigint
+`
+
+type VoidWalkInParams struct {
+	VoidedAt        pgtype.Timestamptz `json:"voided_at"`
+	VoidedBy        pgtype.UUID        `json:"voided_by"`
+	VoidReason      pgtype.Text        `json:"void_reason"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	WalkInID        pgtype.UUID        `json:"walk_in_id"`
+	PreviousVersion int64              `json:"previous_version"`
+}
+
+func (q *Queries) VoidWalkIn(ctx context.Context, arg VoidWalkInParams) (int64, error) {
+	result, err := q.db.Exec(ctx, voidWalkIn,
+		arg.VoidedAt,
+		arg.VoidedBy,
+		arg.VoidReason,
+		arg.EstablishmentID,
+		arg.WalkInID,
+		arg.PreviousVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

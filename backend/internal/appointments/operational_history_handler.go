@@ -45,14 +45,7 @@ func (handler *AgendaHandler) GetHistory(httpContext *gin.Context, id uuid.UUID,
 
 func agendaHistoryResponse(item agendaHistoryItem) (api.OperationalAgendaHistoryItem, error) {
 	var result api.OperationalAgendaHistoryItem
-	actor := api.OperationalAgendaHistoryActor{Source: api.OperationalAgendaHistoryActorSource(item.Source)}
-	if item.ActorRole != "" {
-		role := api.OperationalAgendaHistoryActorRole(item.ActorRole)
-		actor.Role = &role
-	}
-	if item.ActorName != "" {
-		actor.ProfessionalName = &item.ActorName
-	}
+	actor := agendaHistoryActorResponse(item)
 	var err error
 	switch item.Kind {
 	case "state_change":
@@ -66,15 +59,9 @@ func agendaHistoryResponse(item agendaHistoryItem) (api.OperationalAgendaHistory
 		}
 		err = result.FromOperationalAgendaStateHistory(change)
 	case "receipt_correction":
-		err = result.FromOperationalAgendaReceiptCorrectionHistory(api.OperationalAgendaReceiptCorrectionHistory{
-			Id: item.ID, Kind: "receipt_correction", ChangedAt: item.ChangedAt, Actor: actor, Reason: item.Reason,
-			Before: agendaReceiptResponse(item.Receipt), After: agendaReceiptResponse(item.NewReceipt),
-		})
+		err = result.FromOperationalAgendaReceiptCorrectionHistory(receiptCorrectionResponse(item, actor))
 	case "receipt_void":
-		err = result.FromOperationalAgendaReceiptVoidHistory(api.OperationalAgendaReceiptVoidHistory{
-			Id: item.ID, Kind: "receipt_void", ChangedAt: item.ChangedAt, Actor: actor, Reason: item.Reason,
-			Receipt: agendaReceiptResponse(item.Receipt),
-		})
+		err = result.FromOperationalAgendaReceiptVoidHistory(receiptVoidResponse(item, actor))
 	default:
 		err = result.FromOperationalAgendaReschedulingHistory(api.OperationalAgendaReschedulingHistory{
 			Id: item.ID, Kind: "rescheduling", ChangedAt: item.ChangedAt, Actor: actor,
@@ -82,6 +69,32 @@ func agendaHistoryResponse(item agendaHistoryItem) (api.OperationalAgendaHistory
 		})
 	}
 	return result, err
+}
+
+func agendaHistoryActorResponse(item agendaHistoryItem) api.OperationalAgendaHistoryActor {
+	actor := api.OperationalAgendaHistoryActor{Source: api.OperationalAgendaHistoryActorSource(item.Source)}
+	if item.ActorRole != "" {
+		role := api.OperationalAgendaHistoryActorRole(item.ActorRole)
+		actor.Role = &role
+	}
+	if item.ActorName != "" {
+		actor.ProfessionalName = &item.ActorName
+	}
+	return actor
+}
+
+func receiptCorrectionResponse(item agendaHistoryItem, actor api.OperationalAgendaHistoryActor) api.OperationalAgendaReceiptCorrectionHistory {
+	return api.OperationalAgendaReceiptCorrectionHistory{
+		Id: item.ID, Kind: "receipt_correction", ChangedAt: item.ChangedAt, Actor: actor, Reason: item.Reason,
+		Before: agendaReceiptResponse(item.Receipt), After: agendaReceiptResponse(item.NewReceipt),
+	}
+}
+
+func receiptVoidResponse(item agendaHistoryItem, actor api.OperationalAgendaHistoryActor) api.OperationalAgendaReceiptVoidHistory {
+	return api.OperationalAgendaReceiptVoidHistory{
+		Id: item.ID, Kind: "receipt_void", ChangedAt: item.ChangedAt, Actor: actor, Reason: item.Reason,
+		Receipt: agendaReceiptResponse(item.Receipt),
+	}
 }
 
 func agendaReceiptResponse(receipt agendaHistoryReceipt) api.OperationalAgendaReceipt {

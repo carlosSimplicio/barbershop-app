@@ -23,23 +23,33 @@ type agendaCompletionCorrection struct {
 }
 
 func (service *AgendaService) correctCompletion(ctx context.Context, principal auth.Principal, input agendaCompletionCorrection) (agendaBookingConfirmation, error) {
-	if principal.Role != "owner" {
-		return agendaBookingConfirmation{}, errAgendaForbidden
-	}
-	scope, err := agendaWriteScope(principal)
+	scope, err := receiptCorrectionScope(principal, input)
 	if err != nil {
 		return agendaBookingConfirmation{}, err
 	}
+	return service.store.correctAgendaCompletion(ctx, scope, input, service.now, service.access.RequireWriteWithStore)
+}
+
+// receiptCorrectionScope accepts only an owner with a complete and valid corrected receipt.
+func receiptCorrectionScope(principal auth.Principal, input agendaCompletionCorrection) (agendaBookingScope, error) {
+	scope, err := ownerWriteScope(principal)
+	if err != nil {
+		return agendaBookingScope{}, err
+	}
 	if input.ChargedAmountCents == nil {
-		return agendaBookingConfirmation{}, errAgendaInvalidAmount
+		return agendaBookingScope{}, errAgendaInvalidAmount
 	}
 	if err := validateChargedAmount(input.ChargedAmountCents); err != nil {
-		return agendaBookingConfirmation{}, err
+		return agendaBookingScope{}, err
 	}
-	if err := validateCompletionPayment(int32(*input.ChargedAmountCents), input.PaymentMethod); err != nil {
-		return agendaBookingConfirmation{}, err
+	return scope, validateCompletionPayment(int32(*input.ChargedAmountCents), input.PaymentMethod)
+}
+
+func ownerWriteScope(principal auth.Principal) (agendaBookingScope, error) {
+	if principal.Role != "owner" {
+		return agendaBookingScope{}, errAgendaForbidden
 	}
-	return service.store.correctAgendaCompletion(ctx, scope, input, service.now, service.access.RequireWriteWithStore)
+	return agendaWriteScope(principal)
 }
 
 func (store *PostgresStore) correctAgendaCompletion(ctx context.Context, scope agendaBookingScope, input agendaCompletionCorrection, now func() time.Time, requireWrite agendaWriteCheck) (agendaBookingConfirmation, error) {
@@ -80,20 +90,26 @@ func applyAgendaCompletionCorrection(ctx context.Context, queries *db.Queries, t
 	if record.ChargedAmountCents == charged && record.PaymentMethod.String == input.PaymentMethod {
 		return nil
 	}
-	// The correction keeps the rule recorded at completion, even if the current configuration differs.
-	rule := professionals.CommissionRuleFromColumns(record.CommissionRateBasisPoints, record.CommissionRuleAmountCents)
-	if rule == nil || !rule.Valid() {
-		return errors.New("recorded commission rule is invalid")
-	}
 	at := now()
 	if err := advanceCompletedAppointment(ctx, queries, tenant, reservation); err != nil {
 		return err
 	}
+	// The correction keeps the rule recorded at completion, even if the current configuration differs.
+	rule := professionals.CommissionRuleFromColumns(record.CommissionRateBasisPoints, record.CommissionRuleAmountCents)
+	return writeReceiptCorrection(ctx, queries, tenant, actor, record.ID, rule, input, at)
+}
+
+// writeReceiptCorrection requires the caller to hold the current version of the record and to have advanced it.
+func writeReceiptCorrection(ctx context.Context, queries *db.Queries, tenant, actor, record pgtype.UUID, rule *professionals.CommissionRule, input agendaCompletionCorrection, at time.Time) error {
+	if rule == nil || !rule.Valid() {
+		return errors.New("recorded commission rule is invalid")
+	}
+	charged := int32(*input.ChargedAmountCents)
 	written, err := queries.CorrectServiceRecord(ctx, db.CorrectServiceRecordParams{
-		EstablishmentID: tenant, ServiceRecordID: record.ID,
+		EstablishmentID: tenant, ServiceRecordID: record,
 		ChargedAmountCents: charged, PaymentMethod: pgtype.Text{String: input.PaymentMethod, Valid: input.PaymentMethod != ""},
 		CommissionAmountCents: rule.CommissionFor(charged),
-		CorrectedBy:           actor, CorrectedAt: dbTime(at), Reason: input.Reason, PreviousVersion: reservation.ScheduleVersion,
+		CorrectedBy:           actor, CorrectedAt: dbTime(at), Reason: input.Reason, PreviousVersion: input.Reference.Version,
 	})
 	if err != nil {
 		return fmt.Errorf("correct service record: %w", err)

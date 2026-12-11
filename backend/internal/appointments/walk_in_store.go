@@ -22,7 +22,7 @@ func (store *PostgresStore) createWalkIn(ctx context.Context, scope agendaBookin
 		queries := db.New(tx)
 		accessStore := entitlements.NewPostgresStore(tx)
 		tenant, professional := dbUUID(scope.Tenant), dbUUID(input.ProfessionalID)
-		account, establishment, err := lockAgendaCreation(ctx, queries, scope, tenant, professional)
+		account, establishment, err := lockAgendaWriteScope(ctx, queries, scope, tenant, professional)
 		if err != nil {
 			return err
 		}

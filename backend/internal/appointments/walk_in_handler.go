@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime"
 	"net/http"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"barbershop-app/backend/internal/clients"
 	"barbershop-app/backend/internal/establishment"
 	"barbershop-app/backend/internal/platform/httpserver"
+	"barbershop-app/backend/internal/platform/pagination"
 	api "barbershop-app/backend/openapi/generated"
 
 	"github.com/gin-gonic/gin"
@@ -151,6 +153,8 @@ func writeWalkInError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusNotFound, "not_found", "Serviço indisponível para este profissional.")
 	case errors.Is(err, errWalkInNotFound):
 		writeError(httpContext, http.StatusNotFound, "walk_in_not_found", "Atendimento não encontrado.")
+	case errors.Is(err, errWalkInChanged):
+		writeError(httpContext, http.StatusConflict, "walk_in_changed", "Consulte a versão atual do atendimento e tente novamente.")
 	case errors.As(err, &priceChanged):
 		httpContext.JSON(http.StatusConflict, api.WalkInConflictResponse{
 			Code: "price_changed", Message: "O preço do serviço mudou. Confira o valor atual.", RequestId: httpserver.RequestID(httpContext),
@@ -163,4 +167,91 @@ func writeWalkInError(httpContext *gin.Context, err error) {
 	default:
 		writeAgendaError(httpContext, err)
 	}
+}
+
+func (handler *AgendaHandler) PostWalkInCorrection(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	input, ok := readReceiptCorrection(httpContext, id)
+	if !ok {
+		return
+	}
+	result, err := handler.service.correctWalkIn(httpContext.Request.Context(), principal, input)
+	if err != nil {
+		writeWalkInError(httpContext, err)
+		return
+	}
+	writeWalkIn(httpContext, http.StatusOK, result)
+}
+
+func (handler *AgendaHandler) PostWalkInVoid(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	input, ok := readReceiptVoid(httpContext, id)
+	if !ok {
+		return
+	}
+	result, err := handler.service.voidWalkIn(httpContext.Request.Context(), principal, input)
+	if err != nil {
+		writeWalkInError(httpContext, err)
+		return
+	}
+	writeWalkIn(httpContext, http.StatusOK, result)
+}
+
+func (handler *AgendaHandler) GetWalkInHistory(httpContext *gin.Context, id uuid.UUID, parameters api.GetWalkInHistoryParams) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	limit, offset := pagination.DefaultLimit, pagination.DefaultOffset
+	if parameters.Limit != nil {
+		limit = *parameters.Limit
+	}
+	if parameters.Offset != nil {
+		offset = *parameters.Offset
+	}
+	page, err := handler.service.walkInHistory(httpContext.Request.Context(), principal, id, limit, offset)
+	if err != nil {
+		writeWalkInError(httpContext, err)
+		return
+	}
+	items := make([]api.WalkInHistoryItem, 0, len(page.Items))
+	for _, item := range page.Items {
+		response, err := walkInHistoryResponse(item)
+		if err != nil {
+			writeWalkInError(httpContext, err)
+			return
+		}
+		items = append(items, response)
+	}
+	httpContext.JSON(http.StatusOK, api.WalkInHistoryResponse{
+		WalkInId: id, TimeZone: page.TimeZone, Items: items, Limit: limit, Offset: offset, HasMore: page.HasMore,
+	})
+}
+
+func walkInHistoryResponse(item agendaHistoryItem) (api.WalkInHistoryItem, error) {
+	var result api.WalkInHistoryItem
+	actor := agendaHistoryActorResponse(item)
+	var err error
+	switch item.Kind {
+	case "walk_in_registration":
+		err = result.FromWalkInRegistrationHistory(api.WalkInRegistrationHistory{
+			Id: item.ID, Kind: "walk_in_registration", ChangedAt: item.ChangedAt, Actor: actor,
+		})
+	case "receipt_correction":
+		err = result.FromOperationalAgendaReceiptCorrectionHistory(receiptCorrectionResponse(item, actor))
+	case "receipt_void":
+		err = result.FromOperationalAgendaReceiptVoidHistory(receiptVoidResponse(item, actor))
+	default:
+		err = fmt.Errorf("unexpected walk-in history kind %q", item.Kind)
+	}
+	return result, err
 }

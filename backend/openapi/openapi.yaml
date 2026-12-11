@@ -1899,6 +1899,174 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /walk-ins/{walk_in_id}/correction:
+    post:
+      operationId: postWalkInCorrection
+      summary: Corrige valor e forma de pagamento de um atendimento sem agendamento
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: walk_in_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCompletionCorrectionInput"
+      responses:
+        "200":
+          description: Atendimento corrigido ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalkInConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Atendimento sem agendamento ausente ou fora do estabelecimento (walk_in_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: O registro mudou ou já foi anulado (walk_in_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /walk-ins/{walk_in_id}/void:
+    post:
+      operationId: postWalkInVoid
+      summary: Anula um atendimento sem agendamento lançado por engano
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: walk_in_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCompletionVoidInput"
+      responses:
+        "200":
+          description: Atendimento anulado ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalkInConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Atendimento sem agendamento ausente ou fora do estabelecimento (walk_in_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: O registro mudou ou já foi anulado (walk_in_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /walk-ins/{walk_in_id}/history:
+    get:
+      operationId: getWalkInHistory
+      summary: Consulta o histórico de um atendimento sem agendamento
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: walk_in_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalkInHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Atendimento sem agendamento ausente ou fora do escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -4058,7 +4226,7 @@ components:
       properties:
         version:
           type: string
-          description: Versão exibida da reserva.
+          description: Versão exibida do registro.
         charged_amount_cents:
           $ref: "#/components/schemas/OperationalChargedAmount"
         payment_method:
@@ -4074,7 +4242,7 @@ components:
       properties:
         version:
           type: string
-          description: Versão exibida da reserva.
+          description: Versão exibida do registro.
         reason:
           type: string
           minLength: 1
@@ -4367,6 +4535,47 @@ components:
           $ref: "#/components/schemas/WalkIn"
         time_zone:
           type: string
+    WalkInHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [walk_in_id, time_zone, limit, offset, has_more, items]
+      properties:
+        walk_in_id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WalkInHistoryItem"
+    WalkInHistoryItem:
+      oneOf:
+        - $ref: "#/components/schemas/WalkInRegistrationHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReceiptCorrectionHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReceiptVoidHistory"
+    WalkInRegistrationHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [walk_in_registration]
+        changed_at:
+          type: string
+          format: date-time
+          description: Instante UTC do lançamento.
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
     WalkInConflictResponse:
       type: object
       required: [code, message, request_id]

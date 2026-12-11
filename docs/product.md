@@ -259,6 +259,8 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - O proprietário pode informar a data e hora atual ou passada do atendimento; o profissional só pode registrar atendimentos ocorridos no dia atual do estabelecimento.
 - Rejeite datas futuras. Persista separadamente quando o atendimento ocorreu e quando e por quem o lançamento foi criado.
 - Somente o proprietário pode anular um atendimento concluído ou sem agendamento registrado por engano.
+- O proprietário pode corrigir valor e forma de pagamento de um atendimento sem agendamento, com justificativa e a regra de comissão gravada no registro, inclusive depois de desativar o profissional ou o serviço. Serviço, profissional, horário e cliente não são corrigidos. Nesses casos, o proprietário anula e registra novamente. A anulação é definitiva.
+- O histórico de um atendimento sem agendamento mostra quem o registrou e quando, as correções e a anulação. O profissional consulta somente os próprios e não corrige nem anula.
 - A anulação exige justificativa e preserva autor, data e dados originais para auditoria; não exclua nem sobrescreva o registro.
 - Receita e comissão anuladas deixam de compor os indicadores financeiros.
 - A anulação financeira não adiciona outro estado ao agendamento: mantenha os quatro estados definidos e represente a reversão com metadados próprios do atendimento ou lançamento.

@@ -16,6 +16,7 @@ const walkInCreationDigestDomain = "walk-in-creation:request"
 
 var (
 	errWalkInNotFound = errors.New("walk-in not found")
+	errWalkInChanged  = errors.New("walk-in version changed")
 	errWalkInFuture   = errors.New("walk-in cannot happen in the future")
 	errWalkInNotToday = errors.New("a professional can only register walk-ins of the current day")
 )

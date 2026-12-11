@@ -643,6 +643,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/walk-ins/{walk_in_id}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Corrige valor e forma de pagamento de um atendimento sem agendamento */
+        post: operations["postWalkInCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/walk-ins/{walk_in_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anula um atendimento sem agendamento lançado por engano */
+        post: operations["postWalkInVoid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/walk-ins/{walk_in_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consulta o histórico de um atendimento sem agendamento */
+        get: operations["getWalkInHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1619,7 +1670,7 @@ export interface components {
         };
         /** @description Resultado completo da correção, com a forma de pagamento sempre que o valor for positivo. */
         OperationalCompletionCorrectionInput: {
-            /** @description Versão exibida da reserva. */
+            /** @description Versão exibida do registro. */
             version: string;
             charged_amount_cents: components["schemas"]["OperationalChargedAmount"];
             payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
@@ -1627,7 +1678,7 @@ export interface components {
             reason: string;
         };
         OperationalCompletionVoidInput: {
-            /** @description Versão exibida da reserva. */
+            /** @description Versão exibida do registro. */
             version: string;
             /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
             reason: string;
@@ -1826,6 +1877,27 @@ export interface components {
         WalkInConfirmation: {
             walk_in: components["schemas"]["WalkIn"];
             time_zone: string;
+        };
+        WalkInHistoryResponse: {
+            /** Format: uuid */
+            walk_in_id: string;
+            time_zone: string;
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            items: components["schemas"]["WalkInHistoryItem"][];
+        };
+        WalkInHistoryItem: components["schemas"]["WalkInRegistrationHistory"] | components["schemas"]["OperationalAgendaReceiptCorrectionHistory"] | components["schemas"]["OperationalAgendaReceiptVoidHistory"];
+        WalkInRegistrationHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "walk_in_registration";
+            /**
+             * Format: date-time
+             * @description Instante UTC do lançamento.
+             */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
         };
         WalkInConflictResponse: {
             /** @enum {string} */
@@ -3911,6 +3983,161 @@ export interface operations {
             };
             /** @description Corpo acima do tamanho aceito. Código request_too_large. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postWalkInCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                walk_in_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCompletionCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento corrigido ou recuperado pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Atendimento sem agendamento ausente ou fora do estabelecimento (walk_in_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description O registro mudou ou já foi anulado (walk_in_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postWalkInVoid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                walk_in_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCompletionVoidInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento anulado ou recuperado pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Atendimento sem agendamento ausente ou fora do estabelecimento (walk_in_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description O registro mudou ou já foi anulado (walk_in_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getWalkInHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                walk_in_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInHistoryResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Atendimento sem agendamento ausente ou fora do escopo */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

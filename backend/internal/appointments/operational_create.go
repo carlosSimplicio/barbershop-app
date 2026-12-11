@@ -61,7 +61,7 @@ func (store *PostgresStore) createAgendaAppointment(ctx context.Context, scope a
 		queries := db.New(tx)
 		accessStore := entitlements.NewPostgresStore(tx)
 		tenant, professional := dbUUID(scope.Tenant), dbUUID(input.ProfessionalID)
-		account, establishment, err := lockAgendaCreation(ctx, queries, scope, tenant, professional)
+		account, establishment, err := lockAgendaWriteScope(ctx, queries, scope, tenant, professional)
 		if err != nil {
 			return err
 		}
@@ -92,8 +92,8 @@ func (store *PostgresStore) createAgendaAppointment(ctx context.Context, scope a
 	return result, err
 }
 
-// lockAgendaCreation preserves the scheduling lock order shared by public reservations, work periods and blocks.
-func lockAgendaCreation(ctx context.Context, queries *db.Queries, scope agendaBookingScope, tenant, professional pgtype.UUID) (db.LockProfessionalUserRow, db.LockEstablishmentOperationalWriteRow, error) {
+// lockAgendaWriteScope preserves the scheduling lock order shared by public reservations, work periods and blocks.
+func lockAgendaWriteScope(ctx context.Context, queries *db.Queries, scope agendaBookingScope, tenant, professional pgtype.UUID) (db.LockProfessionalUserRow, db.LockEstablishmentOperationalWriteRow, error) {
 	account, err := queries.LockProfessionalUser(ctx, db.LockProfessionalUserParams{EstablishmentID: tenant, ID: professional})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return account, db.LockEstablishmentOperationalWriteRow{}, ErrBookingNotFound
