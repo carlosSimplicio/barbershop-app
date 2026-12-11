@@ -244,6 +244,27 @@ type ServiceRecord struct {
 	OccurredAt                pgtype.Timestamptz `json:"occurred_at"`
 	CompletedAt               pgtype.Timestamptz `json:"completed_at"`
 	CompletedBy               pgtype.UUID        `json:"completed_by"`
+	VoidedAt                  pgtype.Timestamptz `json:"voided_at"`
+	VoidedBy                  pgtype.UUID        `json:"voided_by"`
+	VoidReason                pgtype.Text        `json:"void_reason"`
+}
+
+type ServiceRecordCorrection struct {
+	ID                            pgtype.UUID        `json:"id"`
+	EstablishmentID               pgtype.UUID        `json:"establishment_id"`
+	ServiceRecordID               pgtype.UUID        `json:"service_record_id"`
+	AppointmentID                 pgtype.UUID        `json:"appointment_id"`
+	CorrectedBy                   pgtype.UUID        `json:"corrected_by"`
+	CorrectedAt                   pgtype.Timestamptz `json:"corrected_at"`
+	Reason                        string             `json:"reason"`
+	PreviousScheduleVersion       int64              `json:"previous_schedule_version"`
+	NewScheduleVersion            int64              `json:"new_schedule_version"`
+	PreviousChargedAmountCents    int32              `json:"previous_charged_amount_cents"`
+	PreviousPaymentMethod         pgtype.Text        `json:"previous_payment_method"`
+	PreviousCommissionAmountCents int32              `json:"previous_commission_amount_cents"`
+	NewChargedAmountCents         int32              `json:"new_charged_amount_cents"`
+	NewPaymentMethod              pgtype.Text        `json:"new_payment_method"`
+	NewCommissionAmountCents      int32              `json:"new_commission_amount_cents"`
 }
 
 type User struct {
