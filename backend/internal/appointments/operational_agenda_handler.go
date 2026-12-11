@@ -79,6 +79,7 @@ func agendaAppointmentResponse(item agendaAppointment) api.OperationalAgendaAppo
 			ChargedAmountCents:    item.Completion.ChargedAmountCents,
 			CommissionAmountCents: item.Completion.CommissionAmountCents,
 			CompletedAt:           item.Completion.CompletedAt,
+			VoidedAt:              item.Completion.VoidedAt,
 		}
 		if item.Completion.PaymentMethod != "" {
 			method := api.OperationalAgendaPaymentMethod(item.Completion.PaymentMethod)

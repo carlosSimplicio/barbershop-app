@@ -1679,6 +1679,64 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/completion-void:
+    post:
+      operationId: postOperationalCompletionVoid
+      summary: Anula o registro financeiro de um atendimento concluído pelo proprietário
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCompletionVoidInput"
+      responses:
+        "200":
+          description: Atendimento ainda concluído, com o registro financeiro anulado. A anulação não representa reembolso.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou ou não possui registro financeiro válido (appointment_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /appointments/{appointment_id}/state-correction:
     post:
       operationId: postOperationalStateCorrection
@@ -3893,6 +3951,18 @@ components:
           type: string
           minLength: 1
           description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+    OperationalCompletionVoidInput:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
     OperationalNoShowInput:
       type: object
       additionalProperties: false
@@ -4076,6 +4146,10 @@ components:
           type: string
           format: date-time
           description: Instante UTC da conclusão.
+        voided_at:
+          type: string
+          format: date-time
+          description: Instante UTC da anulação, presente somente quando o registro foi anulado. Os demais valores são os originais e deixam de compor os totais.
     PublicAppointmentLookupResponse:
       type: object
       additionalProperties: false

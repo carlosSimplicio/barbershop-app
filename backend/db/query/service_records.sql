@@ -58,3 +58,17 @@ SELECT corrected_by, reason, new_schedule_version, new_charged_amount_cents, new
 FROM service_record_corrections
 WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
   AND previous_schedule_version = sqlc.arg(previous_version);
+
+-- name: VoidCurrentServiceRecord :execrows
+UPDATE service_records
+SET voided_at = sqlc.arg(voided_at), voided_by = sqlc.arg(voided_by), void_reason = sqlc.arg(void_reason)
+WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
+  AND voided_at IS NULL;
+
+-- name: GetLatestServiceRecordVoid :one
+SELECT voided_by, void_reason
+FROM service_records
+WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
+  AND voided_at IS NOT NULL
+ORDER BY voided_at DESC, completed_at DESC, id DESC
+LIMIT 1;

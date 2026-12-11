@@ -149,6 +149,10 @@ func (handler *Handler) PostOperationalCompletionCorrection(httpContext *gin.Con
 	handler.agenda.PostCompletionCorrection(httpContext, appointmentID)
 }
 
+func (handler *Handler) PostOperationalCompletionVoid(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostCompletionVoid(httpContext, appointmentID)
+}
+
 func (handler *Handler) GetOperationalAppointmentHistory(httpContext *gin.Context, appointmentID uuid.UUID, parameters api.GetOperationalAppointmentHistoryParams) {
 	handler.agenda.GetHistory(httpContext, appointmentID, parameters)
 }

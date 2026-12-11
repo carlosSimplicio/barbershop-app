@@ -572,6 +572,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/completion-void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anula o registro financeiro de um atendimento concluído pelo proprietário */
+        post: operations["postOperationalCompletionVoid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/{appointment_id}/state-correction": {
         parameters: {
             query?: never;
@@ -1556,6 +1573,12 @@ export interface components {
             /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
             reason: string;
         };
+        OperationalCompletionVoidInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
+        };
         OperationalNoShowInput: {
             /** @description Versão exibida da reserva. */
             version: string;
@@ -1676,6 +1699,11 @@ export interface components {
              * @description Instante UTC da conclusão.
              */
             completed_at: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC da anulação, presente somente quando o registro foi anulado. Os demais valores são os originais e deixam de compor os totais.
+             */
+            voided_at?: string;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
@@ -3507,6 +3535,64 @@ export interface operations {
         };
         responses: {
             /** @description Atendimento corrigido, com a comissão recalculada pela regra da conclusão. Repetições e correções sem mudança não geram outro registro. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou não possui registro financeiro válido (appointment_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalCompletionVoid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCompletionVoidInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento ainda concluído, com o registro financeiro anulado. A anulação não representa reembolso. */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

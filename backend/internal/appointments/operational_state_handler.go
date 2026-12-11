@@ -169,6 +169,30 @@ func (handler *AgendaHandler) PostCompletionCorrection(httpContext *gin.Context,
 	writeOperationalBooking(httpContext, http.StatusOK, result)
 }
 
+func (handler *AgendaHandler) PostCompletionVoid(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, reference, err := readAgendaStateFields(httpContext, id, 2)
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da anulação.")
+		return
+	}
+	result, err := handler.service.voidCompletion(httpContext.Request.Context(), principal, agendaCompletionVoid{Reference: reference, Reason: reason})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
 func readAgendaStateText(raw json.RawMessage) string {
 	var text string
 	// The decoder replaces malformed UTF-8 rather than returning an error.

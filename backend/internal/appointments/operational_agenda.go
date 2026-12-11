@@ -48,6 +48,7 @@ type agendaCompletion struct {
 	PaymentMethod         string // Empty when the service was free.
 	CommissionAmountCents int32
 	CompletedAt           time.Time
+	VoidedAt              *time.Time // Nil while the record counts toward the totals.
 }
 
 type agendaPage struct {
@@ -71,6 +72,7 @@ type agendaStore interface {
 	createAgendaAppointment(context.Context, agendaBookingScope, CreateInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	rescheduleAgendaAppointment(context.Context, agendaBookingScope, ReschedulingInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	changeAgendaState(context.Context, agendaBookingScope, agendaStateChange, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
+	voidAgendaCompletion(context.Context, agendaBookingScope, agendaCompletionVoid, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	correctAgendaCompletion(context.Context, agendaBookingScope, agendaCompletionCorrection, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 }
 
