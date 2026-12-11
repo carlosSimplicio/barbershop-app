@@ -77,6 +77,43 @@ func TestCompletionVoidPreservesTheRecordAndTheState(t *testing.T) {
 	assertServiceRecordCount(t, fixture.appointmentID, 1)
 	assertCurrentRecordCount(t, fixture.appointmentID, 0)
 	assertAppointmentVersion(t, fixture.appointmentID, "completed", 2)
+
+	// Voids recorded by the previous backend remain recoverable.
+	runLookupSQL(t, "UPDATE service_records SET voided_schedule_version = NULL WHERE appointment_id = $1", fixture.appointmentID)
+	if replay := readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, path, completionVoidInput("1"))); !reflect.DeepEqual(voided, replay) {
+		t.Fatalf("unexpected legacy replay: %+v", replay)
+	}
+}
+
+func TestCompletionVoidUsesTheCurrentVersionWhenTheClockMovesBackward(t *testing.T) {
+	fixture, completedAt := newCompletedFixture(t, commissionBody("percentage", "rate_basis_points", 1000))
+	voidPath := completionVoidPath(fixture.appointmentID)
+	statePath := operationalCorrectionPath(fixture.appointmentID)
+	fixture.clock.Store(completedAt.Add(time.Second).Unix())
+	readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, voidPath, completionVoidInput("1")))
+	readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, statePath, correctionInput("2", "no_show")))
+
+	newCompletedAt := completedAt.Add(-2 * time.Second)
+	fixture.clock.Store(newCompletedAt.Unix())
+	readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, statePath, map[string]any{
+		"version": "3", "target_state": "completed", "reason": "Cliente compareceu", "charged_amount_cents": 600, "payment_method": "cash",
+	}))
+	newVoidedAt := newCompletedAt.Add(time.Second)
+	fixture.clock.Store(newVoidedAt.Unix())
+	input := map[string]any{"version": "4", "reason": "Segundo lançamento incorreto"}
+	voided := readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, voidPath, input))
+	assertCompletion(t, voided, 600, 60, "cash", newCompletedAt)
+	if at := voided.Appointment.Completion.VoidedAt; at == nil || !at.Equal(newVoidedAt) || voided.Appointment.Version != "5" {
+		t.Fatalf("unexpected void: %+v", voided)
+	}
+	replay := readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, voidPath, input))
+	if !reflect.DeepEqual(voided, replay) {
+		t.Fatalf("unexpected replay: %+v", replay)
+	}
+	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, voidPath, completionVoidInput("4")), http.StatusConflict, "appointment_changed")
+	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, voidPath, completionVoidInput("1")), http.StatusConflict, "appointment_changed")
+	assertCurrentRecordCount(t, fixture.appointmentID, 0)
+	assertServiceRecordCount(t, fixture.appointmentID, 2)
 }
 
 func TestAgendaListsTheCurrentRecordAheadOfVoidedOnes(t *testing.T) {
@@ -122,7 +159,9 @@ func TestAgendaListsTheCurrentRecordAheadOfVoidedOnes(t *testing.T) {
 	assertListed(1000, false)
 	readAgendaStateUpdate(t, fixture.owner.request(t, http.MethodPost, completionVoidPath(fixture.appointmentID), completionVoidInput("1")))
 	expireAvailabilityTrialAt(t, fixture.pair, time.Now().Add(-time.Minute))
-	// Without a current record, the latest completion is shown.
+	assertListed(1000, true)
+	runLookupSQL(t, "UPDATE service_records SET voided_schedule_version = NULL WHERE appointment_id = $1", fixture.appointmentID)
+	// When only legacy voids exist, the latest completion is shown.
 	assertListed(800, true)
 	runLookupSQL(t, "UPDATE appointments SET state = 'canceled' WHERE id = $1", fixture.appointmentID)
 	response := fixture.owner.request(t, http.MethodGet, path, nil)

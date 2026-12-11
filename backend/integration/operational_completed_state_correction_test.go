@@ -39,14 +39,16 @@ func TestStateCorrectionMovesAnAppointmentInAndOutOfCompleted(t *testing.T) {
 	}
 	assertCurrentRecordCount(t, fixture.appointmentID, 0)
 	var reason, role string
+	var voidVersion, changeVersion int64
 	var voidedAt, changedAt time.Time
-	err := integrationPool.QueryRow(t.Context(), `SELECT r.void_reason, u.role, r.voided_at, c.changed_at
+	err := integrationPool.QueryRow(t.Context(), `SELECT r.void_reason, u.role, r.voided_at, c.changed_at, r.voided_schedule_version, c.new_schedule_version
 		FROM service_records r JOIN users u ON u.id = r.voided_by
 		JOIN appointment_state_changes c ON c.appointment_id = r.appointment_id AND c.previous_state = 'completed'
 			AND c.changed_by = r.voided_by AND c.reason = r.void_reason
-		WHERE r.appointment_id = $1`, fixture.appointmentID).Scan(&reason, &role, &voidedAt, &changedAt)
-	if err != nil || reason != "Estado conferido pelo proprietário" || role != "owner" || !voidedAt.Equal(leftAt) || !changedAt.Equal(leftAt) {
-		t.Fatalf("unexpected void: %q %s %s %s err=%v", reason, role, voidedAt, changedAt, err)
+		WHERE r.appointment_id = $1`, fixture.appointmentID).Scan(&reason, &role, &voidedAt, &changedAt, &voidVersion, &changeVersion)
+	if err != nil || reason != "Estado conferido pelo proprietário" || role != "owner" || !voidedAt.Equal(leftAt) || !changedAt.Equal(leftAt) ||
+		voidVersion != 2 || voidVersion != changeVersion {
+		t.Fatalf("unexpected void: %q %s %s %s voidVersion=%d changeVersion=%d err=%v", reason, role, voidedAt, changedAt, voidVersion, changeVersion, err)
 	}
 
 	// Returning to completed recognizes revenue now, under the commission now in force.

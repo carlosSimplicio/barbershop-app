@@ -175,6 +175,70 @@ func TestServiceRecordVoidSchemaKeepsOneCurrentRecord(t *testing.T) {
 	}
 }
 
+func TestServiceRecordVoidVersionMigrationPreservesLegacyVoids(t *testing.T) {
+	ctx := t.Context()
+	pool, database, directory := newMigrationTestDatabase(t, ctx)
+	const legacyVersion = 32
+	if err := goose.UpToContext(ctx, database, directory, legacyVersion); err != nil {
+		t.Fatal(err)
+	}
+	fixture := createAppointmentSchemaFixture(t, ctx, pool)
+	at := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
+	appointment, err := fixture.insert(ctx, db.New(pool), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func() uuid.UUID {
+		t.Helper()
+		var record uuid.UUID
+		err := pool.QueryRow(ctx, insertServiceRecordFixture+" RETURNING id", fixture.tenant, appointment,
+			fixture.professional, fixture.service, 1250, "pix", 1000, nil, 125, at, at, fixture.professional).Scan(&record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return record
+	}
+	legacy := insert()
+	if _, err := pool.Exec(ctx, voidServiceRecordFixture, legacy, at, fixture.professional, "Motivo legado"); err != nil {
+		t.Fatal(err)
+	}
+	migrate := func() {
+		t.Helper()
+		if err := goose.UpToContext(ctx, database, directory, legacyVersion+1); err != nil {
+			t.Fatal(err)
+		}
+		var version pgtype.Int8
+		var reason string
+		err := pool.QueryRow(ctx, "SELECT voided_schedule_version, void_reason FROM service_records WHERE id = $1", legacy).Scan(&version, &reason)
+		if err != nil || version.Valid || reason != "Motivo legado" {
+			t.Fatalf("legacy void changed: version=%v reason=%q err=%v", version, reason, err)
+		}
+	}
+	migrate()
+	if err := goose.DownToContext(ctx, database, directory, legacyVersion); err != nil {
+		t.Fatalf("rollback with only legacy voids: %v", err)
+	}
+	migrate()
+
+	setVersion := func(record uuid.UUID, version int64) error {
+		_, err := pool.Exec(ctx, "UPDATE service_records SET voided_schedule_version = $2 WHERE id = $1", record, version)
+		return err
+	}
+	current := insert()
+	assertAppointmentDatabaseError(t, setVersion(current, 2), "23514")
+	assertAppointmentDatabaseError(t, setVersion(legacy, 0), "23514")
+	if err := setVersion(legacy, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, voidServiceRecordFixture, current, at, fixture.professional, "Outro motivo"); err != nil {
+		t.Fatal(err)
+	}
+	assertAppointmentDatabaseError(t, setVersion(current, 2), "23505")
+	if err := goose.DownToContext(ctx, database, directory, legacyVersion); err == nil || !strings.Contains(err.Error(), "service record void versions exist") {
+		t.Fatalf("rollback did not protect the recorded void version: %v", err)
+	}
+}
+
 func TestServiceRecordCorrectionSchemaRefusesInconsistentData(t *testing.T) {
 	resetDatabase(t)
 	ctx := t.Context()

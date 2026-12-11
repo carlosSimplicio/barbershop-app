@@ -126,32 +126,6 @@ func (q *Queries) GetCurrentServiceRecord(ctx context.Context, arg GetCurrentSer
 	return i, err
 }
 
-const getLatestServiceRecordVoid = `-- name: GetLatestServiceRecordVoid :one
-SELECT voided_by, void_reason
-FROM service_records
-WHERE establishment_id = $1 AND appointment_id = $2
-  AND voided_at IS NOT NULL
-ORDER BY voided_at DESC, completed_at DESC, id DESC
-LIMIT 1
-`
-
-type GetLatestServiceRecordVoidParams struct {
-	EstablishmentID pgtype.UUID `json:"establishment_id"`
-	AppointmentID   pgtype.UUID `json:"appointment_id"`
-}
-
-type GetLatestServiceRecordVoidRow struct {
-	VoidedBy   pgtype.UUID `json:"voided_by"`
-	VoidReason pgtype.Text `json:"void_reason"`
-}
-
-func (q *Queries) GetLatestServiceRecordVoid(ctx context.Context, arg GetLatestServiceRecordVoidParams) (GetLatestServiceRecordVoidRow, error) {
-	row := q.db.QueryRow(ctx, getLatestServiceRecordVoid, arg.EstablishmentID, arg.AppointmentID)
-	var i GetLatestServiceRecordVoidRow
-	err := row.Scan(&i.VoidedBy, &i.VoidReason)
-	return i, err
-}
-
 const getServiceRecordCorrection = `-- name: GetServiceRecordCorrection :one
 SELECT corrected_by, reason, new_schedule_version, new_charged_amount_cents, new_payment_method
 FROM service_record_corrections
@@ -183,6 +157,35 @@ func (q *Queries) GetServiceRecordCorrection(ctx context.Context, arg GetService
 		&i.NewChargedAmountCents,
 		&i.NewPaymentMethod,
 	)
+	return i, err
+}
+
+const getServiceRecordVoidForVersion = `-- name: GetServiceRecordVoidForVersion :one
+SELECT voided_by, void_reason
+FROM service_records
+WHERE establishment_id = $1 AND appointment_id = $2
+  AND voided_at IS NOT NULL
+  AND (voided_schedule_version = $3::bigint OR voided_schedule_version IS NULL)
+ORDER BY voided_schedule_version DESC NULLS LAST, voided_at DESC, completed_at DESC, id DESC
+LIMIT 1
+`
+
+type GetServiceRecordVoidForVersionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ScheduleVersion int64       `json:"schedule_version"`
+}
+
+type GetServiceRecordVoidForVersionRow struct {
+	VoidedBy   pgtype.UUID `json:"voided_by"`
+	VoidReason pgtype.Text `json:"void_reason"`
+}
+
+// The timestamps are only used to preserve replay for voids recorded before versions were stored.
+func (q *Queries) GetServiceRecordVoidForVersion(ctx context.Context, arg GetServiceRecordVoidForVersionParams) (GetServiceRecordVoidForVersionRow, error) {
+	row := q.db.QueryRow(ctx, getServiceRecordVoidForVersion, arg.EstablishmentID, arg.AppointmentID, arg.ScheduleVersion)
+	var i GetServiceRecordVoidForVersionRow
+	err := row.Scan(&i.VoidedBy, &i.VoidReason)
 	return i, err
 }
 
@@ -234,17 +237,19 @@ func (q *Queries) InsertAppointmentServiceRecord(ctx context.Context, arg Insert
 
 const voidCurrentServiceRecord = `-- name: VoidCurrentServiceRecord :execrows
 UPDATE service_records
-SET voided_at = $1, voided_by = $2, void_reason = $3
-WHERE establishment_id = $4 AND appointment_id = $5
+SET voided_at = $1, voided_by = $2, void_reason = $3,
+    voided_schedule_version = $4::bigint
+WHERE establishment_id = $5 AND appointment_id = $6
   AND voided_at IS NULL
 `
 
 type VoidCurrentServiceRecordParams struct {
-	VoidedAt        pgtype.Timestamptz `json:"voided_at"`
-	VoidedBy        pgtype.UUID        `json:"voided_by"`
-	VoidReason      pgtype.Text        `json:"void_reason"`
-	EstablishmentID pgtype.UUID        `json:"establishment_id"`
-	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+	VoidedAt              pgtype.Timestamptz `json:"voided_at"`
+	VoidedBy              pgtype.UUID        `json:"voided_by"`
+	VoidReason            pgtype.Text        `json:"void_reason"`
+	VoidedScheduleVersion int64              `json:"voided_schedule_version"`
+	EstablishmentID       pgtype.UUID        `json:"establishment_id"`
+	AppointmentID         pgtype.UUID        `json:"appointment_id"`
 }
 
 func (q *Queries) VoidCurrentServiceRecord(ctx context.Context, arg VoidCurrentServiceRecordParams) (int64, error) {
@@ -252,6 +257,7 @@ func (q *Queries) VoidCurrentServiceRecord(ctx context.Context, arg VoidCurrentS
 		arg.VoidedAt,
 		arg.VoidedBy,
 		arg.VoidReason,
+		arg.VoidedScheduleVersion,
 		arg.EstablishmentID,
 		arg.AppointmentID,
 	)

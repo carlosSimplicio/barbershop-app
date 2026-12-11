@@ -61,14 +61,17 @@ WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.ar
 
 -- name: VoidCurrentServiceRecord :execrows
 UPDATE service_records
-SET voided_at = sqlc.arg(voided_at), voided_by = sqlc.arg(voided_by), void_reason = sqlc.arg(void_reason)
+SET voided_at = sqlc.arg(voided_at), voided_by = sqlc.arg(voided_by), void_reason = sqlc.arg(void_reason),
+    voided_schedule_version = sqlc.arg(voided_schedule_version)::bigint
 WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
   AND voided_at IS NULL;
 
--- name: GetLatestServiceRecordVoid :one
+-- name: GetServiceRecordVoidForVersion :one
 SELECT voided_by, void_reason
 FROM service_records
 WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
   AND voided_at IS NOT NULL
-ORDER BY voided_at DESC, completed_at DESC, id DESC
+  AND (voided_schedule_version = sqlc.arg(schedule_version)::bigint OR voided_schedule_version IS NULL)
+-- The timestamps are only used to preserve replay for voids recorded before versions were stored.
+ORDER BY voided_schedule_version DESC NULLS LAST, voided_at DESC, completed_at DESC, id DESC
 LIMIT 1;

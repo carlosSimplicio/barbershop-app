@@ -247,6 +247,7 @@ type ServiceRecord struct {
 	VoidedAt                  pgtype.Timestamptz `json:"voided_at"`
 	VoidedBy                  pgtype.UUID        `json:"voided_by"`
 	VoidReason                pgtype.Text        `json:"void_reason"`
+	VoidedScheduleVersion     pgtype.Int8        `json:"voided_schedule_version"`
 }
 
 type ServiceRecordCorrection struct {

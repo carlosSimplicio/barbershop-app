@@ -179,7 +179,7 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 	}
 	if reservation.State == "completed" {
 		// The record may already have been voided on its own, which keeps the original void details.
-		if _, err := voidCurrentServiceRecord(ctx, queries, tenant, actor, reservation.ID, reason.String, at); err != nil {
+		if _, err := voidCurrentServiceRecord(ctx, queries, tenant, actor, reservation, reason.String, at); err != nil {
 			return err
 		}
 	}

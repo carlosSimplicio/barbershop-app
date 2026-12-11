@@ -254,7 +254,9 @@ LEFT JOIN service_records AS record
       FROM service_records AS latest
       WHERE latest.establishment_id = reservation.establishment_id AND latest.appointment_id = reservation.id
         AND reservation.state = 'completed'
-      ORDER BY (latest.voided_at IS NULL) DESC, latest.completed_at DESC, latest.id DESC
+        AND (latest.voided_schedule_version = reservation.schedule_version OR latest.voided_schedule_version IS NULL)
+      ORDER BY (latest.voided_at IS NULL) DESC, latest.voided_schedule_version DESC NULLS LAST,
+               latest.completed_at DESC, latest.id DESC
       LIMIT 1
   )
 ORDER BY reservation.starts_at, reservation.id;
@@ -294,7 +296,9 @@ LEFT JOIN service_records AS record
       FROM service_records AS latest
       WHERE latest.establishment_id = appointment.establishment_id AND latest.appointment_id = appointment.id
         AND appointment.state = 'completed'
-      ORDER BY (latest.voided_at IS NULL) DESC, latest.completed_at DESC, latest.id DESC
+        AND (latest.voided_schedule_version = appointment.schedule_version OR latest.voided_schedule_version IS NULL)
+      ORDER BY (latest.voided_at IS NULL) DESC, latest.voided_schedule_version DESC NULLS LAST,
+               latest.completed_at DESC, latest.id DESC
       LIMIT 1
   )
 WHERE appointment.establishment_id = sqlc.arg(establishment_id)
