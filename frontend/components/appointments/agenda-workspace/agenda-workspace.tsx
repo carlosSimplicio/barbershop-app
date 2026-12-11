@@ -23,12 +23,14 @@ import {
   type AgendaQuery,
 } from "@/lib/appointments/agenda-api";
 import {
+  agendaPaymentMethods,
   agendaStates,
   agendaTimeFormatters,
   isAgendaPage,
   maximumTimerDelay,
 } from "@/lib/appointments/agenda-display";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
+import { formatOfferingPrice } from "@/lib/catalog/money";
 import {
   bookingLocalDate,
   isBookingDate,
@@ -389,6 +391,7 @@ export function AgendaWorkspace({
     if (!formatters || !page) return null;
     const start = new Date(item.starts_at);
     const end = new Date(item.ends_at);
+    const { completion } = item;
     const started = clock !== undefined && start.getTime() <= clock;
     const crossesDate =
       formatters.civilDate.format(start) !== formatters.civilDate.format(end);
@@ -530,6 +533,20 @@ export function AgendaWorkspace({
             {formatters.time.format(end)}
           </time>
         </span>
+        {completion ? (
+          <>
+            <span>
+              Valor: {formatOfferingPrice(completion.charged_amount_cents)}
+              {completion.payment_method
+                ? ` · ${agendaPaymentMethods[completion.payment_method]}`
+                : ""}
+            </span>
+            <span>
+              Comissão:{" "}
+              {formatOfferingPrice(completion.commission_amount_cents)}
+            </span>
+          </>
+        ) : null}
       </RecordSummary>
     );
   }

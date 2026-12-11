@@ -10,6 +10,7 @@ import {
 } from "@/lib/establishment/public-booking";
 import type {
   AgendaAppointment,
+  AgendaCompletion,
   AgendaPage,
   AgendaPaymentMethod,
   AgendaQuery,
@@ -90,7 +91,19 @@ export function isAgendaAppointment(
     typeof value.state === "string" &&
     Object.hasOwn(agendaStates, value.state) &&
     (value.price_cents === undefined || isAgendaAmount(value.price_cents)) &&
+    (value.completion === undefined || isAgendaCompletion(value.completion)) &&
     isBookingSlot(value)
+  );
+}
+
+function isAgendaCompletion(value: unknown): value is AgendaCompletion {
+  return (
+    isRecord(value) &&
+    isAgendaAmount(value.charged_amount_cents) &&
+    isAgendaAmount(value.commission_amount_cents) &&
+    (value.payment_method === undefined ||
+      isAgendaPaymentMethod(value.payment_method)) &&
+    isBookingInstant(value.completed_at)
   );
 }
 

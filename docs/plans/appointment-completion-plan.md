@@ -4,7 +4,7 @@ Proprietários e profissionais concluem agendamentos `scheduled` pela Agenda, re
 
 Esta entrega abre a fase 7. Ficam para as próximas entregas: ajuste de valor, correção da forma de pagamento, anulação, correções de estado que envolvam `completed`, atendimento sem agendamento e visões financeiras. Até lá, uma conclusão feita por engano não pode ser desfeita pela interface.
 
-**Decisões confirmadas pelo usuário, ainda ausentes dos documentos:**
+**Decisões confirmadas pelo usuário e registradas em `docs/product.md` nesta entrega:**
 
 - **D1:** a conclusão é permitida a partir do início previsto, pelo horário do servidor, como em `no_show`.
 - **D2:** nesta entrega, todos concluem pelo valor registrado no agendamento. O ajuste pelo proprietário fica para a entrega de correções auditadas.

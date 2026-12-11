@@ -202,6 +202,8 @@ test("conclui um atendimento pago e preserva a forma escolhida após uma falha",
   ]);
   fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
   expect(screen.getByText("Concluído")).toBeVisible();
+  expect(screen.getByText(/R\$\s12,00 · Cartão/)).toBeVisible();
+  expect(screen.getByText(/Comissão: R\$\s0,00/)).toBeVisible();
   expect(screen.queryByRole("button", completeAction)).not.toBeInTheDocument();
 });
 
@@ -290,6 +292,97 @@ test("mantém a lista e não oferece conclusão quando a API anterior omite o pr
     await screen.findByRole("button", { name: /Não compareceu/ }),
   ).toBeVisible();
   expect(screen.queryByRole("button", completeAction)).not.toBeInTheDocument();
+});
+
+const completedAppointment = {
+  ...appointment,
+  price_cents: 4590,
+  state: "completed",
+  version: "2",
+  completion: {
+    charged_amount_cents: 4590,
+    payment_method: "cash",
+    commission_amount_cents: 1148,
+    completed_at: `${date}T12:30:00Z`,
+  },
+};
+
+test.each([
+  { role: "proprietário", owner: true, canWrite: true },
+  { role: "profissional", owner: false, canWrite: true },
+  {
+    role: "profissional em modo somente leitura",
+    owner: false,
+    canWrite: false,
+  },
+])(
+  "mostra valor, pagamento e comissão da reserva concluída ao $role",
+  async ({ owner, canWrite }) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).startsWith("/api/v1/appointments?")
+        ? json({
+            ...startedAgenda,
+            can_write: canWrite,
+            appointments: [
+              completedAppointment,
+              { ...appointment, id: "scheduled", client_name: "Outro cliente" },
+            ],
+          })
+        : json(refusal("internal_error"), 503),
+    );
+    render(
+      <AgendaWorkspace
+        owner={owner}
+        professionalId={owner ? undefined : "professional"}
+      />,
+    );
+    expect(await screen.findByText(/R\$\s45,90 · Dinheiro/)).toBeVisible();
+    expect(screen.getByText(/Comissão: R\$\s11,48/)).toBeVisible();
+    // Only the completed reservation shows financial data.
+    expect(screen.getAllByText(/R\$/)).toHaveLength(2);
+    expect(
+      screen
+        .getAllByRole("button", { name: /Cliente fictício/ })
+        .map((button) => button.textContent),
+    ).toEqual(["Histórico"]);
+  },
+);
+
+test("mostra valores zerados sem forma de pagamento no atendimento gratuito", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({
+      ...startedAgenda,
+      appointments: [completedBooking(0).appointment],
+    }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(await screen.findByText(/^Valor: R\$\s0,00$/)).toBeVisible();
+  expect(screen.getByText(/^Comissão: R\$\s0,00$/)).toBeVisible();
+  expect(screen.queryByText(/Pix|Cartão|Dinheiro/)).not.toBeInTheDocument();
+});
+
+test.each([
+  { charged_amount_cents: 10.5 },
+  { commission_amount_cents: -1 },
+  { payment_method: "check" },
+  { completed_at: "ontem" },
+])("recusa dados financeiros fora do contrato: %o", async (invalid) => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({
+      ...startedAgenda,
+      appointments: [
+        {
+          ...completedAppointment,
+          completion: { ...completedAppointment.completion, ...invalid },
+        },
+      ],
+    }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(
+    await screen.findByRole("button", { name: "Tentar novamente" }),
+  ).toBeVisible();
+  expect(screen.queryByText("Cliente fictício")).not.toBeInTheDocument();
 });
 
 test("mantém a reserva iniciada consultável sem liberar o registro de falta em modo somente leitura", async () => {

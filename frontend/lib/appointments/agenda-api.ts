@@ -19,6 +19,8 @@ export type AgendaPage = Omit<AgendaResponse, "as_of" | "appointments"> & {
   as_of?: AgendaResponse["as_of"];
   appointments: AgendaAppointment[];
 };
+export type AgendaCompletion =
+  components["schemas"]["OperationalAgendaCompletion"];
 export type AgendaPaymentMethod =
   components["schemas"]["OperationalAgendaPaymentMethod"];
 export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];
