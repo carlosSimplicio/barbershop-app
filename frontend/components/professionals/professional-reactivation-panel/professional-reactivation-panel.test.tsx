@@ -52,9 +52,12 @@ test("apresenta erro local de senha e foca o campo após a resposta", async () =
       screen.getByLabelText("Senha temporária para reativação"),
     ).toHaveAttribute("aria-invalid", "true"),
   );
-  expect(
-    screen.getByLabelText("Senha temporária para reativação"),
-  ).toHaveFocus();
+  // Focus moves in an effect that can run after the error is already in the DOM.
+  await waitFor(() =>
+    expect(
+      screen.getByLabelText("Senha temporária para reativação"),
+    ).toHaveFocus(),
+  );
   expect(screen.queryByText("privado")).not.toBeInTheDocument();
 });
 test("recurso ausente limpa senha e permite fechar sem repetir envio", async () => {
