@@ -19,10 +19,7 @@ type agendaCompletionVoid struct {
 }
 
 func (service *AgendaService) voidCompletion(ctx context.Context, principal auth.Principal, input agendaCompletionVoid) (agendaBookingConfirmation, error) {
-	if principal.Role != "owner" {
-		return agendaBookingConfirmation{}, errAgendaForbidden
-	}
-	scope, err := agendaWriteScope(principal)
+	scope, err := ownerWriteScope(principal)
 	if err != nil {
 		return agendaBookingConfirmation{}, err
 	}

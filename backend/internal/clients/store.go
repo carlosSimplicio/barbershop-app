@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// FindOrCreate uses the caller's Read Committed transaction when creating a reservation.
+// FindOrCreate uses the caller's Read Committed transaction when creating a reservation or walk-in.
 func FindOrCreate(ctx context.Context, queries *db.Queries, establishmentID pgtype.UUID, identity Identity) (pgtype.UUID, error) {
 	id, err := queries.InsertClientIfAbsent(ctx, db.InsertClientIfAbsentParams{
 		EstablishmentID: establishmentID,

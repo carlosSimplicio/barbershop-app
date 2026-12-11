@@ -205,10 +205,11 @@ WHERE id = sqlc.arg(user_id) AND establishment_id = sqlc.arg(establishment_id) A
 FOR SHARE;
 
 -- name: ListOperationalAgenda :many
-WITH day_appointments AS NOT MATERIALIZED (
+WITH day_entries AS NOT MATERIALIZED (
     SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
-           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version,
-           appointment.price_cents
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state,
+           appointment.schedule_version AS version, appointment.price_cents,
+           false AS is_walk_in, NULL::timestamptz AS registered_at
     FROM appointments AS appointment
     WHERE appointment.establishment_id = sqlc.arg(establishment_id)
       AND (sqlc.narg(professional_id)::uuid IS NULL OR appointment.professional_id = sqlc.narg(professional_id))
@@ -216,50 +217,63 @@ WITH day_appointments AS NOT MATERIALIZED (
       AND appointment.starts_at >= ((sqlc.arg(local_date)::date - 1)::timestamp AT TIME ZONE 'UTC')
       AND appointment.starts_at < ((sqlc.arg(local_date)::date + 2)::timestamp AT TIME ZONE 'UTC')
       AND (appointment.starts_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(local_date)::date
+
+    UNION ALL
+
+    SELECT walk_in.id, walk_in.establishment_id, walk_in.professional_id, walk_in.service_id,
+           walk_in.client_id, walk_in.occurred_at, NULL, 'completed',
+           walk_in.walk_in_version, walk_in.service_price_cents, true, walk_in.registered_at
+    FROM service_records AS walk_in
+    WHERE walk_in.establishment_id = sqlc.arg(establishment_id)
+      AND walk_in.appointment_id IS NULL
+      AND (sqlc.narg(professional_id)::uuid IS NULL OR walk_in.professional_id = sqlc.narg(professional_id))
+      AND walk_in.occurred_at >= ((sqlc.arg(local_date)::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND walk_in.occurred_at < ((sqlc.arg(local_date)::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (walk_in.occurred_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(local_date)::date
 ), requested_page AS MATERIALIZED (
     -- Locate within the same filtered order used by the daily list, including tied starts.
     SELECT COALESCE((
         SELECT ((SELECT count(*)
-                 FROM day_appointments AS preceding
+                 FROM day_entries AS preceding
                  WHERE (preceding.starts_at, preceding.id) < (target.starts_at, target.id))
                 / sqlc.arg(page_limit)::integer * sqlc.arg(page_limit)::integer)::integer
-        FROM day_appointments AS target
-        WHERE target.id = sqlc.narg(appointment_id)::uuid
+        FROM day_entries AS target
+        WHERE target.id = sqlc.narg(appointment_id)::uuid AND NOT target.is_walk_in
     ), sqlc.arg(page_offset)::integer)::integer AS page_offset
 )
-SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+SELECT entry.id, entry.professional_id, entry.service_id, client.name AS client_name,
        professional.name AS professional_name, service.name AS service_name,
-       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
-       reservation.price_cents, record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at, record.voided_at,
+       entry.starts_at, entry.ends_at, entry.state, entry.version, entry.price_cents, entry.is_walk_in, entry.registered_at,
+       record.charged_amount_cents, record.payment_method, record.commission_amount_cents, record.completed_at, record.voided_at,
        requested_page.page_offset
 FROM (
-    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version,
-           price_cents
-    FROM day_appointments
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, version,
+           price_cents, is_walk_in, registered_at
+    FROM day_entries
     ORDER BY starts_at, id
     LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
-) AS reservation
+) AS entry
 CROSS JOIN requested_page
-JOIN clients AS client
-  ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
+LEFT JOIN clients AS client
+  ON (client.id, client.establishment_id) = (entry.client_id, entry.establishment_id)
 JOIN services AS service
-  ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
+  ON (service.id, service.establishment_id) = (entry.service_id, entry.establishment_id)
 JOIN professionals AS professional
-  ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+  ON (professional.user_id, professional.establishment_id) = (entry.professional_id, entry.establishment_id)
 LEFT JOIN service_records AS record
-  ON record.establishment_id = reservation.establishment_id
+  ON record.establishment_id = entry.establishment_id
   -- Earlier voided records stay out, so each appointment is listed once.
-  AND record.id = (
+  AND record.id = CASE WHEN entry.is_walk_in THEN entry.id ELSE (
       SELECT latest.id
       FROM service_records AS latest
-      WHERE latest.establishment_id = reservation.establishment_id AND latest.appointment_id = reservation.id
-        AND reservation.state = 'completed'
-        AND (latest.voided_schedule_version = reservation.schedule_version OR latest.voided_schedule_version IS NULL)
+      WHERE latest.establishment_id = entry.establishment_id AND latest.appointment_id = entry.id
+        AND entry.state = 'completed'
+        AND (latest.voided_schedule_version = entry.version OR latest.voided_schedule_version IS NULL)
       ORDER BY (latest.voided_at IS NULL) DESC, latest.voided_schedule_version DESC NULLS LAST,
                latest.completed_at DESC, latest.id DESC
       LIMIT 1
-  )
-ORDER BY reservation.starts_at, reservation.id;
+  ) END
+ORDER BY entry.starts_at, entry.id;
 
 -- name: GetAgendaReservation :one
 SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version

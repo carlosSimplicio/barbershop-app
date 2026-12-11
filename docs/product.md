@@ -245,15 +245,23 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - O fechamento do próprio atendimento pelo profissional não é edição financeira direta: ele registra a forma de pagamento e gera receita e comissão como parte do caso de uso de conclusão, sem permissão para alterar o valor.
 - Faturamento considera apenas atendimentos concluídos. Agendamentos marcados, cancelados e `no_show` não entram.
 - Reconheça a receita quando o atendimento for concluído e seu pagamento registrado.
+- Em atendimento sem agendamento, reconheça receita e comissão na data em que ele ocorreu, mesmo quando o proprietário o registrar depois.
 - Permita registrar atendimento sem agendamento para encaixe ou chegada espontânea.
 - Esse registro contém exatamente um serviço e, no mínimo, profissional, valor e data; entra como concluído. Exija forma de pagamento somente quando o valor for maior que zero.
 - Não exija nome nem telefone do cliente em atendimentos sem agendamento; permita registrá-los sem cliente identificado.
+- Quando o cliente for identificado em um atendimento sem agendamento, exija nome e telefone juntos. Um telefone já cadastrado vincula o cliente existente e preserva seu nome.
 - O proprietário pode registrar esse atendimento para qualquer profissional do estabelecimento; o profissional pode registrá-lo somente para si próprio.
-- O atendimento sem agendamento exige uma associação ativa entre o profissional e o serviço; o proprietário deve criá-la antes do lançamento quando ela não existir.
-- Quando o profissional registrar o próprio atendimento, use o preço atual do serviço e não permita que ele altere o valor. Ajustes de valor continuam exclusivos do proprietário.
-- O proprietário pode informar a data e hora atual ou passada do atendimento; o profissional só pode registrar atendimentos ocorridos no dia atual do estabelecimento.
+- O atendimento sem agendamento exige uma associação ativa entre o profissional e o serviço; o proprietário deve criá-la antes do lançamento quando ela não existir. Profissional e serviço também precisam estar ativos no momento do registro, mesmo para data passada.
+- Quando o profissional registrar o próprio atendimento, use o preço atual do serviço e não permita que ele altere o valor. Ajustes de valor continuam exclusivos do proprietário e, no registro, não exigem justificativa.
+- O preço de referência e a regra de comissão de um atendimento sem agendamento são os vigentes no momento do registro, inclusive para data passada. Se o preço mudar antes da confirmação, informe o valor vigente e peça nova confirmação.
+- O atendimento sem agendamento não ocupa horário nem exige jornada, ausência de bloqueio ou horário livre.
+- A Agenda lista os atendimentos sem agendamento do dia em ordem cronológica com as reservas. O proprietário consulta todos e o profissional, somente os próprios, inclusive em modo somente leitura.
+- Na Agenda, “Registrar atendimento” pede serviço, profissional quando aplicável, horário, forma de pagamento e cliente opcional. O profissional escolhe o dia entre hoje e ontem e informa a hora. O valor acompanha o preço do serviço até o proprietário editá-lo. Uma falha temporária preserva o rascunho, inclusive depois de fechar e reabrir a modal, e repeti-lo com os mesmos dados não duplica o registro. Em um registro válido, o proprietário usa “Corrigir valor”, “Anular” e “Histórico”. O profissional usa somente “Histórico”.
+- O proprietário pode informar a data e hora atual ou passada do atendimento; o profissional só pode registrar atendimentos ocorridos hoje ou ontem, pelo dia civil do estabelecimento, para lançar ao fim do expediente os atendimentos da véspera.
 - Rejeite datas futuras. Persista separadamente quando o atendimento ocorreu e quando e por quem o lançamento foi criado.
 - Somente o proprietário pode anular um atendimento concluído ou sem agendamento registrado por engano.
+- O proprietário pode corrigir valor e forma de pagamento de um atendimento sem agendamento, com justificativa e a regra de comissão gravada no registro, inclusive depois de desativar o profissional ou o serviço. Serviço, profissional, horário e cliente não são corrigidos. Nesses casos, o proprietário anula e registra novamente. A anulação é definitiva.
+- O histórico de um atendimento sem agendamento mostra quem o registrou e quando, as correções e a anulação. O profissional consulta somente os próprios e não corrige nem anula.
 - A anulação exige justificativa e preserva autor, data e dados originais para auditoria; não exclua nem sobrescreva o registro.
 - Receita e comissão anuladas deixam de compor os indicadores financeiros.
 - A anulação financeira não adiciona outro estado ao agendamento: mantenha os quatro estados definidos e represente a reversão com metadados próprios do atendimento ou lançamento.

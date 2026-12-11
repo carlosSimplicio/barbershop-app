@@ -10,14 +10,12 @@ import {
   Feedback,
   Modal,
   ModalActions,
-  SelectField,
   TextField,
 } from "@/components/ui";
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import {
   createAgendaBooking,
   getAgendaAvailability,
-  listAgendaOptions,
   rescheduleAgendaBooking,
   type AgendaAppointment,
   type AgendaAvailability,
@@ -25,7 +23,7 @@ import {
   type AgendaTarget,
 } from "@/lib/appointments/agenda-api";
 import {
-  agendaTimeFormatters,
+  agendaInstantLabel,
   isAgendaAppointment,
   isAgendaTimeZone,
 } from "@/lib/appointments/agenda-display";
@@ -33,14 +31,14 @@ import { formatOfferingPrice } from "@/lib/catalog/money";
 import { isBookingTerms } from "@/lib/establishment/public-booking-api";
 import {
   isBookingDate,
-  isBookingOptions,
   isBookingPhoneComplete,
   isBookingSlot,
   isRecord,
-  type BookingOptions,
 } from "@/lib/establishment/public-booking";
 
+import { AgendaOfferingFields } from "./agenda-offering-fields";
 import styles from "./agenda-workspace.module.css";
+import { useAgendaOptions } from "./use-agenda-options";
 
 type BookingModalProps = {
   date: string;
@@ -80,8 +78,7 @@ export function AgendaBookingModal({
     professionalId: professionalId ?? origin?.professional_id ?? "",
     date,
   });
-  const [options, setOptions] = useState<BookingOptions | null>();
-  const [optionsReload, setOptionsReload] = useState(0);
+  const { options, reloadOptions } = useAgendaOptions(onSessionRefused);
   const [slotRead, setSlotRead] = useState<AvailabilityRead>();
   const [startsAt, setStartsAt] = useState("");
   const [name, setName] = useState("");
@@ -117,34 +114,6 @@ export function AgendaBookingModal({
   const genericFailure = origin
     ? "Não foi possível reagendar."
     : "Não foi possível confirmar o agendamento.";
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void listAgendaOptions(controller.signal)
-      .then((response) => {
-        if (controller.signal.aborted) return;
-        if (
-          response.status === 401 ||
-          (response.state === "error" &&
-            response.error.code === "password_change_required")
-        ) {
-          sessionRefused(response.status !== 401);
-          return;
-        }
-        setOptions(
-          response.state === "success" &&
-            response.status === 200 &&
-            isBookingOptions(response.data) &&
-            isAgendaTimeZone(response.data.time_zone)
-            ? response.data
-            : null,
-        );
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setOptions(null);
-      });
-    return () => controller.abort();
-  }, [optionsReload]);
 
   useEffect(() => {
     if (!validTarget || !canWrite || !options || confirmed || stale) return;
@@ -211,8 +180,7 @@ export function AgendaBookingModal({
       professionalId: professionalId ?? "",
       serviceId: "",
     });
-    setOptions(undefined);
-    setOptionsReload((value) => value + 1);
+    reloadOptions();
     setFailure({
       message: "As opções mudaram. Escolha o serviço e o horário novamente.",
       warning: true,
@@ -364,7 +332,7 @@ export function AgendaBookingModal({
       title={origin ? "Reagendar agendamento" : "Novo agendamento"}
       description={
         origin
-          ? `${origin.client_name} · ${origin.service_name} · ${bookingStartLabel(origin.starts_at, initialTimeZone)}`
+          ? `${origin.client_name} · ${origin.service_name} · ${agendaInstantLabel(origin.starts_at, initialTimeZone)}`
           : undefined
       }
       onClose={close}
@@ -404,80 +372,15 @@ export function AgendaBookingModal({
           onSubmit={(event) => void submit(event)}
           className={styles.bookingForm}
         >
-          {options === undefined ? (
-            <p role="status">Carregando opções…</p>
-          ) : null}
-          {options === null ? (
-            <Feedback
-              variant="error"
-              title="Não foi possível carregar as opções"
-              action={
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setOptions(undefined);
-                    setOptionsReload((value) => value + 1);
-                  }}
-                >
-                  Tentar novamente
-                </Button>
-              }
-            >
-              Verifique sua conexão e tente novamente.
-            </Feedback>
-          ) : null}
-          {options?.services.length === 0 ? (
-            <p role="status">Nenhum serviço disponível para agendar.</p>
-          ) : null}
-          <SelectField
-            label="Serviço"
-            value={target.serviceId}
-            disabled={disabled || !options?.services.length}
-            onChange={(event) => {
-              const serviceId = event.currentTarget.value;
-              const service = options?.services.find(
-                (item) => item.id === serviceId,
-              );
-              updateTarget({
-                ...target,
-                serviceId,
-                professionalId:
-                  professionalId ??
-                  (service?.professionals.some(
-                    (item) => item.id === target.professionalId,
-                  )
-                    ? target.professionalId
-                    : ""),
-              });
-            }}
-          >
-            <option value="">Selecione um serviço</option>
-            {options?.services.map((service) => (
-              <option key={service.id} value={service.id}>
-                {service.name}
-              </option>
-            ))}
-          </SelectField>
-          {!professionalId ? (
-            <SelectField
-              label="Profissional"
-              value={target.professionalId}
-              disabled={disabled || !option}
-              onChange={(event) =>
-                updateTarget({
-                  ...target,
-                  professionalId: event.currentTarget.value,
-                })
-              }
-            >
-              <option value="">Selecione um profissional</option>
-              {option?.professionals.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </SelectField>
-          ) : null}
+          <AgendaOfferingFields
+            options={options}
+            target={target}
+            professionalId={professionalId}
+            disabled={disabled}
+            emptyMessage="Nenhum serviço disponível para agendar."
+            onChange={(offering) => updateTarget({ ...target, ...offering })}
+            onReload={reloadOptions}
+          />
           <TextField
             label="Data do agendamento"
             type="date"
@@ -598,15 +501,9 @@ function ConfirmedTime({ booking }: { booking: AgendaBooking }) {
   return (
     <p>
       <time dateTime={booking.appointment.starts_at}>
-        {bookingStartLabel(booking.appointment.starts_at, booking.time_zone)}
+        {agendaInstantLabel(booking.appointment.starts_at, booking.time_zone)}
       </time>{" "}
       no fuso {booking.time_zone}.
     </p>
   );
-}
-
-function bookingStartLabel(startsAt: string, timeZone: string) {
-  const { civilDate, time } = agendaTimeFormatters(timeZone);
-  const start = new Date(startsAt);
-  return `${civilDate.format(start)} às ${time.format(start)}`;
 }

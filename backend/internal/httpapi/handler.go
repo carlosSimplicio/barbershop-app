@@ -161,6 +161,22 @@ func (handler *Handler) GetOperationalAgendaAlerts(httpContext *gin.Context, par
 	handler.agenda.GetAlerts(httpContext, parameters)
 }
 
+func (handler *Handler) PostWalkIn(httpContext *gin.Context) {
+	handler.agenda.PostWalkIn(httpContext)
+}
+
+func (handler *Handler) PostWalkInCorrection(httpContext *gin.Context, walkInID uuid.UUID) {
+	handler.agenda.PostWalkInCorrection(httpContext, walkInID)
+}
+
+func (handler *Handler) PostWalkInVoid(httpContext *gin.Context, walkInID uuid.UUID) {
+	handler.agenda.PostWalkInVoid(httpContext, walkInID)
+}
+
+func (handler *Handler) GetWalkInHistory(httpContext *gin.Context, walkInID uuid.UUID, parameters api.GetWalkInHistoryParams) {
+	handler.agenda.GetWalkInHistory(httpContext, walkInID, parameters)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }

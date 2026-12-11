@@ -61,18 +61,7 @@ func (store *PostgresStore) createAgendaAppointment(ctx context.Context, scope a
 		queries := db.New(tx)
 		accessStore := entitlements.NewPostgresStore(tx)
 		tenant, professional := dbUUID(scope.Tenant), dbUUID(input.ProfessionalID)
-		// Preserve the scheduling lock order shared by public reservations, work periods and blocks.
-		account, err := queries.LockProfessionalUser(ctx, db.LockProfessionalUserParams{EstablishmentID: tenant, ID: professional})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrBookingNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := validateAgendaWriteActor(ctx, queries, tenant, scope, account); err != nil {
-			return err
-		}
-		establishment, err := queries.LockEstablishmentOperationalWrite(ctx, tenant)
+		account, establishment, err := lockAgendaWriteScope(ctx, queries, scope, tenant, professional)
 		if err != nil {
 			return err
 		}
@@ -101,6 +90,22 @@ func (store *PostgresStore) createAgendaAppointment(ctx context.Context, scope a
 		return requireWrite(ctx, scope.Tenant.String(), accessStore)
 	})
 	return result, err
+}
+
+// lockAgendaWriteScope preserves the scheduling lock order shared by public reservations, work periods and blocks.
+func lockAgendaWriteScope(ctx context.Context, queries *db.Queries, scope agendaBookingScope, tenant, professional pgtype.UUID) (db.LockProfessionalUserRow, db.LockEstablishmentOperationalWriteRow, error) {
+	account, err := queries.LockProfessionalUser(ctx, db.LockProfessionalUserParams{EstablishmentID: tenant, ID: professional})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return account, db.LockEstablishmentOperationalWriteRow{}, ErrBookingNotFound
+	}
+	if err != nil {
+		return account, db.LockEstablishmentOperationalWriteRow{}, err
+	}
+	if err := validateAgendaWriteActor(ctx, queries, tenant, scope, account); err != nil {
+		return account, db.LockEstablishmentOperationalWriteRow{}, err
+	}
+	establishment, err := queries.LockEstablishmentOperationalWrite(ctx, tenant)
+	return account, establishment, err
 }
 
 // Recheck credentials after the professional locks and before locking the establishment.

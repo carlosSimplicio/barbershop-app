@@ -298,7 +298,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Informar elegibilidade de escrita pelo componente central de direitos e permitir alteração futura do fuso somente antes do primeiro dado operacional.
 - [x] Permitir alteração do fuso enquanto o marcador operacional estiver ausente; a primeira criação de bloqueio fixa o fuso na mesma transação.
 - [x] Integrar o marcador operacional à primeira criação de agendamento público.
-- [ ] Integrar o marcador operacional ao primeiro lançamento financeiro.
+- [x] Integrar o marcador operacional ao atendimento sem agendamento.
+- [ ] Integrar o marcador operacional às despesas.
 - [x] Configurar pela API antecedência mínima e prazo de alteração em minutos não negativos, horizonte futuro em dias positivos e ausência/`null` como ausência de restrição.
 - [x] Aplicar os limites de antecedência e horizonte na criação pública.
 - [x] Aplicar os limites configurados no cancelamento e reagendamento de clientes.
@@ -454,6 +455,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
 - [x] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
 - [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
+- [x] Listar no mesmo dia reservas e atendimentos sem agendamento, com registro, correção de valor, anulação e histórico conforme o papel.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um profissional.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um serviço.
 - [x] Alertar o proprietário sobre agendamentos futuros ligados a serviço ou profissional desativado e abrir a página da reserva selecionada.
@@ -475,13 +477,13 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Reconhecer receita pelo regime de caixa somente em atendimento concluído e válido.
 - [x] Permitir somente ao proprietário ajustar o valor antes ou depois da conclusão.
 - [x] Ao corrigir valor concluído, recalcular comissão com a regra registrada na conclusão.
-- [ ] Implementar atendimento sem agendamento com um serviço, profissional, valor, data e forma de pagamento quando aplicável.
-- [ ] Permitir atendimento avulso sem nome nem telefone do cliente.
-- [ ] Exigir associação ativa entre profissional e serviço no atendimento avulso.
-- [ ] Permitir ao proprietário registrar atendimento avulso atual ou passado para qualquer profissional.
-- [ ] Permitir ao profissional registrar atendimento avulso apenas para si e no dia atual, usando o preço do serviço.
-- [ ] Rejeitar atendimento avulso futuro.
-- [ ] Persistir separadamente ocorrência, criação e autor do lançamento.
+- [x] Implementar atendimento sem agendamento com um serviço, profissional, valor, data e forma de pagamento quando aplicável.
+- [x] Permitir atendimento avulso sem nome nem telefone do cliente.
+- [x] Exigir associação ativa entre profissional e serviço no atendimento avulso.
+- [x] Permitir ao proprietário registrar atendimento avulso atual ou passado para qualquer profissional.
+- [x] Permitir ao profissional registrar atendimento avulso apenas para si, hoje ou ontem, usando o preço do serviço.
+- [x] Rejeitar atendimento avulso futuro.
+- [x] Persistir separadamente ocorrência, criação e autor do lançamento.
 - [x] Permitir somente ao proprietário anular atendimento lançado por engano, com justificativa e auditoria.
 - [ ] Excluir receita e comissão anuladas dos totais sem apagar registros ou representar reembolso.
 

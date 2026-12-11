@@ -1,8 +1,15 @@
 type LocalMinute = { value: string; offset: string };
 
+/** A local date and time with the instants that it can represent in the zone. */
+export type LocalTime = {
+  value: string;
+  options: string[];
+  timestamp: string | undefined;
+};
+
 const millisecondsPerDay = 24 * 60 * 60 * 1000;
 
-export function scheduleBlockTimeFormatter(timeZone: string) {
+export function localTimeFormatter(timeZone: string) {
   return new Intl.DateTimeFormat("en-CA-u-ca-iso8601-nu-latn", {
     timeZone,
     year: "numeric",
@@ -28,15 +35,12 @@ function localMinuteAt(
   };
 }
 
-export function scheduleBlockTimeDraft(
-  timestamp: string,
-  formatter: Intl.DateTimeFormat,
-) {
+function localTimeValue(timestamp: string, formatter: Intl.DateTimeFormat) {
   const time = localMinuteAt(Date.parse(timestamp), formatter);
   return { value: time.value, preferred: `${time.value}:00${time.offset}` };
 }
 
-export function scheduleBlockTimeOptions(
+export function localTimeOptions(
   value: string,
   formatter: Intl.DateTimeFormat,
 ) {
@@ -65,4 +69,25 @@ export function scheduleBlockTimeOptions(
       );
     })
     .sort((left, right) => Date.parse(left) - Date.parse(right));
+}
+
+/** Keeps the preferred instant when the clock repeats the informed minute. */
+export function resolveLocalTime(
+  value: string,
+  formatter: Intl.DateTimeFormat,
+  preferred?: string,
+): LocalTime {
+  const options = localTimeOptions(value, formatter);
+  const timestamp =
+    preferred && options.includes(preferred) ? preferred : options[0];
+  return { value, options, timestamp };
+}
+
+export function localTimeAt(
+  timestamp: string | undefined,
+  formatter: Intl.DateTimeFormat,
+): LocalTime {
+  if (!timestamp) return { value: "", options: [], timestamp: undefined };
+  const { value, preferred } = localTimeValue(timestamp, formatter);
+  return resolveLocalTime(value, formatter, preferred);
 }

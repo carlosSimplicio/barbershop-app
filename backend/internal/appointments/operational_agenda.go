@@ -57,6 +57,7 @@ type agendaPage struct {
 	AsOf         time.Time
 	Offset       int
 	Appointments []agendaAppointment
+	WalkIns      []walkIn // Shares one page and one order with Appointments.
 	HasMore      bool
 	CanWrite     bool
 }
@@ -70,6 +71,10 @@ type agendaStore interface {
 	readAgendaOptions(context.Context, uuid.UUID, uuid.NullUUID) (BookingOptions, error)
 	readAgendaAvailability(context.Context, uuid.UUID, uuid.NullUUID, agendaAvailabilityQuery, func() time.Time) (ReschedulingAvailability, error)
 	createAgendaAppointment(context.Context, agendaBookingScope, CreateInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
+	correctWalkIn(context.Context, agendaBookingScope, agendaCompletionCorrection, func() time.Time, agendaWriteCheck) (walkInConfirmation, error)
+	voidWalkIn(context.Context, agendaBookingScope, agendaCompletionVoid, func() time.Time, agendaWriteCheck) (walkInConfirmation, error)
+	readWalkInHistory(context.Context, uuid.UUID, uuid.NullUUID, uuid.UUID, int, int) (agendaHistoryPage, error)
+	createWalkIn(context.Context, agendaBookingScope, walkInInput, []byte, func() time.Time, agendaWriteCheck) (walkInConfirmation, error)
 	rescheduleAgendaAppointment(context.Context, agendaBookingScope, ReschedulingInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	changeAgendaState(context.Context, agendaBookingScope, agendaStateChange, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	voidAgendaCompletion(context.Context, agendaBookingScope, agendaCompletionVoid, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)

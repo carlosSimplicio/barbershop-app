@@ -61,8 +61,12 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 	for _, item := range page.Appointments {
 		items = append(items, agendaAppointmentResponse(item))
 	}
+	walkIns := make([]api.WalkIn, 0, len(page.WalkIns))
+	for _, item := range page.WalkIns {
+		walkIns = append(walkIns, walkInResponse(item))
+	}
 	httpContext.JSON(http.StatusOK, api.OperationalAgendaResponse{
-		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, AsOf: page.AsOf, Appointments: items,
+		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, AsOf: page.AsOf, Appointments: items, WalkIns: walkIns,
 		Limit: query.Limit, Offset: page.Offset, HasMore: page.HasMore, CanWrite: page.CanWrite,
 	})
 }
@@ -75,16 +79,22 @@ func agendaAppointmentResponse(item agendaAppointment) api.OperationalAgendaAppo
 		Version: strconv.FormatInt(item.Version, 10), PriceCents: item.PriceCents,
 	}
 	if item.Completion != nil {
-		response.Completion = &api.OperationalAgendaCompletion{
-			ChargedAmountCents:    item.Completion.ChargedAmountCents,
-			CommissionAmountCents: item.Completion.CommissionAmountCents,
-			CompletedAt:           item.Completion.CompletedAt,
-			VoidedAt:              item.Completion.VoidedAt,
-		}
-		if item.Completion.PaymentMethod != "" {
-			method := api.OperationalAgendaPaymentMethod(item.Completion.PaymentMethod)
-			response.Completion.PaymentMethod = &method
-		}
+		completion := agendaCompletionResponse(*item.Completion)
+		response.Completion = &completion
+	}
+	return response
+}
+
+func agendaCompletionResponse(completion agendaCompletion) api.OperationalAgendaCompletion {
+	response := api.OperationalAgendaCompletion{
+		ChargedAmountCents:    completion.ChargedAmountCents,
+		CommissionAmountCents: completion.CommissionAmountCents,
+		CompletedAt:           completion.CompletedAt,
+		VoidedAt:              completion.VoidedAt,
+	}
+	if completion.PaymentMethod != "" {
+		method := api.OperationalAgendaPaymentMethod(completion.PaymentMethod)
+		response.PaymentMethod = &method
 	}
 	return response
 }

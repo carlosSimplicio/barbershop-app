@@ -61,21 +61,29 @@ func applicableCommission(specific, standard *professionals.CommissionRule) *pro
 	return standard
 }
 
-// The transaction holds the professional's user lock from before it captures at.
-// Both commission setters take that lock, so their rules cannot change during the transition.
-func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, charged int32, method string, at time.Time) error {
+// commissionInForce requires the professional's user lock, taken before the caller captures the recorded time.
+// Both commission setters take that lock, so their rules cannot change during the transaction.
+func commissionInForce(ctx context.Context, queries *db.Queries, tenant, professional, service pgtype.UUID) (*professionals.CommissionRule, error) {
 	row, err := queries.GetCompletionCommissionRules(ctx, db.GetCompletionCommissionRulesParams{
-		EstablishmentID: tenant, ProfessionalID: reservation.ProfessionalID, ServiceID: reservation.ServiceID,
+		EstablishmentID: tenant, ProfessionalID: professional, ServiceID: service,
 	})
 	if err != nil {
-		return fmt.Errorf("read completion commission rules: %w", err)
+		return nil, fmt.Errorf("read completion commission rules: %w", err)
 	}
 	rule := applicableCommission(
 		professionals.CommissionRuleFromColumns(row.CommissionRateBasisPoints, row.CommissionAmountCents),
 		professionals.CommissionRuleFromColumns(row.DefaultRateBasisPoints, row.DefaultAmountCents),
 	)
 	if rule == nil || !rule.Valid() {
-		return errors.New("stored commission rule is invalid")
+		return nil, errors.New("stored commission rule is invalid")
+	}
+	return rule, nil
+}
+
+func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, charged int32, method string, at time.Time) error {
+	rule, err := commissionInForce(ctx, queries, tenant, reservation.ProfessionalID, reservation.ServiceID)
+	if err != nil {
+		return err
 	}
 	rate, amount := professionals.CommissionColumns(rule)
 	written, err := queries.InsertAppointmentServiceRecord(ctx, db.InsertAppointmentServiceRecordParams{

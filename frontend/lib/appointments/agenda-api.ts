@@ -15,10 +15,19 @@ export type AgendaAppointment = Omit<
   price_cents?: AgendaAppointmentResponse["price_cents"];
 };
 // During a backend rollout, older responses can still lack the clock sample.
-export type AgendaPage = Omit<AgendaResponse, "as_of" | "appointments"> & {
+// Those that predate walk-ins also lack their list.
+export type AgendaPage = Omit<
+  AgendaResponse,
+  "as_of" | "appointments" | "walk_ins"
+> & {
   as_of?: AgendaResponse["as_of"];
   appointments: AgendaAppointment[];
+  walk_ins?: AgendaWalkIn[];
 };
+export type AgendaWalkIn = components["schemas"]["WalkIn"];
+export type AgendaWalkInInput = components["schemas"]["WalkInInput"];
+export type AgendaWalkInConfirmation =
+  components["schemas"]["WalkInConfirmation"];
 export type AgendaCompletion =
   components["schemas"]["OperationalAgendaCompletion"];
 export type AgendaReceipt = components["schemas"]["OperationalAgendaReceipt"];
@@ -31,6 +40,8 @@ export type AgendaHistoryPage =
   components["schemas"]["OperationalAgendaHistoryResponse"];
 export type AgendaHistoryItem =
   components["schemas"]["OperationalAgendaHistoryItem"];
+export type WalkInHistoryPage = components["schemas"]["WalkInHistoryResponse"];
+export type WalkInHistoryItem = components["schemas"]["WalkInHistoryItem"];
 export type AgendaHistorySnapshot =
   components["schemas"]["OperationalAgendaReschedulingSnapshot"];
 export type AgendaBooking =
@@ -93,14 +104,28 @@ export function listAgendaHistory(
   offset: number,
   signal: AbortSignal,
 ) {
-  const params = new URLSearchParams({
+  return apiFetch<AgendaHistoryPage>(
+    `/api/v1/appointments/${encodeURIComponent(id)}/history?${historyQuery(offset)}`,
+    { signal },
+  );
+}
+
+export function listWalkInHistory(
+  id: string,
+  offset: number,
+  signal: AbortSignal,
+) {
+  return apiFetch<WalkInHistoryPage>(
+    `/api/v1/walk-ins/${encodeURIComponent(id)}/history?${historyQuery(offset)}`,
+    { signal },
+  );
+}
+
+function historyQuery(offset: number) {
+  return new URLSearchParams({
     limit: String(DEFAULT_PAGE_SIZE),
     offset: String(offset),
   });
-  return apiFetch<AgendaHistoryPage>(
-    `/api/v1/appointments/${encodeURIComponent(id)}/history?${params}`,
-    { signal },
-  );
 }
 
 export function listAgendaOptions(signal: AbortSignal) {
@@ -221,6 +246,38 @@ export function correctAgendaState(
   );
 }
 
+export function correctWalkIn(
+  id: string,
+  input: AgendaCompletionCorrectionInput,
+  signal: AbortSignal,
+) {
+  return postAgenda<AgendaWalkInConfirmation>(
+    `/api/v1/walk-ins/${encodeURIComponent(id)}/correction`,
+    input,
+    signal,
+  );
+}
+
+export function voidWalkIn(
+  id: string,
+  input: AgendaCompletionVoidInput,
+  signal: AbortSignal,
+) {
+  return postAgenda<AgendaWalkInConfirmation>(
+    `/api/v1/walk-ins/${encodeURIComponent(id)}/void`,
+    input,
+    signal,
+  );
+}
+
+export function registerWalkIn(input: AgendaWalkInInput, signal: AbortSignal) {
+  return postAgenda<AgendaWalkInConfirmation>(
+    "/api/v1/walk-ins",
+    input,
+    signal,
+  );
+}
+
 function postBooking(
   path: `/api/v1/${string}`,
   input:
@@ -234,7 +291,15 @@ function postBooking(
     | AgendaStateCorrectionInput,
   signal: AbortSignal,
 ) {
-  return apiFetch<AgendaBooking>(path, {
+  return postAgenda<AgendaBooking>(path, input, signal);
+}
+
+function postAgenda<Confirmation>(
+  path: `/api/v1/${string}`,
+  input: object,
+  signal: AbortSignal,
+) {
+  return apiFetch<Confirmation>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     csrf: true,

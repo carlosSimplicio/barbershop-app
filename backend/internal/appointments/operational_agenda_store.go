@@ -52,18 +52,30 @@ func (store *PostgresStore) readAgenda(ctx context.Context, tenant uuid.UUID, qu
 		}
 		page = agendaPage{
 			Date: date, TimeZone: zone, AsOf: asOf, Offset: query.Offset, CanWrite: accessErr == nil, HasMore: len(rows) > query.Limit,
-			Appointments: make([]agendaAppointment, 0, min(len(rows), query.Limit)),
+			Appointments: make([]agendaAppointment, 0, min(len(rows), query.Limit)), WalkIns: []walkIn{},
 		}
 		if len(rows) > 0 {
 			page.Offset = int(rows[0].PageOffset)
 		}
 		for _, row := range rows[:min(len(rows), query.Limit)] {
+			completion := agendaCompletionFromColumns(row.ChargedAmountCents, row.PaymentMethod, row.CommissionAmountCents, row.CompletedAt, row.VoidedAt)
+			if row.IsWalkIn {
+				if completion == nil {
+					return errors.New("walk-in has no financial record")
+				}
+				page.WalkIns = append(page.WalkIns, walkIn{
+					ID: row.ID.Bytes, ProfessionalID: row.ProfessionalID.Bytes, ServiceID: row.ServiceID.Bytes,
+					ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName.String,
+					OccurredAt: row.StartsAt.Time.UTC(), RegisteredAt: row.RegisteredAt.Time.UTC(),
+					Version: row.Version, PriceCents: row.PriceCents, Completion: *completion,
+				})
+				continue
+			}
 			page.Appointments = append(page.Appointments, agendaAppointment{
 				ID: row.ID.Bytes, ProfessionalID: row.ProfessionalID.Bytes, ServiceID: row.ServiceID.Bytes,
-				ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName,
-				StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.ScheduleVersion,
-				PriceCents: row.PriceCents,
-				Completion: agendaCompletionFromColumns(row.ChargedAmountCents, row.PaymentMethod, row.CommissionAmountCents, row.CompletedAt, row.VoidedAt),
+				ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName.String,
+				StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.Version,
+				PriceCents: row.PriceCents, Completion: completion,
 			})
 		}
 		return nil

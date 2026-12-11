@@ -154,24 +154,11 @@ func (handler *AgendaHandler) PostCompletionCorrection(httpContext *gin.Context,
 	if !ok {
 		return
 	}
-	fields, reference, err := readAgendaStateFields(httpContext, id, 3, "payment_method")
-	if err != nil {
-		writeAppointmentRequestError(httpContext, err)
+	input, ok := readReceiptCorrection(httpContext, id)
+	if !ok {
 		return
 	}
-	method, charged, err := readAgendaReceipt(fields)
-	if err != nil {
-		writeAgendaError(httpContext, err)
-		return
-	}
-	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
-	if err != nil {
-		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da correção.")
-		return
-	}
-	result, err := handler.service.correctCompletion(httpContext.Request.Context(), principal, agendaCompletionCorrection{
-		Reference: reference, ChargedAmountCents: charged, PaymentMethod: method, Reason: reason,
-	})
+	result, err := handler.service.correctCompletion(httpContext.Request.Context(), principal, input)
 	if err != nil {
 		writeAgendaError(httpContext, err)
 		return
@@ -185,22 +172,50 @@ func (handler *AgendaHandler) PostCompletionVoid(httpContext *gin.Context, id uu
 	if !ok {
 		return
 	}
-	fields, reference, err := readAgendaStateFields(httpContext, id, 2)
-	if err != nil {
-		writeAppointmentRequestError(httpContext, err)
+	input, ok := readReceiptVoid(httpContext, id)
+	if !ok {
 		return
 	}
-	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
-	if err != nil {
-		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da anulação.")
-		return
-	}
-	result, err := handler.service.voidCompletion(httpContext.Request.Context(), principal, agendaCompletionVoid{Reference: reference, Reason: reason})
+	result, err := handler.service.voidCompletion(httpContext.Request.Context(), principal, input)
 	if err != nil {
 		writeAgendaError(httpContext, err)
 		return
 	}
 	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
+// readReceiptCorrection writes the refusal itself, so both kinds of record share the same contract.
+func readReceiptCorrection(httpContext *gin.Context, id uuid.UUID) (agendaCompletionCorrection, bool) {
+	fields, reference, err := readAgendaStateFields(httpContext, id, 3, "payment_method")
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return agendaCompletionCorrection{}, false
+	}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return agendaCompletionCorrection{}, false
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da correção.")
+		return agendaCompletionCorrection{}, false
+	}
+	return agendaCompletionCorrection{Reference: reference, ChargedAmountCents: charged, PaymentMethod: method, Reason: reason}, true
+}
+
+func readReceiptVoid(httpContext *gin.Context, id uuid.UUID) (agendaCompletionVoid, bool) {
+	fields, reference, err := readAgendaStateFields(httpContext, id, 2)
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return agendaCompletionVoid{}, false
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da anulação.")
+		return agendaCompletionVoid{}, false
+	}
+	return agendaCompletionVoid{Reference: reference, Reason: reason}, true
 }
 
 func readAgendaStateText(raw json.RawMessage) string {

@@ -12,6 +12,7 @@ import {
   FileField,
   Feedback,
   IconButton,
+  LocalTimeField,
   Modal,
   ModalActions,
   PasswordField,
@@ -24,7 +25,11 @@ import {
   TextField,
 } from "@/components/ui";
 
+import { localTimeFormatter, resolveLocalTime } from "@/lib/time/local-time";
+
 import styles from "./showcase.module.css";
+
+const localTimeExampleFormatter = localTimeFormatter("America/New_York");
 
 type Theme = "light" | "dark";
 type ListExampleState = "success" | "loading" | "error" | "empty" | "long";
@@ -55,6 +60,9 @@ export function DesignSystemShowcase() {
     "Use os controles para validar as interações.",
   );
   const [iconPressed, setIconPressed] = useState(false);
+  const [localTime, setLocalTime] = useState(() =>
+    resolveLocalTime("2030-11-03T01:30", localTimeExampleFormatter),
+  );
   const [phoneNumber, setPhoneNumber] = useState("(11) 99999-0000");
   const modalTrigger = useRef<HTMLButtonElement>(null);
   const confirmationTrigger = useRef<HTMLButtonElement>(null);
@@ -294,6 +302,14 @@ export function DesignSystemShowcase() {
               <option value="America/Sao_Paulo">São Paulo (GMT−3)</option>
               <option value="America/Manaus">Manaus (GMT−4)</option>
             </SelectField>
+            <LocalTimeField
+              disabled={false}
+              draft={localTime}
+              formatter={localTimeExampleFormatter}
+              hint="Pede o deslocamento quando o relógio repete o horário."
+              label="Horário local"
+              onChange={setLocalTime}
+            />
             <PasswordField
               defaultValue="senhasegura"
               hint="Use de 8 a 32 caracteres, sem espaços ou caracteres invisíveis."
