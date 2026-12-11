@@ -27,13 +27,13 @@ Esta entrega conclui a fase 7. A API já atende o proprietário, que poderá con
 
 - **O que:** criar índices e queries `sqlc` para listar registros e somar indicadores por estabelecimento, profissional opcional e intervalo de reconhecimento.
 - **Motivação:** atender lista e indicadores com o mesmo filtro, sem varrer os registros do estabelecimento.
-- **Onde:** nova migration em `backend/db/migrations/`; `backend/db/query/service_records.sql`; artefatos `sqlc`; `docs/architecture.md`, “Banco de dados”; `docs/operations.md`, seção das migrations.
+- **Onde:** nova migration em `backend/db/migrations/`; `backend/db/query/financial_records.sql`; artefatos `sqlc`; `docs/architecture.md`, “Banco de dados”; `docs/operations.md`, seção das migrations.
 - **Base documental:** D2 a D4, P3 e P6; `docs/product.md`, “Financeiro” e “Indicadores financeiros”.
 - **Requisitos de entrega:**
-  - Índices por `(establishment_id, completed_at, id)` e `(establishment_id, professional_id, completed_at, id)`. Avaliar `CREATE INDEX CONCURRENTLY` em migration própria sem transação, conforme `docs/operations.md`.
+  - Índices por `(establishment_id, completed_at, id)` e `(establishment_id, professional_id, completed_at, id)`, com `CREATE INDEX` comum, como as demais migrations de índice do projeto.
   - A query da lista inclui registros válidos e anulados, com serviço, profissional, cliente opcional e origem, enumerando as colunas e sem o telefone.
   - A query dos indicadores soma somente registros com `voided_at` nulo e devolve quantidade, faturamento e comissões. O ticket médio é calculado no domínio.
-  - Lista e indicadores são lidos no mesmo snapshot `REPEATABLE READ`, junto com o fuso e o direito de escrita, como na Agenda.
+  - Lista e indicadores são lidos no mesmo snapshot `REPEATABLE READ`, junto com o fuso, como na Agenda. A consulta não lê o direito de escrita, pois a visão é somente leitura.
 - **Verificação:** integração com PostgreSQL para fronteiras do intervalo, registros anulados, outro estabelecimento e outro profissional. Conferir com `EXPLAIN` que as duas queries usam os novos índices.
 
 ### 2. Regras de período e indicadores
