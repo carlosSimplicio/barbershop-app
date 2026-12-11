@@ -245,6 +245,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - O fechamento do próprio atendimento pelo profissional não é edição financeira direta: ele registra a forma de pagamento e gera receita e comissão como parte do caso de uso de conclusão, sem permissão para alterar o valor.
 - Faturamento considera apenas atendimentos concluídos. Agendamentos marcados, cancelados e `no_show` não entram.
 - Reconheça a receita quando o atendimento for concluído e seu pagamento registrado.
+- Em atendimento sem agendamento, reconheça receita e comissão na data em que ele ocorreu, mesmo quando o proprietário o registrar depois.
 - Permita registrar atendimento sem agendamento para encaixe ou chegada espontânea.
 - Esse registro contém exatamente um serviço e, no mínimo, profissional, valor e data; entra como concluído. Exija forma de pagamento somente quando o valor for maior que zero.
 - Não exija nome nem telefone do cliente em atendimentos sem agendamento; permita registrá-los sem cliente identificado.

@@ -248,6 +248,10 @@ type ServiceRecord struct {
 	VoidedBy                  pgtype.UUID        `json:"voided_by"`
 	VoidReason                pgtype.Text        `json:"void_reason"`
 	VoidedScheduleVersion     pgtype.Int8        `json:"voided_schedule_version"`
+	ClientID                  pgtype.UUID        `json:"client_id"`
+	ServicePriceCents         pgtype.Int4        `json:"service_price_cents"`
+	RegisteredAt              pgtype.Timestamptz `json:"registered_at"`
+	WalkInVersion             pgtype.Int8        `json:"walk_in_version"`
 }
 
 type ServiceRecordCorrection struct {
@@ -287,4 +291,11 @@ type UserCredential struct {
 	PasswordHash string             `json:"password_hash"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type WalkInCreationOperation struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+	ServiceRecordID pgtype.UUID `json:"service_record_id"`
+	RequestDigest   []byte      `json:"request_digest"`
 }
