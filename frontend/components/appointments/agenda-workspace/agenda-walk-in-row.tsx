@@ -90,7 +90,9 @@ export function AgendaWalkInRow({
       <span>Sem agendamento</span>
       <span>{walkIn.service_name}</span>
       {owner ? <span>{walkIn.professional_name}</span> : null}
-      <time dateTime={walkIn.occurred_at}>{time}</time>
+      <span className={styles.interval}>
+        <time dateTime={walkIn.occurred_at}>{time}</time>
+      </span>
       <AgendaReceiptSummary
         completion={walkIn.completion}
         priceCents={walkIn.price_cents}
