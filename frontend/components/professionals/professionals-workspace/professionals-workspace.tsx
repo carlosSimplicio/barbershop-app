@@ -16,6 +16,7 @@ import {
   type Professional,
 } from "@/lib/professionals/professionals-api";
 import { isProfessionalList } from "@/lib/professionals/professional-operation-result";
+import { CommissionPanel } from "../commission-panel/commission-panel";
 import { ProfessionalServicesPanel } from "../professional-services-panel/professional-services-panel";
 import { ProfessionalStatusAction } from "../professional-status-action/professional-status-action";
 import { CreateProfessionalForm } from "../create-professional-form/create-professional-form";
@@ -28,7 +29,8 @@ import { WeeklyScheduleEditor } from "../weekly-schedule-editor/weekly-schedule-
 import { ScheduleBlocks } from "../schedule-blocks/schedule-blocks";
 import styles from "./professionals-workspace.module.css";
 
-type SecondaryPanel = "status" | "services" | "schedule" | "blocks" | null;
+type SecondaryPanel =
+  "status" | "services" | "schedule" | "blocks" | "commission" | null;
 
 export function ProfessionalsWorkspace() {
   const { state } = useAuthSession();
@@ -49,6 +51,7 @@ function ProfessionalsRequest() {
   const [pendingOperations, setPendingOperations] = useState(0);
   const [readOnly, setReadOnly] = useState(false);
   const [secondaryPanel, setSecondaryPanel] = useState<SecondaryPanel>(null);
+  const commissionAction = useRef<HTMLButtonElement>(null);
   const servicesAction = useRef<HTMLButtonElement>(null);
   const scheduleAction = useRef<HTMLButtonElement>(null);
   const blocksAction = useRef<HTMLButtonElement>(null);
@@ -227,6 +230,28 @@ function ProfessionalsRequest() {
                       Bloqueios
                     </Button>
                   </ModalActions>
+                  <ModalActions>
+                    <Button
+                      aria-haspopup="dialog"
+                      ref={commissionAction}
+                      disabled={busy || !!secondaryPanel}
+                      onClick={() => setSecondaryPanel("commission")}
+                    >
+                      Comissão padrão
+                    </Button>
+                  </ModalActions>
+                  {secondaryPanel === "commission" ? (
+                    <CommissionPanel
+                      professionalId={record.id}
+                      title={`Comissão padrão de ${record.name}`}
+                      canWrite={writeAllowed}
+                      onClose={closeSecondaryPanel}
+                      onBusyChange={trackOperation}
+                      onReadOnly={onReadOnly}
+                      onUnauthorized={onUnauthorized}
+                      returnFocusRef={commissionAction}
+                    />
+                  ) : null}
                   {secondaryPanel === "schedule" ? (
                     <Modal
                       open
