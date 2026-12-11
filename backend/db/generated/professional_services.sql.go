@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getProfessionalServiceCommission = `-- name: GetProfessionalServiceCommission :one
+SELECT ps.commission_rate_basis_points, ps.commission_amount_cents,
+    p.commission_rate_basis_points AS default_rate_basis_points,
+    p.commission_amount_cents AS default_amount_cents
+FROM professional_services AS ps
+JOIN professionals AS p ON p.user_id = ps.professional_id AND p.establishment_id = ps.establishment_id
+JOIN users AS u ON u.id = p.user_id AND u.establishment_id = p.establishment_id
+WHERE ps.establishment_id = $1
+  AND ps.professional_id = $2
+  AND ps.service_id = $3
+  AND ps.active
+  AND u.role = 'professional'
+`
+
+type GetProfessionalServiceCommissionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	ServiceID       pgtype.UUID `json:"service_id"`
+}
+
+type GetProfessionalServiceCommissionRow struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+	DefaultRateBasisPoints    pgtype.Int4 `json:"default_rate_basis_points"`
+	DefaultAmountCents        pgtype.Int8 `json:"default_amount_cents"`
+}
+
+func (q *Queries) GetProfessionalServiceCommission(ctx context.Context, arg GetProfessionalServiceCommissionParams) (GetProfessionalServiceCommissionRow, error) {
+	row := q.db.QueryRow(ctx, getProfessionalServiceCommission, arg.EstablishmentID, arg.ProfessionalID, arg.ServiceID)
+	var i GetProfessionalServiceCommissionRow
+	err := row.Scan(
+		&i.CommissionRateBasisPoints,
+		&i.CommissionAmountCents,
+		&i.DefaultRateBasisPoints,
+		&i.DefaultAmountCents,
+	)
+	return i, err
+}
+
 const getServicesProfessional = `-- name: GetServicesProfessional :one
 SELECT p.user_id, p.name, u.active
 FROM professionals AS p

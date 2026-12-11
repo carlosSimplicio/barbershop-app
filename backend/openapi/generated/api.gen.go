@@ -932,6 +932,17 @@ type ProfessionalScheduleBlocksResponse struct {
 	TimeZone string `json:"time_zone"`
 }
 
+// ProfessionalServiceCommissionResponse defines model for ProfessionalServiceCommissionResponse.
+type ProfessionalServiceCommissionResponse struct {
+	CanWrite bool `json:"can_write"`
+
+	// Commission Regra própria. O valor null indica que o serviço segue a comissão padrão.
+	Commission *CommissionRule `json:"commission"`
+
+	// DefaultCommission Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+	DefaultCommission CommissionRule `json:"default_commission"`
+}
+
 // ProfessionalServiceRequest defines model for ProfessionalServiceRequest.
 type ProfessionalServiceRequest struct {
 	// Associated Estado desejado obrigatório; ausência e null são recusados.
@@ -1894,6 +1905,9 @@ type ServerInterface interface {
 	// PutProfessionalService Define um vínculo explícito de serviço para o profissional
 	// (PUT /professionals/{professional_id}/services/{service_id})
 	PutProfessionalService(c *gin.Context, professionalId openapi_types.UUID, serviceId openapi_types.UUID)
+	// GetProfessionalServiceCommission Consulta a comissão de um serviço associado ao profissional
+	// (GET /professionals/{professional_id}/services/{service_id}/commission)
+	GetProfessionalServiceCommission(c *gin.Context, professionalId openapi_types.UUID, serviceId openapi_types.UUID)
 	// GetProfessionalWeeklySchedule Consulta a jornada semanal do profissional
 	// (GET /professionals/{professional_id}/weekly-schedule)
 	GetProfessionalWeeklySchedule(c *gin.Context, professionalId openapi_types.UUID)
@@ -2918,6 +2932,40 @@ func (siw *ServerInterfaceWrapper) PutProfessionalService(c *gin.Context) {
 	siw.Handler.PutProfessionalService(c, professionalId, serviceId)
 }
 
+// GetProfessionalServiceCommission operation middleware
+func (siw *ServerInterfaceWrapper) GetProfessionalServiceCommission(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", c.Param("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfessionalServiceCommission(c, professionalId, serviceId)
+}
+
 // GetProfessionalWeeklySchedule operation middleware
 func (siw *ServerInterfaceWrapper) GetProfessionalWeeklySchedule(c *gin.Context) {
 
@@ -3456,6 +3504,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id/cancellation", wrapper.PostProfessionalScheduleBlockCancellation)
 	router.GET(options.BaseURL+"/professionals/:professional_id/services", wrapper.GetProfessionalServices)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/services/:service_id", wrapper.PutProfessionalService)
+	router.GET(options.BaseURL+"/professionals/:professional_id/services/:service_id/commission", wrapper.GetProfessionalServiceCommission)
 	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)

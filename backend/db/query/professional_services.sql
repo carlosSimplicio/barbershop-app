@@ -30,3 +30,16 @@ DO UPDATE SET active = EXCLUDED.active,
     updated_at = GREATEST(clock_timestamp(), professional_services.updated_at + INTERVAL '1 microsecond')
 WHERE professional_services.active IS DISTINCT FROM EXCLUDED.active
 RETURNING active;
+
+-- name: GetProfessionalServiceCommission :one
+SELECT ps.commission_rate_basis_points, ps.commission_amount_cents,
+    p.commission_rate_basis_points AS default_rate_basis_points,
+    p.commission_amount_cents AS default_amount_cents
+FROM professional_services AS ps
+JOIN professionals AS p ON p.user_id = ps.professional_id AND p.establishment_id = ps.establishment_id
+JOIN users AS u ON u.id = p.user_id AND u.establishment_id = p.establishment_id
+WHERE ps.establishment_id = sqlc.arg(establishment_id)
+  AND ps.professional_id = sqlc.arg(professional_id)
+  AND ps.service_id = sqlc.arg(service_id)
+  AND ps.active
+  AND u.role = 'professional';

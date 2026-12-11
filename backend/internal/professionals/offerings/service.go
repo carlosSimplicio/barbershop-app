@@ -8,6 +8,7 @@ import (
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/pagination"
+	"barbershop-app/backend/internal/professionals"
 )
 
 var (
@@ -38,7 +39,14 @@ type Page struct {
 	CanWrite     bool         `json:"can_write"`
 }
 
+type Commission struct {
+	Commission        *professionals.CommissionRule `json:"commission"`
+	DefaultCommission professionals.CommissionRule  `json:"default_commission"`
+	CanWrite          bool                          `json:"can_write"`
+}
+
 type Store interface {
+	GetCommission(context.Context, string, string, string) (Commission, error)
 	Set(context.Context, string, string, string, bool) (Offering, error)
 	GetProfessional(context.Context, string, string) (Professional, error)
 	List(context.Context, string, string, int32, int32) ([]Offering, error)
@@ -100,4 +108,20 @@ func (service *Service) Set(ctx context.Context, principal auth.Principal, profe
 		return Offering{}, err
 	}
 	return service.store.Set(ctx, principal.EstablishmentID, professionalID, offeringID, *associated)
+}
+
+func (service *Service) GetCommission(ctx context.Context, principal auth.Principal, professionalID, offeringID string) (Commission, error) {
+	if principal.Role != "owner" {
+		return Commission{}, ErrForbidden
+	}
+	result, err := service.store.GetCommission(ctx, principal.EstablishmentID, professionalID, offeringID)
+	if err != nil {
+		return Commission{}, err
+	}
+	writeErr := service.writes.RequireWrite(ctx, principal.EstablishmentID)
+	if writeErr != nil && !errors.Is(writeErr, entitlements.ErrReadOnly) {
+		return Commission{}, writeErr
+	}
+	result.CanWrite = writeErr == nil
+	return result, nil
 }

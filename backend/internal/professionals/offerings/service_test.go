@@ -11,6 +11,7 @@ import (
 )
 
 type storeStub struct {
+	Store
 	professional           Professional
 	professionalErr        error
 	items                  []Offering

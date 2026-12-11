@@ -1976,6 +1976,51 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/services/{service_id}/commission:
+    parameters:
+      - name: professional_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: service_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getProfessionalServiceCommission
+      summary: Consulta a comissão de um serviço associado ao profissional
+      description: Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o trial.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Regra específica, regra padrão vigente e direito de escrita
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalServiceCommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Associação ausente, removida ou de outro estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/weekly-schedule:
     parameters:
       - name: professional_id
@@ -2986,6 +3031,19 @@ components:
           type: integer
           format: int64
           minimum: 0
+    ProfessionalServiceCommissionResponse:
+      type: object
+      required: [commission, default_commission, can_write]
+      properties:
+        commission:
+          description: Regra própria. O valor null indica que o serviço segue a comissão padrão.
+          anyOf:
+            - $ref: "#/components/schemas/CommissionRule"
+            - type: "null"
+        default_commission:
+          $ref: "#/components/schemas/CommissionRule"
+        can_write:
+          type: boolean
     DefaultCommissionRequest:
       type: object
       additionalProperties: false

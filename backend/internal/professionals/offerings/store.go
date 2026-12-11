@@ -6,6 +6,7 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/catalog"
+	"barbershop-app/backend/internal/professionals"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -107,4 +108,37 @@ func (store *PostgresStore) Set(ctx context.Context, establishmentID, profession
 		return Offering{}, err
 	}
 	return Offering{Offering: catalog.Offering{ID: offeringID, Name: row.Name, PriceCents: int64(row.PriceCents), DurationMinutes: int64(row.DurationMinutes), Active: row.Active}, Associated: active}, nil
+}
+
+func (store *PostgresStore) GetCommission(ctx context.Context, establishmentID, professionalID, offeringID string) (Commission, error) {
+	establishmentUUID, err := parseUUID(establishmentID)
+	if err != nil {
+		return Commission{}, err
+	}
+	professionalUUID, err := parseUUID(professionalID)
+	if err != nil {
+		return Commission{}, err
+	}
+	offeringUUID, err := parseUUID(offeringID)
+	if err != nil {
+		return Commission{}, err
+	}
+	return readCommission(ctx, store.queries, db.GetProfessionalServiceCommissionParams{
+		EstablishmentID: establishmentUUID, ProfessionalID: professionalUUID, ServiceID: offeringUUID,
+	})
+}
+
+func readCommission(ctx context.Context, queries *db.Queries, params db.GetProfessionalServiceCommissionParams) (Commission, error) {
+	row, err := queries.GetProfessionalServiceCommission(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Commission{}, ErrNotFound
+	}
+	if err != nil {
+		return Commission{}, err
+	}
+	// The inner join and profile constraint guarantee a populated default rule.
+	return Commission{
+		Commission:        professionals.CommissionRuleFromColumns(row.CommissionRateBasisPoints, row.CommissionAmountCents),
+		DefaultCommission: *professionals.CommissionRuleFromColumns(row.DefaultRateBasisPoints, row.DefaultAmountCents),
+	}, nil
 }

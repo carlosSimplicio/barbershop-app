@@ -681,6 +681,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/professionals/{professional_id}/services/{service_id}/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Consulta a comissão de um serviço associado ao profissional
+         * @description Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o trial.
+         */
+        get: operations["getProfessionalServiceCommission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/weekly-schedule": {
         parameters: {
             query?: never;
@@ -1128,6 +1151,12 @@ export interface components {
         DeactivationImpactResponse: {
             /** Format: int64 */
             affected_count: number;
+        };
+        ProfessionalServiceCommissionResponse: {
+            /** @description Regra própria. O valor null indica que o serviço segue a comissão padrão. */
+            commission: components["schemas"]["CommissionRule"] | null;
+            default_commission: components["schemas"]["CommissionRule"];
+            can_write: boolean;
         };
         DefaultCommissionRequest: {
             commission: components["schemas"]["CommissionRule"];
@@ -3657,6 +3686,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getProfessionalServiceCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Regra específica, regra padrão vigente e direito de escrita */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalServiceCommissionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Associação ausente, removida ou de outro estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };

@@ -95,3 +95,17 @@ func (handler *Handler) PutProfessionalService(httpContext *gin.Context, profess
 	}
 	httpContext.JSON(http.StatusOK, record)
 }
+
+func (handler *Handler) GetProfessionalServiceCommission(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	result, err := handler.service.GetCommission(httpContext.Request.Context(), principal, professionalID.String(), offeringID.String())
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, result)
+}

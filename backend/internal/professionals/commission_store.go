@@ -27,16 +27,18 @@ func (store *PostgresStore) GetCommission(ctx context.Context, establishmentID, 
 	if err != nil {
 		return CommissionRule{}, fmt.Errorf("get professional commission: %w", err)
 	}
-	return defaultCommissionFromColumns(row.CommissionRateBasisPoints, row.CommissionAmountCents), nil
+	return *CommissionRuleFromColumns(row.CommissionRateBasisPoints, row.CommissionAmountCents), nil
 }
 
-func defaultCommissionFromColumns(rate pgtype.Int4, amount pgtype.Int8) CommissionRule {
-	// The profile constraint guarantees exactly one configured unit.
+func CommissionRuleFromColumns(rate pgtype.Int4, amount pgtype.Int8) *CommissionRule {
 	if rate.Valid {
 		value := int64(rate.Int32)
-		return CommissionRule{Type: CommissionPercentage, RateBasisPoints: &value}
+		return &CommissionRule{Type: CommissionPercentage, RateBasisPoints: &value}
 	}
-	return CommissionRule{Type: CommissionFixed, AmountCents: &amount.Int64}
+	if amount.Valid {
+		return &CommissionRule{Type: CommissionFixed, AmountCents: &amount.Int64}
+	}
+	return nil
 }
 
 func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, professionalID string, rule CommissionRule, requireWrite func(context.Context, entitlements.Store) error) (CommissionRule, error) {
@@ -79,7 +81,7 @@ func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, 
 	if err := transaction.Commit(ctx); err != nil {
 		return CommissionRule{}, err
 	}
-	return defaultCommissionFromColumns(confirmedRate, confirmedAmount), nil
+	return *CommissionRuleFromColumns(confirmedRate, confirmedAmount), nil
 }
 
 func commissionIDs(establishmentID, professionalID string) (pgtype.UUID, pgtype.UUID, error) {
