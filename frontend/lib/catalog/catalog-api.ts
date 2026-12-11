@@ -21,6 +21,13 @@ export function listOfferings({ limit, offset, signal }: ListOfferingsOptions) {
   return apiFetch<CatalogPage>(`/api/v1/services?${query}`, { signal });
 }
 
+export function getOfferingDeactivationImpact(id: string, signal: AbortSignal) {
+  return apiFetch<components["schemas"]["DeactivationImpactResponse"]>(
+    `/api/v1/services/${encodeURIComponent(id)}/deactivation-impact`,
+    { signal },
+  );
+}
+
 export function createOffering(
   request: CreateOfferingRequest,
   signal?: AbortSignal,

@@ -212,6 +212,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	publicLimiter := ratelimit.New(rateLimitStore, rateKeys)
 	publicAvailability := availability.NewService(publicAvailabilityStore, publicLimiter, entitlementService, availabilityClock)
 	appointmentStore := appointments.NewPostgresStore(integrationPool)
+	agendaService := appointments.NewAgendaService(appointmentStore, entitlementService, rateKeys, availabilityClock)
 	bookingOptions := appointments.NewBookingOptionsService(appointmentStore, entitlementService, availabilityClock)
 	appointmentCreation := appointments.NewCreationService(appointmentStore, publicLimiter, rateKeys, entitlementService, availabilityClock)
 	appointmentLookupQuota := appointments.NewLookupRateLimit(publicLimiter, availabilityClock)
@@ -233,6 +234,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		blocks.NewHandler(scheduleBlocks),
 		publicAvailabilityHandler,
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
+		appointments.NewAgendaHandler(agendaService),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -328,6 +330,9 @@ func (application *testApplication) request(t *testing.T, method, path string, b
 func requiresTestCSRF(method, path string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		return false
+	}
+	if method == http.MethodPost && (path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/")) {
+		return true
 	}
 	return path == "/api/v1/services" || strings.HasPrefix(path, "/api/v1/services/") || path == "/api/v1/auth/logout" || path == "/api/v1/auth/password/change" || path == "/api/v1/establishment/settings" || path == "/api/v1/establishment/logo" || path == "/api/v1/professionals" || strings.HasPrefix(path, "/api/v1/professionals/")
 }

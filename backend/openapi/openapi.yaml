@@ -1145,6 +1145,534 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /appointments:
+    get:
+      operationId: getAppointments
+      summary: Lista os agendamentos da equipe em um dia do estabelecimento
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Data civil do início no fuso do estabelecimento. Quando omitida, usa a data atual nesse fuso.
+        - name: professional_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Identificador do profissional. O profissional só pode consultar os próprios agendamentos.
+        - name: appointment_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Localiza a página que contém o agendamento na data e no escopo solicitados. Envie em vez de offset. Se o agendamento não estiver nessa lista, retorna a primeira página.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de agendamentos ordenados por início e identificador
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalAgendaResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postOperationalAppointment
+      summary: Cria um agendamento pelo painel
+      description: Este fluxo usa o tenant da sessão e vincula a tentativa de criação ao usuário que a iniciou.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicAppointmentInput"
+      responses:
+        "201":
+          description: Agendamento confirmado ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Combinação indisponível ao usuário ou reserva fora de seu escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Alteração dos termos ou fuso, horário indisponível ou conflito na chave de operação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointmentConflictResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/alerts:
+    get:
+      operationId: getOperationalAgendaAlerts
+      summary: Lista reservas futuras ligadas a profissional ou serviço inativo
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de alertas do proprietário, ordenada por início e identificador. Inclui reservas scheduled com início estritamente futuro.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalAgendaAlertsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/options:
+    get:
+      operationId: getOperationalBookingOptions
+      summary: Consulta as combinações disponíveis para agendar no painel
+      description: Lista serviços, profissionais e vínculos ativos do estabelecimento. O profissional recebe somente suas próprias ofertas. A leitura continua disponível depois da expiração do acesso.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Opções no escopo do papel, incluindo preço em centavos e duração em minutos
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicBookingOptionsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/availability:
+    get:
+      operationId: getOperationalAvailability
+      summary: Consulta horários disponíveis pela equipe
+      description: Consulta da data civil sem os limites do cliente. Para reagendar, informe appointment_id e version juntos.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: professional_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: service_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: appointment_id
+          in: query
+          description: Identificador da reserva de origem do reagendamento.
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: query
+          description: Versão da reserva de origem exibida pela agenda.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Horários livres e termos aplicáveis, com lista vazia se não houver vagas
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingAvailabilityResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo, ou combinação indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Reserva de origem alterada. Código appointment_changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/reschedule:
+    post:
+      operationId: postOperationalRescheduling
+      summary: Reagenda uma reserva pelo painel
+      description: O profissional altera somente as próprias reservas e mantém o profissional. O proprietário pode trocar o profissional da reserva.
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalReschedulingInput"
+      responses:
+        "200":
+          description: Agendamento atualizado ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva fora do escopo ou destino indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Reserva modificada, destino indisponível ou mudança de fuso ou termos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicReschedulingConflictResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/cancellation:
+    post:
+      operationId: postOperationalCancellation
+      summary: Cancela um agendamento pelo painel com justificativa
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCancellationInput"
+      responses:
+        "200":
+          description: Reserva cancelada ou recuperada pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou ou já está em estado final. Código appointment_changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/no-show:
+    post:
+      operationId: postOperationalNoShow
+      summary: Registra não comparecimento a partir do início previsto
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalNoShowInput"
+      responses:
+        "200":
+          description: Não comparecimento registrado ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou, já está em estado final (appointment_changed) ou ainda não iniciou (appointment_not_started).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/state-correction:
+    post:
+      operationId: postOperationalStateCorrection
+      summary: Corrige um cancelamento ou falta pelo proprietário
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalStateCorrectionInput"
+      responses:
+        "200":
+          description: Estado resultante da correção. Repetições e correções sem mudança não geram outro registro.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou ou não admite correção (appointment_changed), o início não chegou (appointment_not_started) ou o horário original não está livre para restauração (slot_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/history:
+    get:
+      operationId: getOperationalAppointmentHistory
+      summary: Consulta o histórico de alterações de um agendamento no painel
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalAgendaHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -1662,6 +2190,44 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /professionals/{professional_id}/deactivation-impact:
+    get:
+      operationId: getProfessionalDeactivationImpact
+      summary: Conta os agendamentos futuros afetados pela desativação do profissional
+      tags: [professionals]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: professional_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Contagem para o proprietário das reservas scheduled que começam após o instante atual.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeactivationImpactResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Profissional ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/deactivation:
     parameters:
       - name: professional_id
@@ -1876,6 +2442,44 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /services/{service_id}/deactivation-impact:
+    get:
+      operationId: getServiceDeactivationImpact
+      summary: Conta os agendamentos futuros afetados pela desativação do serviço
+      tags: [services]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: service_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Contagem para o proprietário das reservas scheduled que começam após o instante atual.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeactivationImpactResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Serviço ausente ou fora do estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /services/{service_id}/status:
@@ -2303,6 +2907,15 @@ components:
           minLength: 1
           maxLength: 120
           description: Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado.
+    DeactivationImpactResponse:
+      type: object
+      additionalProperties: false
+      required: [affected_count]
+      properties:
+        affected_count:
+          type: integer
+          format: int64
+          minimum: 0
     ProfessionalResponse:
       type: object
       required: [id, name, email, active]
@@ -2769,6 +3382,290 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalAgendaAlertsResponse:
+      type: object
+      additionalProperties: false
+      required: [time_zone, as_of, limit, offset, has_more, items]
+      properties:
+        time_zone:
+          type: string
+        as_of:
+          type: string
+          format: date-time
+          description: Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationalAgendaAlert"
+    OperationalAgendaAlert:
+      type: object
+      additionalProperties: false
+      required: [appointment, service_inactive, professional_inactive]
+      properties:
+        appointment:
+          $ref: "#/components/schemas/OperationalAgendaAppointment"
+        service_inactive:
+          type: boolean
+          description: Indica que o serviço vinculado à reserva está inativo.
+        professional_inactive:
+          type: boolean
+          description: Indica que o profissional responsável pela reserva está inativo.
+    OperationalAgendaHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [appointment_id, time_zone, limit, offset, has_more, items]
+      properties:
+        appointment_id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationalAgendaHistoryItem"
+    OperationalAgendaHistoryItem:
+      oneOf:
+        - $ref: "#/components/schemas/OperationalAgendaStateHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReschedulingHistory"
+    OperationalAgendaHistoryActor:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          type: string
+          enum: [client, staff, block]
+        role:
+          type: string
+          enum: [owner, professional]
+          description: Papel do autor autenticado quando a alteração foi feita pela equipe ou por bloqueio.
+        professional_name:
+          type: string
+          description: Nome de exibição do profissional autor, quando aplicável.
+    OperationalAgendaHistoryState:
+      type: string
+      enum: [scheduled, completed, canceled, no_show]
+    OperationalAgendaStateHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, previous_state, new_state]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [state_change]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        previous_state:
+          $ref: "#/components/schemas/OperationalAgendaHistoryState"
+        new_state:
+          $ref: "#/components/schemas/OperationalAgendaHistoryState"
+        reason:
+          type: string
+          description: Justificativa registrada na mudança, quando exigida.
+    OperationalAgendaReschedulingHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, before, after]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [rescheduling]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        before:
+          $ref: "#/components/schemas/OperationalAgendaReschedulingSnapshot"
+        after:
+          $ref: "#/components/schemas/OperationalAgendaReschedulingSnapshot"
+    OperationalAgendaReschedulingSnapshot:
+      type: object
+      additionalProperties: false
+      required: [starts_at, ends_at, professional_name, service_name, price_cents, duration_minutes]
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        professional_name:
+          type: string
+        service_name:
+          type: string
+        price_cents:
+          type: integer
+          format: int32
+        duration_minutes:
+          type: integer
+          format: int32
+    OperationalStateCorrectionInput:
+      type: object
+      additionalProperties: false
+      required: [version, target_state, reason]
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+        target_state:
+          type: string
+          enum: [scheduled, canceled, no_show]
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+    OperationalNoShowInput:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+    OperationalCancellationInput:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+    OperationalReschedulingInput:
+      type: object
+      additionalProperties: false
+      required: [version, operation_key, professional_id, service_id, starts_at, time_zone, expected_price_cents, expected_duration_minutes]
+      properties:
+        version:
+          type: string
+        operation_key:
+          type: string
+          format: uuid
+          description: UUID v4 aleatório que deve ser reutilizado para repetir a mesma tentativa.
+        professional_id:
+          type: string
+          format: uuid
+        service_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        time_zone:
+          type: string
+        expected_price_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 9999999
+        expected_duration_minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1440
+    OperationalBookingConfirmation:
+      type: object
+      additionalProperties: false
+      required: [appointment, time_zone, terms]
+      properties:
+        appointment:
+          $ref: "#/components/schemas/OperationalAgendaAppointment"
+        time_zone:
+          type: string
+        terms:
+          $ref: "#/components/schemas/PublicAppointmentTerms"
+    OperationalAgendaResponse:
+      type: object
+      additionalProperties: false
+      required: [date, time_zone, as_of, appointments, limit, offset, has_more, can_write]
+      properties:
+        date:
+          type: string
+          format: date
+          description: Data civil da agenda no fuso do estabelecimento.
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        as_of:
+          type: string
+          format: date-time
+          description: Instante UTC do servidor usado como referência da consulta e do início dos agendamentos.
+        appointments:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/OperationalAgendaAppointment"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
+        can_write:
+          type: boolean
+          description: Indica o direito de escrita atual do estabelecimento.
+    OperationalAgendaAppointment:
+      type: object
+      additionalProperties: false
+      required: [id, professional_id, service_id, professional_name, service_name, client_name, starts_at, ends_at, state, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        professional_id:
+          type: string
+          format: uuid
+        service_id:
+          type: string
+          format: uuid
+        professional_name:
+          type: string
+        service_name:
+          type: string
+        client_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+          description: Início em UTC.
+        ends_at:
+          type: string
+          format: date-time
+          description: Fim em UTC.
+        state:
+          type: string
+          enum: [scheduled, completed, canceled, no_show]
+        version:
+          type: string
+          description: Versão opaca da reserva exibida.
     PublicAppointmentLookupResponse:
       type: object
       additionalProperties: false

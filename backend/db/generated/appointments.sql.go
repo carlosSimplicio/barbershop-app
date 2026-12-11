@@ -11,6 +11,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyAgendaStateChange = `-- name: ApplyAgendaStateChange :execrows
+WITH updated AS (
+    UPDATE appointments AS reservation
+    SET state = $6, schedule_version = reservation.schedule_version + 1
+    WHERE reservation.establishment_id = $7 AND reservation.id = $8
+      AND reservation.state = $4 AND reservation.schedule_version = $5
+    RETURNING reservation.establishment_id, reservation.id, reservation.state, reservation.schedule_version
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, changed_by, changed_at, reason,
+    previous_state, new_state, previous_schedule_version, new_schedule_version)
+SELECT updated.establishment_id, updated.id, $1, $2, $3,
+    $4, updated.state, $5, updated.schedule_version
+FROM updated
+`
+
+type ApplyAgendaStateChangeParams struct {
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	Reason          pgtype.Text        `json:"reason"`
+	PreviousState   string             `json:"previous_state"`
+	PreviousVersion pgtype.Int8        `json:"previous_version"`
+	NewState        string             `json:"new_state"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AppointmentID   pgtype.UUID        `json:"appointment_id"`
+}
+
+func (q *Queries) ApplyAgendaStateChange(ctx context.Context, arg ApplyAgendaStateChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyAgendaStateChange,
+		arg.ChangedBy,
+		arg.ChangedAt,
+		arg.Reason,
+		arg.PreviousState,
+		arg.PreviousVersion,
+		arg.NewState,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelAppointmentsForBlock = `-- name: CancelAppointmentsForBlock :execrows
 WITH canceled AS (
     UPDATE appointments AS appointment
@@ -66,10 +109,10 @@ WITH canceled AS (
     WHERE appointment.establishment_id = $2
       AND appointment.id = $3
       AND appointment.state = 'scheduled'
-    RETURNING appointment.id, appointment.establishment_id, appointment.client_id
+    RETURNING appointment.id, appointment.establishment_id, appointment.client_id, appointment.schedule_version
 )
-INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state)
-SELECT canceled.establishment_id, canceled.id, canceled.client_id, $1, 'scheduled', 'canceled'
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state, public_schedule_version)
+SELECT canceled.establishment_id, canceled.id, canceled.client_id, $1, 'scheduled', 'canceled', canceled.schedule_version
 FROM canceled
 `
 
@@ -85,6 +128,142 @@ func (q *Queries) CancelPublicAppointment(ctx context.Context, arg CancelPublicA
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getAgendaBooking = `-- name: GetAgendaBooking :one
+SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name, appointment.starts_at, appointment.ends_at,
+       appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes
+FROM appointments AS appointment
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+WHERE appointment.establishment_id = $1
+  AND appointment.id = $2
+  AND ($3::uuid IS NULL OR appointment.professional_id = $3)
+`
+
+type GetAgendaBookingParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+}
+
+type GetAgendaBookingRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	ProfessionalID   pgtype.UUID        `json:"professional_id"`
+	ServiceID        pgtype.UUID        `json:"service_id"`
+	ClientName       string             `json:"client_name"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceName      string             `json:"service_name"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	State            string             `json:"state"`
+	ScheduleVersion  int64              `json:"schedule_version"`
+	PriceCents       int32              `json:"price_cents"`
+	DurationMinutes  int32              `json:"duration_minutes"`
+}
+
+func (q *Queries) GetAgendaBooking(ctx context.Context, arg GetAgendaBookingParams) (GetAgendaBookingRow, error) {
+	row := q.db.QueryRow(ctx, getAgendaBooking, arg.EstablishmentID, arg.AppointmentID, arg.ProfessionalID)
+	var i GetAgendaBookingRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProfessionalID,
+		&i.ServiceID,
+		&i.ClientName,
+		&i.ProfessionalName,
+		&i.ServiceName,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.State,
+		&i.ScheduleVersion,
+		&i.PriceCents,
+		&i.DurationMinutes,
+	)
+	return i, err
+}
+
+const getAgendaReservation = `-- name: GetAgendaReservation :one
+SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = $1
+  AND id = $2
+  AND ($3::uuid IS NULL OR professional_id = $3)
+`
+
+type GetAgendaReservationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+}
+
+type GetAgendaReservationRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	ClientID        pgtype.UUID        `json:"client_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	ServiceID       pgtype.UUID        `json:"service_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	State           string             `json:"state"`
+	ScheduleVersion int64              `json:"schedule_version"`
+}
+
+func (q *Queries) GetAgendaReservation(ctx context.Context, arg GetAgendaReservationParams) (GetAgendaReservationRow, error) {
+	row := q.db.QueryRow(ctx, getAgendaReservation, arg.EstablishmentID, arg.AppointmentID, arg.ProfessionalID)
+	var i GetAgendaReservationRow
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.ProfessionalID,
+		&i.ServiceID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.PriceCents,
+		&i.DurationMinutes,
+		&i.State,
+		&i.ScheduleVersion,
+	)
+	return i, err
+}
+
+const getAgendaStateChange = `-- name: GetAgendaStateChange :one
+SELECT changed_by, reason, previous_state, new_state, new_schedule_version
+FROM appointment_state_changes
+WHERE establishment_id = $1 AND appointment_id = $2
+  AND previous_schedule_version = $3::bigint
+`
+
+type GetAgendaStateChangeParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+type GetAgendaStateChangeRow struct {
+	ChangedBy          pgtype.UUID `json:"changed_by"`
+	Reason             pgtype.Text `json:"reason"`
+	PreviousState      string      `json:"previous_state"`
+	NewState           string      `json:"new_state"`
+	NewScheduleVersion pgtype.Int8 `json:"new_schedule_version"`
+}
+
+func (q *Queries) GetAgendaStateChange(ctx context.Context, arg GetAgendaStateChangeParams) (GetAgendaStateChangeRow, error) {
+	row := q.db.QueryRow(ctx, getAgendaStateChange, arg.EstablishmentID, arg.AppointmentID, arg.PreviousVersion)
+	var i GetAgendaStateChangeRow
+	err := row.Scan(
+		&i.ChangedBy,
+		&i.Reason,
+		&i.PreviousState,
+		&i.NewState,
+		&i.NewScheduleVersion,
+	)
+	return i, err
 }
 
 const getAppointmentCreation = `-- name: GetAppointmentCreation :one
@@ -137,7 +316,7 @@ func (q *Queries) GetAppointmentCreation(ctx context.Context, arg GetAppointment
 }
 
 const getAppointmentReschedulingOperation = `-- name: GetAppointmentReschedulingOperation :one
-SELECT appointment_id, client_id, new_version, request_digest
+SELECT appointment_id, client_id, new_version, request_digest, changed_by
 FROM appointment_reschedule_revisions
 WHERE establishment_id = $1 AND operation_key = $2
 `
@@ -152,6 +331,7 @@ type GetAppointmentReschedulingOperationRow struct {
 	ClientID      pgtype.UUID `json:"client_id"`
 	NewVersion    int64       `json:"new_version"`
 	RequestDigest []byte      `json:"request_digest"`
+	ChangedBy     pgtype.UUID `json:"changed_by"`
 }
 
 func (q *Queries) GetAppointmentReschedulingOperation(ctx context.Context, arg GetAppointmentReschedulingOperationParams) (GetAppointmentReschedulingOperationRow, error) {
@@ -162,8 +342,22 @@ func (q *Queries) GetAppointmentReschedulingOperation(ctx context.Context, arg G
 		&i.ClientID,
 		&i.NewVersion,
 		&i.RequestDigest,
+		&i.ChangedBy,
 	)
 	return i, err
+}
+
+const getOperationalAgendaTimeZone = `-- name: GetOperationalAgendaTimeZone :one
+SELECT time_zone
+FROM establishments
+WHERE id = $1
+`
+
+func (q *Queries) GetOperationalAgendaTimeZone(ctx context.Context, establishmentID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getOperationalAgendaTimeZone, establishmentID)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
 }
 
 const getPublicReschedulingReservation = `-- name: GetPublicReschedulingReservation :one
@@ -231,6 +425,7 @@ SELECT EXISTS (
     WHERE establishment_id = $1
       AND appointment_id = $2
       AND client_id = $3
+      AND public_schedule_version = $4::bigint
 )
 `
 
@@ -238,10 +433,16 @@ type HasPublicAppointmentCancellationParams struct {
 	EstablishmentID pgtype.UUID `json:"establishment_id"`
 	AppointmentID   pgtype.UUID `json:"appointment_id"`
 	ClientID        pgtype.UUID `json:"client_id"`
+	ScheduleVersion int64       `json:"schedule_version"`
 }
 
 func (q *Queries) HasPublicAppointmentCancellation(ctx context.Context, arg HasPublicAppointmentCancellationParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasPublicAppointmentCancellation, arg.EstablishmentID, arg.AppointmentID, arg.ClientID)
+	row := q.db.QueryRow(ctx, hasPublicAppointmentCancellation,
+		arg.EstablishmentID,
+		arg.AppointmentID,
+		arg.ClientID,
+		arg.ScheduleVersion,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -295,6 +496,112 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 		&i.DurationMinutes,
 	)
 	return i, err
+}
+
+const listOperationalAgenda = `-- name: ListOperationalAgenda :many
+WITH day_appointments AS NOT MATERIALIZED (
+    SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
+    FROM appointments AS appointment
+    WHERE appointment.establishment_id = $2
+      AND ($3::uuid IS NULL OR appointment.professional_id = $3)
+      -- Bound the index scan in UTC, then check the civil date so both occurrences of a repeated midnight are included.
+      AND appointment.starts_at >= (($4::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND appointment.starts_at < (($4::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (appointment.starts_at AT TIME ZONE $5::text)::date = $4::date
+), requested_page AS MATERIALIZED (
+    -- Locate within the same filtered order used by the daily list, including tied starts.
+    SELECT COALESCE((
+        SELECT ((SELECT count(*)
+                 FROM day_appointments AS preceding
+                 WHERE (preceding.starts_at, preceding.id) < (target.starts_at, target.id))
+                / $1::integer * $1::integer)::integer
+        FROM day_appointments AS target
+        WHERE target.id = $6::uuid
+    ), $7::integer)::integer AS page_offset
+)
+SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name,
+       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
+       requested_page.page_offset
+FROM (
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version
+    FROM day_appointments
+    ORDER BY starts_at, id
+    LIMIT ($1::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
+) AS reservation
+CROSS JOIN requested_page
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+ORDER BY reservation.starts_at, reservation.id
+`
+
+type ListOperationalAgendaParams struct {
+	PageLimit       int32       `json:"page_limit"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	LocalDate       pgtype.Date `json:"local_date"`
+	TimeZone        string      `json:"time_zone"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	PageOffset      int32       `json:"page_offset"`
+}
+
+type ListOperationalAgendaRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	ProfessionalID   pgtype.UUID        `json:"professional_id"`
+	ServiceID        pgtype.UUID        `json:"service_id"`
+	ClientName       string             `json:"client_name"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceName      string             `json:"service_name"`
+	StartsAt         pgtype.Timestamptz `json:"starts_at"`
+	EndsAt           pgtype.Timestamptz `json:"ends_at"`
+	State            string             `json:"state"`
+	ScheduleVersion  int64              `json:"schedule_version"`
+	PageOffset       int32              `json:"page_offset"`
+}
+
+func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperationalAgendaParams) ([]ListOperationalAgendaRow, error) {
+	rows, err := q.db.Query(ctx, listOperationalAgenda,
+		arg.PageLimit,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.LocalDate,
+		arg.TimeZone,
+		arg.AppointmentID,
+		arg.PageOffset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOperationalAgendaRow{}
+	for rows.Next() {
+		var i ListOperationalAgendaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProfessionalID,
+			&i.ServiceID,
+			&i.ClientName,
+			&i.ProfessionalName,
+			&i.ServiceName,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.State,
+			&i.ScheduleVersion,
+			&i.PageOffset,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPublicAppointmentLookup = `-- name: ListPublicAppointmentLookup :many
@@ -413,6 +720,77 @@ func (q *Queries) ListScheduledAppointmentImpact(ctx context.Context, arg ListSc
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAgendaOwnerForWrite = `-- name: LockAgendaOwnerForWrite :one
+SELECT active, password_change_required, credential_version
+FROM users
+WHERE id = $1 AND establishment_id = $2 AND role = 'owner'
+FOR SHARE
+`
+
+type LockAgendaOwnerForWriteParams struct {
+	UserID          pgtype.UUID `json:"user_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+type LockAgendaOwnerForWriteRow struct {
+	Active                 bool  `json:"active"`
+	PasswordChangeRequired bool  `json:"password_change_required"`
+	CredentialVersion      int64 `json:"credential_version"`
+}
+
+func (q *Queries) LockAgendaOwnerForWrite(ctx context.Context, arg LockAgendaOwnerForWriteParams) (LockAgendaOwnerForWriteRow, error) {
+	row := q.db.QueryRow(ctx, lockAgendaOwnerForWrite, arg.UserID, arg.EstablishmentID)
+	var i LockAgendaOwnerForWriteRow
+	err := row.Scan(&i.Active, &i.PasswordChangeRequired, &i.CredentialVersion)
+	return i, err
+}
+
+const lockAgendaReservation = `-- name: LockAgendaReservation :one
+SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = $1
+  AND id = $2
+  AND ($3::uuid IS NULL OR professional_id = $3)
+FOR UPDATE
+`
+
+type LockAgendaReservationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+}
+
+type LockAgendaReservationRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	ClientID        pgtype.UUID        `json:"client_id"`
+	ProfessionalID  pgtype.UUID        `json:"professional_id"`
+	ServiceID       pgtype.UUID        `json:"service_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+	PriceCents      int32              `json:"price_cents"`
+	DurationMinutes int32              `json:"duration_minutes"`
+	State           string             `json:"state"`
+	ScheduleVersion int64              `json:"schedule_version"`
+}
+
+func (q *Queries) LockAgendaReservation(ctx context.Context, arg LockAgendaReservationParams) (LockAgendaReservationRow, error) {
+	row := q.db.QueryRow(ctx, lockAgendaReservation, arg.EstablishmentID, arg.AppointmentID, arg.ProfessionalID)
+	var i LockAgendaReservationRow
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.ProfessionalID,
+		&i.ServiceID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.PriceCents,
+		&i.DurationMinutes,
+		&i.State,
+		&i.ScheduleVersion,
+	)
+	return i, err
 }
 
 const lockEstablishmentForPublicCancellation = `-- name: LockEstablishmentForPublicCancellation :one
@@ -556,9 +934,9 @@ INSERT INTO appointment_reschedule_revisions (
     establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,
     previous_version, new_version, previous_starts_at, previous_ends_at,
     previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
-    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes
+    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes, changed_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 `
 
 type RecordAppointmentRescheduleParams struct {
@@ -582,6 +960,7 @@ type RecordAppointmentRescheduleParams struct {
 	NewProfessionalID       pgtype.UUID        `json:"new_professional_id"`
 	NewPriceCents           int32              `json:"new_price_cents"`
 	NewDurationMinutes      int32              `json:"new_duration_minutes"`
+	ChangedBy               pgtype.UUID        `json:"changed_by"`
 }
 
 func (q *Queries) RecordAppointmentReschedule(ctx context.Context, arg RecordAppointmentRescheduleParams) error {
@@ -606,6 +985,7 @@ func (q *Queries) RecordAppointmentReschedule(ctx context.Context, arg RecordApp
 		arg.NewProfessionalID,
 		arg.NewPriceCents,
 		arg.NewDurationMinutes,
+		arg.ChangedBy,
 	)
 	return err
 }

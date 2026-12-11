@@ -1,0 +1,185 @@
+import { apiFetch } from "@/lib/api/client";
+import { DEFAULT_PAGE_SIZE } from "@/lib/api/pagination";
+import type { components } from "@/types/generated/api";
+
+type AgendaResponse = components["schemas"]["OperationalAgendaResponse"];
+
+export type AgendaAppointment =
+  components["schemas"]["OperationalAgendaAppointment"];
+// During a backend rollout, older responses can still lack the clock sample.
+export type AgendaPage = Omit<AgendaResponse, "as_of"> & {
+  as_of?: AgendaResponse["as_of"];
+};
+export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];
+export type AgendaAlertsPage =
+  components["schemas"]["OperationalAgendaAlertsResponse"];
+export type AgendaHistoryPage =
+  components["schemas"]["OperationalAgendaHistoryResponse"];
+export type AgendaHistoryItem =
+  components["schemas"]["OperationalAgendaHistoryItem"];
+export type AgendaHistorySnapshot =
+  components["schemas"]["OperationalAgendaReschedulingSnapshot"];
+export type AgendaBooking =
+  components["schemas"]["OperationalBookingConfirmation"];
+export type AgendaBookingInput =
+  components["schemas"]["PublicAppointmentInput"];
+export type AgendaReschedulingInput =
+  components["schemas"]["OperationalReschedulingInput"];
+export type AgendaCancellationInput =
+  components["schemas"]["OperationalCancellationInput"];
+export type AgendaNoShowInput = components["schemas"]["OperationalNoShowInput"];
+export type AgendaStateCorrectionInput =
+  components["schemas"]["OperationalStateCorrectionInput"];
+export type AgendaAvailability =
+  components["schemas"]["PublicReschedulingAvailabilityResponse"];
+
+export type AgendaTarget = {
+  serviceId: string;
+  professionalId: string;
+  date: string;
+};
+
+export type AgendaQuery = {
+  date?: string;
+  professionalId?: string;
+} & (
+  | { offset: number; appointmentId?: never }
+  | { appointmentId: string; offset?: never }
+);
+
+export function listAgenda(query: AgendaQuery, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    limit: String(DEFAULT_PAGE_SIZE),
+  });
+  if (query.offset !== undefined) params.set("offset", String(query.offset));
+  else params.set("appointment_id", query.appointmentId);
+  if (query.date) params.set("date", query.date);
+  if (query.professionalId) params.set("professional_id", query.professionalId);
+  return apiFetch<AgendaPage>(`/api/v1/appointments?${params}`, { signal });
+}
+
+export function listAgendaAlerts(offset: number, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    limit: String(DEFAULT_PAGE_SIZE),
+    offset: String(offset),
+  });
+  return apiFetch<AgendaAlertsPage>(`/api/v1/appointments/alerts?${params}`, {
+    signal,
+  });
+}
+
+export function listAgendaHistory(
+  id: string,
+  offset: number,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    limit: String(DEFAULT_PAGE_SIZE),
+    offset: String(offset),
+  });
+  return apiFetch<AgendaHistoryPage>(
+    `/api/v1/appointments/${encodeURIComponent(id)}/history?${params}`,
+    { signal },
+  );
+}
+
+export function listAgendaOptions(signal: AbortSignal) {
+  return apiFetch<components["schemas"]["PublicBookingOptionsResponse"]>(
+    "/api/v1/appointments/options",
+    { signal },
+  );
+}
+
+export function getAgendaAvailability(
+  target: AgendaTarget,
+  signal: AbortSignal,
+  origin?: Pick<AgendaAppointment, "id" | "version">,
+) {
+  const params = new URLSearchParams({
+    service_id: target.serviceId,
+    professional_id: target.professionalId,
+    date: target.date,
+  });
+  if (origin) {
+    params.set("appointment_id", origin.id);
+    params.set("version", origin.version);
+  }
+  return apiFetch<AgendaAvailability>(
+    `/api/v1/appointments/availability?${params}`,
+    { signal },
+  );
+}
+
+export function createAgendaBooking(
+  input: AgendaBookingInput,
+  signal: AbortSignal,
+) {
+  return postBooking("/api/v1/appointments", input, signal);
+}
+
+export function rescheduleAgendaBooking(
+  id: string,
+  input: AgendaReschedulingInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/reschedule`,
+    input,
+    signal,
+  );
+}
+
+export function cancelAgendaBooking(
+  id: string,
+  input: AgendaCancellationInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/cancellation`,
+    input,
+    signal,
+  );
+}
+
+export function markAgendaNoShow(
+  id: string,
+  input: AgendaNoShowInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/no-show`,
+    input,
+    signal,
+  );
+}
+
+export function correctAgendaState(
+  id: string,
+  input: AgendaStateCorrectionInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/state-correction`,
+    input,
+    signal,
+  );
+}
+
+function postBooking(
+  path: `/api/v1/${string}`,
+  input:
+    | AgendaBookingInput
+    | AgendaReschedulingInput
+    | AgendaCancellationInput
+    | AgendaNoShowInput
+    | AgendaStateCorrectionInput,
+  signal: AbortSignal,
+) {
+  return apiFetch<AgendaBooking>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    csrf: true,
+    body: JSON.stringify(input),
+    signal,
+  });
+}

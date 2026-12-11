@@ -40,7 +40,7 @@ func (store *PostgresStore) cancelPublicAppointment(ctx context.Context, slug st
 		alreadyCanceled := appointment.State == "canceled"
 		if alreadyCanceled {
 			// A new statement sees the audit committed by the writer we may have waited for.
-			if err := confirmPublicCancellation(ctx, queries, tenant, input.AppointmentID, uuid.UUID(appointment.ClientID.Bytes)); err != nil {
+			if err := confirmPublicCancellation(ctx, queries, tenant, input.AppointmentID, uuid.UUID(appointment.ClientID.Bytes), appointment.ScheduleVersion); err != nil {
 				return err
 			}
 		} else if appointment.State != "scheduled" {
@@ -95,9 +95,9 @@ func lockPublicCancellationEstablishment(ctx context.Context, queries *db.Querie
 	return tenant, deadline.Int32, nil
 }
 
-func confirmPublicCancellation(ctx context.Context, queries *db.Queries, tenant, appointmentID, clientID uuid.UUID) error {
+func confirmPublicCancellation(ctx context.Context, queries *db.Queries, tenant, appointmentID, clientID uuid.UUID, version int64) error {
 	confirmed, err := queries.HasPublicAppointmentCancellation(ctx, db.HasPublicAppointmentCancellationParams{
-		EstablishmentID: dbUUID(tenant), AppointmentID: dbUUID(appointmentID), ClientID: dbUUID(clientID),
+		EstablishmentID: dbUUID(tenant), AppointmentID: dbUUID(appointmentID), ClientID: dbUUID(clientID), ScheduleVersion: version,
 	})
 	if err != nil {
 		return fmt.Errorf("read public cancellation history: %w", err)

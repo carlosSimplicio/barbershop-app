@@ -18,6 +18,7 @@ import (
 )
 
 type Handler struct {
+	agenda               *appointments.AgendaHandler
 	appointments         *appointments.Handler
 	availability         *availability.Handler
 	scheduleBlocks       *blocks.Handler
@@ -31,7 +32,7 @@ type Handler struct {
 	professionals        *professionals.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -44,6 +45,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		scheduleBlocks:       scheduleBlocksHandler,
 		availability:         availabilityHandler,
 		appointments:         appointmentsHandler,
+		agenda:               agendaHandler,
 	}
 }
 
@@ -107,6 +109,46 @@ func (handler *Handler) GetPublicEstablishmentAvailability(httpContext *gin.Cont
 	handler.availability.Get(httpContext, slug)
 }
 
+func (handler *Handler) GetAppointments(httpContext *gin.Context, parameters api.GetAppointmentsParams) {
+	handler.agenda.GetAppointments(httpContext, parameters)
+}
+
+func (handler *Handler) PostOperationalAppointment(httpContext *gin.Context) {
+	handler.agenda.PostAppointment(httpContext)
+}
+
+func (handler *Handler) GetOperationalBookingOptions(httpContext *gin.Context) {
+	handler.agenda.GetOptions(httpContext)
+}
+
+func (handler *Handler) GetOperationalAvailability(httpContext *gin.Context, parameters api.GetOperationalAvailabilityParams) {
+	handler.agenda.GetAvailability(httpContext, parameters)
+}
+
+func (handler *Handler) PostOperationalRescheduling(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostRescheduling(httpContext, appointmentID)
+}
+
+func (handler *Handler) PostOperationalCancellation(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostCancellation(httpContext, appointmentID)
+}
+
+func (handler *Handler) PostOperationalNoShow(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostNoShow(httpContext, appointmentID)
+}
+
+func (handler *Handler) PostOperationalStateCorrection(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostStateCorrection(httpContext, appointmentID)
+}
+
+func (handler *Handler) GetOperationalAppointmentHistory(httpContext *gin.Context, appointmentID uuid.UUID, parameters api.GetOperationalAppointmentHistoryParams) {
+	handler.agenda.GetHistory(httpContext, appointmentID, parameters)
+}
+
+func (handler *Handler) GetOperationalAgendaAlerts(httpContext *gin.Context, parameters api.GetOperationalAgendaAlertsParams) {
+	handler.agenda.GetAlerts(httpContext, parameters)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }
@@ -163,6 +205,10 @@ func (handler *Handler) GetService(httpContext *gin.Context, offeringID uuid.UUI
 	handler.catalog.GetService(httpContext, offeringID)
 }
 
+func (handler *Handler) GetServiceDeactivationImpact(httpContext *gin.Context, offeringID uuid.UUID) {
+	handler.catalog.GetServiceDeactivationImpact(httpContext, offeringID)
+}
+
 func (handler *Handler) PatchService(httpContext *gin.Context, offeringID uuid.UUID) {
 	handler.catalog.PatchService(httpContext, offeringID)
 }
@@ -177,6 +223,10 @@ func (handler *Handler) GetProfessional(httpContext *gin.Context, professionalID
 
 func (handler *Handler) PatchProfessional(httpContext *gin.Context, professionalID uuid.UUID) {
 	handler.professionals.PatchProfessional(httpContext, professionalID)
+}
+
+func (handler *Handler) GetProfessionalDeactivationImpact(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.professionals.GetProfessionalDeactivationImpact(httpContext, professionalID)
 }
 
 func (handler *Handler) PostProfessionalDeactivation(httpContext *gin.Context, professionalID uuid.UUID) {

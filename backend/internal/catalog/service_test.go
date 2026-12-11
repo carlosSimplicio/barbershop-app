@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/entitlements"
@@ -89,6 +90,10 @@ func TestCatalogListReturnsBoundedPageAndWriteRights(t *testing.T) {
 			t.Fatalf("error=%v called=%v", err, store.called)
 		}
 	}
+}
+
+func (*testStore) DeactivationImpact(context.Context, string, string, time.Time) (int64, error) {
+	panic("unexpected deactivation impact")
 }
 
 func (s *testStore) Get(_ context.Context, tenant, id string) (Offering, error) {

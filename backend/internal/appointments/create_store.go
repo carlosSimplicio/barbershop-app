@@ -92,7 +92,7 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 	if profile.TimeZone != input.TimeZone {
 		return Confirmation{}, ErrTimeZoneChanged
 	}
-	slot, free, err := checkBookingSlot(ctx, queries, tenant, professional, profile.TimeZone, input.StartsAt, at, pair, pair.DurationMinutes, pgtype.UUID{})
+	slot, free, err := checkPublicBookingSlot(ctx, queries, tenant, professional, profile.TimeZone, input.StartsAt, at, pair, pair.DurationMinutes, pgtype.UUID{})
 	if err != nil {
 		return Confirmation{}, err
 	}
@@ -103,36 +103,9 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 	if !free {
 		return Confirmation{}, ErrSlotUnavailable
 	}
-	clientID, err := clients.FindOrCreate(ctx, queries, tenant, input.Client)
+	booked, err := persistBookedAppointment(ctx, queries, tenant, professional, target.operational, input, digest, slot, at)
 	if err != nil {
 		return Confirmation{}, err
-	}
-	booked, err := queries.InsertAppointment(ctx, db.InsertAppointmentParams{
-		EstablishmentID: tenant, ProfessionalID: professional, ServiceID: serviceID, ClientID: clientID,
-		StartsAt: dbTime(slot.StartsAt), EndsAt: dbTime(slot.EndsAt), PriceCents: terms.PriceCents, DurationMinutes: terms.DurationMinutes, CreatedAt: dbTime(at),
-	})
-	if err != nil {
-		var postgresError *pgconn.PgError
-		if errors.As(err, &postgresError) && postgresError.ConstraintName == "appointments_scheduled_occupation" {
-			return Confirmation{}, ErrSlotUnavailable
-		}
-		return Confirmation{}, err
-	}
-	if err := queries.RecordAppointmentCreation(ctx, db.RecordAppointmentCreationParams{
-		EstablishmentID: tenant, OperationKey: operationKey, AppointmentID: booked.ID, RequestDigest: digest,
-	}); err != nil {
-		return Confirmation{}, err
-	}
-	if !target.operational {
-		updated, err := queries.MarkEstablishmentOperationalDataStarted(ctx, db.MarkEstablishmentOperationalDataStartedParams{
-			ID: tenant, OperationalDataStartedAt: dbTime(at),
-		})
-		if err != nil {
-			return Confirmation{}, err
-		}
-		if updated != 1 {
-			return Confirmation{}, errors.New("appointment operational marker was not updated")
-		}
 	}
 	if _, err := requireAccess(ctx, profile.ID, trials); err != nil {
 		return Confirmation{}, err
@@ -140,6 +113,41 @@ func createAppointmentInTransaction(ctx context.Context, tx pgx.Tx, slug string,
 	confirmation := confirmationFromRecord(booked.ID, booked.StartsAt, booked.EndsAt, profile.TimeZone, terms)
 	confirmation.ServiceName, confirmation.ProfessionalName = pair.ServiceName, pair.ProfessionalName
 	return confirmation, nil
+}
+
+// persistBookedAppointment records the reservation and its operation after the caller validates the terms and acquires the scheduling locks.
+func persistBookedAppointment(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, operational bool, input CreateInput, digest []byte, slot availability.Slot, at time.Time) (db.InsertAppointmentRow, error) {
+	clientID, err := clients.FindOrCreate(ctx, queries, tenant, input.Client)
+	if err != nil {
+		return db.InsertAppointmentRow{}, err
+	}
+	booked, err := queries.InsertAppointment(ctx, db.InsertAppointmentParams{
+		EstablishmentID: tenant, ProfessionalID: professional, ServiceID: dbUUID(input.ServiceID), ClientID: clientID,
+		StartsAt: dbTime(slot.StartsAt), EndsAt: dbTime(slot.EndsAt), PriceCents: input.Expected.PriceCents, DurationMinutes: input.Expected.DurationMinutes, CreatedAt: dbTime(at),
+	})
+	if err != nil {
+		if isScheduledOccupationConflict(err) {
+			return db.InsertAppointmentRow{}, ErrSlotUnavailable
+		}
+		return db.InsertAppointmentRow{}, err
+	}
+	if err := queries.RecordAppointmentCreation(ctx, db.RecordAppointmentCreationParams{
+		EstablishmentID: tenant, OperationKey: dbUUID(input.OperationKey), AppointmentID: booked.ID, RequestDigest: digest,
+	}); err != nil {
+		return db.InsertAppointmentRow{}, err
+	}
+	if !operational {
+		updated, err := queries.MarkEstablishmentOperationalDataStarted(ctx, db.MarkEstablishmentOperationalDataStartedParams{
+			ID: tenant, OperationalDataStartedAt: dbTime(at),
+		})
+		if err != nil {
+			return db.InsertAppointmentRow{}, err
+		}
+		if updated != 1 {
+			return db.InsertAppointmentRow{}, errors.New("appointment operational marker was not updated")
+		}
+	}
+	return booked, nil
 }
 
 func lockBookingTarget(ctx context.Context, queries *db.Queries, resolver *establishment.PublicEstablishmentResolver, slug string, professionalID uuid.UUID) (lockedBookingTarget, error) {
@@ -176,11 +184,16 @@ func lockBookingTarget(ctx context.Context, queries *db.Queries, resolver *estab
 	return lockedBookingTarget{tenant: tenant, professional: professional, profile: current, active: active, operational: lockedEstablishment.OperationalDataStartedAt.Valid}, nil
 }
 
-func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, zone string, start, now time.Time, pair db.LockPublicBookingPairRow, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
+func checkPublicBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, zone string, start, now time.Time, pair db.LockPublicBookingPairRow, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
 	location, err := time.LoadLocation(zone)
 	if err != nil {
 		return availability.Slot{}, false, err
 	}
+	window := availability.NewBookingWindow(now, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
+	return checkBookingSlot(ctx, queries, tenant, professional, window, start, durationMinutes, ignoredAppointmentID)
+}
+
+func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professional pgtype.UUID, window availability.BookingWindow, start time.Time, durationMinutes int32, ignoredAppointmentID pgtype.UUID) (availability.Slot, bool, error) {
 	rows, err := queries.ListProfessionalWorkPeriods(ctx, db.ListProfessionalWorkPeriodsParams{EstablishmentID: tenant, ProfessionalID: professional})
 	if err != nil {
 		return availability.Slot{}, false, err
@@ -189,7 +202,6 @@ func checkBookingSlot(ctx context.Context, queries *db.Queries, tenant, professi
 	for _, row := range rows {
 		periods = append(periods, schedule.Period(row))
 	}
-	window := availability.NewBookingWindow(now, location, optionalInt32(pair.MinimumBookingNoticeMinutes), optionalInt32(pair.BookingHorizonDays))
 	slot, covered := window.SlotAt(start, durationMinutes, periods)
 	if !covered {
 		return availability.Slot{}, false, nil
@@ -203,6 +215,11 @@ func confirmationFromRecord(id pgtype.UUID, start, end pgtype.Timestamptz, zone 
 }
 
 func dbUUID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+func isScheduledOccupationConflict(err error) bool {
+	var postgresError *pgconn.PgError
+	return errors.As(err, &postgresError) && postgresError.ConstraintName == "appointments_scheduled_occupation"
+}
 
 func dbTime(instant time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: instant, Valid: true}

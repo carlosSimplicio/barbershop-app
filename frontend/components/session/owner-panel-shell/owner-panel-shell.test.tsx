@@ -51,6 +51,26 @@ test("does not mark the professionals page current on the settings page", () => 
   );
 });
 
+test("marks the Agenda entry current when it is the active page", () => {
+  render(
+    <OwnerPanelShell activePage="agenda">
+      <h1>Agenda</h1>
+    </OwnerPanelShell>,
+  );
+
+  expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute(
+    "href",
+    "/painel/agenda",
+  );
+  expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(
+    screen.getByRole("link", { name: "Profissionais" }),
+  ).not.toHaveAttribute("aria-current");
+});
+
 test("does not mark a navigation link current on the panel entry page", () => {
   render(
     <OwnerPanelShell activePage="none">

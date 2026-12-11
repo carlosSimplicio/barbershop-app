@@ -125,14 +125,48 @@ test("erro temporário permite tentar novamente sem redirecionar", async () => {
   expect(replace).not.toHaveBeenCalled();
 });
 
-function jsonResponse(role: "owner" | "professional" = "owner") {
+test.each(["owner", "professional"] as const)(
+  "permite que %s com sessão apta acesse a agenda",
+  async (role) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(role));
+
+    render(
+      <AuthProvider>
+        <SessionGuard require="staff">Agenda protegida</SessionGuard>
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText("Agenda protegida")).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  },
+);
+
+test("encaminha o profissional que ainda precisa trocar a senha", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    jsonResponse("professional", true),
+  );
+
+  render(
+    <AuthProvider>
+      <SessionGuard require="staff">Agenda protegida</SessionGuard>
+    </AuthProvider>,
+  );
+
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/testes"));
+  expect(screen.queryByText("Agenda protegida")).not.toBeInTheDocument();
+});
+
+function jsonResponse(
+  role: "owner" | "professional" = "owner",
+  passwordChangeRequired = false,
+) {
   return new Response(
     JSON.stringify({
       user_id: "user-id",
       establishment_id: "establishment-id",
       email: "private@example.test",
       role,
-      password_change_required: false,
+      password_change_required: passwordChangeRequired,
     }),
     { headers: { "Content-Type": "application/json" }, status: 200 },
   );

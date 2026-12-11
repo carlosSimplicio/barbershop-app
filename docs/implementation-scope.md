@@ -74,9 +74,9 @@ Escopo principal: 14.
 - Criar agenda autenticada mobile-first para proprietário e profissional.
 - Implementar criação e alterações internas de agendamentos.
 - Implementar cancelamento, `no_show` e correções de estado sem efeito financeiro.
-- Preparar a ação de conclusão na interface, mas só habilitá-la quando a geração atômica de receita e comissão estiver pronta na fase seguinte.
+- Entregar a ação de conclusão na fase seguinte, junto da geração atômica de receita e comissão.
 - Implementar justificativas, histórico e auditoria de estados e horários.
-- Exibir alertas para itens inativos e agendamentos pendentes após reativação.
+- Exibir alertas para agendamentos futuros ligados a serviço ou profissional inativo.
 
 Critério de saída: proprietário e profissionais operam horários, cancelamentos e `no_show` dentro de suas permissões, com estados e histórico consistentes; conclusão permanece indisponível até a fase seguinte.
 
@@ -113,6 +113,7 @@ Escopo principal: restante do 20.
 - Implementar gateway mockado, assinatura, renovação manual e cancelamento ao fim do período.
 - Implementar telas de contratação, situação, renovação e acesso expirado.
 - Validar modo somente leitura, congelamento de agendamentos e reativação.
+- Alertar o proprietário sobre agendamentos que passaram durante a expiração e continuaram `scheduled` após reativar a assinatura.
 - Cobrir idempotência e transições da assinatura.
 
 Critério de saída: todo o ciclo mockado de trial, contratação, renovação, cancelamento, expiração e reativação funciona sem perda ou mutação indevida de dados.
@@ -430,20 +431,32 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 14. Agenda autenticada
 
-- [ ] Criar agenda operacional mobile-first para proprietário e profissional.
-- [ ] Permitir ao proprietário visualizar e operar agendamentos de todos os profissionais.
-- [ ] Restringir o profissional aos próprios agendamentos.
-- [ ] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
-- [ ] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
-- [ ] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
-- [ ] Permitir ao profissional concluir ou marcar `no_show` apenas nos próprios agendamentos.
-- [ ] Permitir ao proprietário concluir ou marcar `no_show` qualquer agendamento do estabelecimento.
-- [ ] Impedir cliente e profissional de reverter estados finais.
-- [ ] Permitir somente ao proprietário corrigir estados finais, com justificativa e auditoria.
-- [ ] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
-- [ ] Preservar histórico de estados, horários, atores, datas e justificativas.
-- [ ] Alertar sobre agendamentos futuros ligados a serviço ou profissional desativado.
-- [ ] Após reativação da assinatura, alertar sobre agendamentos passados que permaneceram `scheduled` durante a expiração.
+- [x] Entregar consulta autenticada de agendamentos por data civil, com paginação, escopo por papel, filtro do proprietário e leitura após expiração.
+- [x] Criar a visualização diária mobile-first para proprietário e profissional.
+- [x] Permitir ao proprietário visualizar os agendamentos de todos os profissionais e filtrar por profissional.
+- [x] Restringir a consulta do profissional aos próprios agendamentos.
+- [x] Oferecer os pares ativos de profissional e serviço à equipe, limitando o profissional às próprias ofertas.
+- [x] Consultar horários internos com jornada, bloqueios, ocupação e termos aplicáveis, com origem autorizada no reagendamento.
+- [x] Criar agendamentos internos pela API, com permissão por papel, termos confirmados, idempotência e proteção contra concorrência.
+- [x] Criar agendamentos pela interface da Agenda com disponibilidade, termos e nova tentativa explícita.
+- [x] Reagendar pela API interna com escopo por papel, termos confirmados, mesma reserva e autoria no histórico.
+- [x] Reagendar pela interface da Agenda, com termos do destino, nova tentativa e orientação para versão obsoleta.
+- [x] Permitir ao proprietário operar os agendamentos de todos os profissionais na Agenda Operacional e restringir o profissional às operações sobre os próprios agendamentos.
+- [x] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
+- [x] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
+- [x] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
+- [x] Usar o horário do servidor como referência para liberar “Não compareceu” na Agenda.
+- [x] Permitir ao profissional marcar `no_show` nos próprios agendamentos `scheduled` a partir do início previsto.
+- [x] Permitir ao proprietário marcar `no_show` nos agendamentos `scheduled` do estabelecimento a partir do início previsto.
+- [ ] Permitir concluir atendimentos na fase 7, com escopo profissional ou do estabelecimento conforme o papel.
+- [x] Impedir cliente e profissional de reverter estados finais.
+- [x] Permitir somente ao proprietário corrigir cancelamentos e faltas, com justificativa e auditoria.
+- [ ] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
+- [x] Permitir retorno para `scheduled` somente em horário futuro, após revalidar disponibilidade.
+- [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
+- [x] Mostrar a contagem de agendamentos futuros antes de desativar um profissional.
+- [x] Mostrar a contagem de agendamentos futuros antes de desativar um serviço.
+- [x] Alertar o proprietário sobre agendamentos futuros ligados a serviço ou profissional desativado e abrir a página da reserva selecionada.
 
 ## 15. Pagamentos dos atendimentos
 
@@ -532,6 +545,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Não produzir reembolso automático nem apagar dados no cancelamento.
 - [ ] Com trial ou assinatura expirados, preservar dados, congelar agendamentos e colocar o painel em leitura.
 - [ ] Na reativação, restaurar direitos sem alterar automaticamente estados ou registros preservados.
+- [ ] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.
 - [ ] Criar telas de situação do trial, assinatura, contratação, renovação, cancelamento e acesso expirado.
 - [ ] Não criar administração de catálogo pela interface no MVP; alterações são seeds ou migrations versionados.
 - [ ] Definir estados, webhooks e idempotência antes de substituir o mock por gateway real.

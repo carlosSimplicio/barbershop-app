@@ -113,6 +113,10 @@ func readReschedulingDestination(fields map[string]json.RawMessage) (reschedulin
 	if err != nil {
 		return reschedulingDestination{}, err
 	}
+	return readReschedulingTarget(fields, reservation)
+}
+
+func readReschedulingTarget(fields map[string]json.RawMessage, reservation ReschedulingReservationInput) (reschedulingDestination, error) {
 	var service, professional string
 	if json.Unmarshal(fields["service_id"], &service) != nil ||
 		json.Unmarshal(fields["professional_id"], &professional) != nil {
@@ -175,6 +179,10 @@ func readReschedulingInput(httpContext *gin.Context) (ReschedulingInput, error) 
 	if err != nil {
 		return ReschedulingInput{}, err
 	}
+	return readReschedulingConfirmationFields(fields, destination)
+}
+
+func readReschedulingConfirmationFields(fields map[string]json.RawMessage, destination reschedulingDestination) (ReschedulingInput, error) {
 	var operationKey, startsAt, timeZone string
 	var price, duration *int32
 	if json.Unmarshal(fields["operation_key"], &operationKey) != nil ||
@@ -261,7 +269,7 @@ func writeReschedulingError(httpContext *gin.Context, err error) {
 	case errors.Is(err, availability.ErrLookupBusy), errors.Is(err, context.DeadlineExceeded):
 		writeError(httpContext, http.StatusServiceUnavailable, "availability_busy", "A consulta de horários está temporariamente indisponível. Tente novamente em instantes.")
 	default:
-		slog.Error("public_rescheduling_failed", "request_id", httpserver.RequestID(httpContext))
+		slog.Error("appointment_rescheduling_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível acessar o reagendamento.")
 	}
 }

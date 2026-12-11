@@ -406,6 +406,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista os agendamentos da equipe em um dia do estabelecimento */
+        get: operations["getAppointments"];
+        put?: never;
+        /**
+         * Cria um agendamento pelo painel
+         * @description Este fluxo usa o tenant da sessão e vincula a tentativa de criação ao usuário que a iniciou.
+         */
+        post: operations["postOperationalAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista reservas futuras ligadas a profissional ou serviço inativo */
+        get: operations["getOperationalAgendaAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta as combinações disponíveis para agendar no painel
+         * @description Lista serviços, profissionais e vínculos ativos do estabelecimento. O profissional recebe somente suas próprias ofertas. A leitura continua disponível depois da expiração do acesso.
+         */
+        get: operations["getOperationalBookingOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta horários disponíveis pela equipe
+         * @description Consulta da data civil sem os limites do cliente. Para reagendar, informe appointment_id e version juntos.
+         */
+        get: operations["getOperationalAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reagenda uma reserva pelo painel
+         * @description O profissional altera somente as próprias reservas e mantém o profissional. O proprietário pode trocar o profissional da reserva.
+         */
+        post: operations["postOperationalRescheduling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancela um agendamento pelo painel com justificativa */
+        post: operations["postOperationalCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registra não comparecimento a partir do início previsto */
+        post: operations["postOperationalNoShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/state-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Corrige um cancelamento ou falta pelo proprietário */
+        post: operations["postOperationalStateCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{appointment_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consulta o histórico de alterações de um agendamento no painel */
+        get: operations["getOperationalAppointmentHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -587,6 +753,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/professionals/{professional_id}/deactivation-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conta os agendamentos futuros afetados pela desativação do profissional */
+        get: operations["getProfessionalDeactivationImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals/{professional_id}/deactivation": {
         parameters: {
             query?: never;
@@ -667,6 +850,23 @@ export interface paths {
         head?: never;
         /** Edita parcialmente um serviço do estabelecimento */
         patch: operations["patchService"];
+        trace?: never;
+    };
+    "/services/{service_id}/deactivation-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conta os agendamentos futuros afetados pela desativação do serviço */
+        get: operations["getServiceDeactivationImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/services/{service_id}/status": {
@@ -898,6 +1098,10 @@ export interface components {
         UpdateProfessionalRequest: {
             /** @description Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado. */
             name: string;
+        };
+        DeactivationImpactResponse: {
+            /** Format: int64 */
+            affected_count: number;
         };
         ProfessionalResponse: {
             /** Format: uuid */
@@ -1134,6 +1338,169 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalAgendaAlertsResponse: {
+            time_zone: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+             */
+            as_of: string;
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            items: components["schemas"]["OperationalAgendaAlert"][];
+        };
+        OperationalAgendaAlert: {
+            appointment: components["schemas"]["OperationalAgendaAppointment"];
+            /** @description Indica que o serviço vinculado à reserva está inativo. */
+            service_inactive: boolean;
+            /** @description Indica que o profissional responsável pela reserva está inativo. */
+            professional_inactive: boolean;
+        };
+        OperationalAgendaHistoryResponse: {
+            /** Format: uuid */
+            appointment_id: string;
+            time_zone: string;
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            items: components["schemas"]["OperationalAgendaHistoryItem"][];
+        };
+        OperationalAgendaHistoryItem: components["schemas"]["OperationalAgendaStateHistory"] | components["schemas"]["OperationalAgendaReschedulingHistory"];
+        OperationalAgendaHistoryActor: {
+            /** @enum {string} */
+            source: "client" | "staff" | "block";
+            /**
+             * @description Papel do autor autenticado quando a alteração foi feita pela equipe ou por bloqueio.
+             * @enum {string}
+             */
+            role?: "owner" | "professional";
+            /** @description Nome de exibição do profissional autor, quando aplicável. */
+            professional_name?: string;
+        };
+        /** @enum {string} */
+        OperationalAgendaHistoryState: "scheduled" | "completed" | "canceled" | "no_show";
+        OperationalAgendaStateHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "state_change";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            previous_state: components["schemas"]["OperationalAgendaHistoryState"];
+            new_state: components["schemas"]["OperationalAgendaHistoryState"];
+            /** @description Justificativa registrada na mudança, quando exigida. */
+            reason?: string;
+        };
+        OperationalAgendaReschedulingHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "rescheduling";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            before: components["schemas"]["OperationalAgendaReschedulingSnapshot"];
+            after: components["schemas"]["OperationalAgendaReschedulingSnapshot"];
+        };
+        OperationalAgendaReschedulingSnapshot: {
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            professional_name: string;
+            service_name: string;
+            /** Format: int32 */
+            price_cents: number;
+            /** Format: int32 */
+            duration_minutes: number;
+        };
+        OperationalStateCorrectionInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            /** @enum {string} */
+            target_state: "scheduled" | "canceled" | "no_show";
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
+        };
+        OperationalNoShowInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+        };
+        OperationalCancellationInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
+        };
+        OperationalReschedulingInput: {
+            version: string;
+            /**
+             * Format: uuid
+             * @description UUID v4 aleatório que deve ser reutilizado para repetir a mesma tentativa.
+             */
+            operation_key: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: uuid */
+            service_id: string;
+            /** Format: date-time */
+            starts_at: string;
+            time_zone: string;
+            /** Format: int32 */
+            expected_price_cents: number;
+            /** Format: int32 */
+            expected_duration_minutes: number;
+        };
+        OperationalBookingConfirmation: {
+            appointment: components["schemas"]["OperationalAgendaAppointment"];
+            time_zone: string;
+            terms: components["schemas"]["PublicAppointmentTerms"];
+        };
+        OperationalAgendaResponse: {
+            /**
+             * Format: date
+             * @description Data civil da agenda no fuso do estabelecimento.
+             */
+            date: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do servidor usado como referência da consulta e do início dos agendamentos.
+             */
+            as_of: string;
+            appointments: components["schemas"]["OperationalAgendaAppointment"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            /** @description Indica o direito de escrita atual do estabelecimento. */
+            can_write: boolean;
+        };
+        OperationalAgendaAppointment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: uuid */
+            service_id: string;
+            professional_name: string;
+            service_name: string;
+            client_name: string;
+            /**
+             * Format: date-time
+             * @description Início em UTC.
+             */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Fim em UTC.
+             */
+            ends_at: string;
+            /** @enum {string} */
+            state: "scheduled" | "completed" | "canceled" | "no_show";
+            /** @description Versão opaca da reserva exibida. */
+            version: string;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
@@ -2524,6 +2891,470 @@ export interface operations {
             };
         };
     };
+    getAppointments: {
+        parameters: {
+            query?: {
+                /** @description Data civil do início no fuso do estabelecimento. Quando omitida, usa a data atual nesse fuso. */
+                date?: string;
+                /** @description Identificador do profissional. O profissional só pode consultar os próprios agendamentos. */
+                professional_id?: string;
+                /** @description Localiza a página que contém o agendamento na data e no escopo solicitados. Envie em vez de offset. Se o agendamento não estiver nessa lista, retorna a primeira página. */
+                appointment_id?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de agendamentos ordenados por início e identificador */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalAgendaResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicAppointmentInput"];
+            };
+        };
+        responses: {
+            /** @description Agendamento confirmado ou recuperado pela mesma tentativa */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Combinação indisponível ao usuário ou reserva fora de seu escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alteração dos termos ou fuso, horário indisponível ou conflito na chave de operação */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointmentConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getOperationalAgendaAlerts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de alertas do proprietário, ordenada por início e identificador. Inclui reservas scheduled com início estritamente futuro. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalAgendaAlertsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getOperationalBookingOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Opções no escopo do papel, incluindo preço em centavos e duração em minutos */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBookingOptionsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getOperationalAvailability: {
+        parameters: {
+            query: {
+                date: string;
+                professional_id: string;
+                service_id: string;
+                /** @description Identificador da reserva de origem do reagendamento. */
+                appointment_id?: string;
+                /** @description Versão da reserva de origem exibida pela agenda. */
+                version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Horários livres e termos aplicáveis, com lista vazia se não houver vagas */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingAvailabilityResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do escopo, ou combinação indisponível */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Reserva de origem alterada. Código appointment_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalRescheduling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalReschedulingInput"];
+            };
+        };
+        responses: {
+            /** @description Agendamento atualizado ou recuperado pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva fora do escopo ou destino indisponível */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Reserva modificada, destino indisponível ou mudança de fuso ou termos */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReschedulingConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCancellationInput"];
+            };
+        };
+        responses: {
+            /** @description Reserva cancelada ou recuperada pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou já está em estado final. Código appointment_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalNoShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalNoShowInput"];
+            };
+        };
+        responses: {
+            /** @description Não comparecimento registrado ou recuperado pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou, já está em estado final (appointment_changed) ou ainda não iniciou (appointment_not_started). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalStateCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalStateCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Estado resultante da correção. Repetições e correções sem mudança não geram outro registro. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou ou não admite correção (appointment_changed), o início não chegou (appointment_not_started) ou o horário original não está livre para restauração (slot_unavailable). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getOperationalAppointmentHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalAgendaHistoryResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     getProfessionals: {
         parameters: {
             query?: {
@@ -2954,6 +3785,42 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    getProfessionalDeactivationImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contagem para o proprietário das reservas scheduled que começam após o instante atual. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeactivationImpactResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Profissional ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     postProfessionalDeactivation: {
         parameters: {
             query?: never;
@@ -3147,6 +4014,42 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getServiceDeactivationImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contagem para o proprietário das reservas scheduled que começam após o instante atual. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeactivationImpactResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Serviço ausente ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };

@@ -21,7 +21,7 @@ INSERT INTO appointment_creation_operations (establishment_id, operation_key, ap
 VALUES ($1, $2, $3, $4);
 
 -- name: GetAppointmentReschedulingOperation :one
-SELECT appointment_id, client_id, new_version, request_digest
+SELECT appointment_id, client_id, new_version, request_digest, changed_by
 FROM appointment_reschedule_revisions
 WHERE establishment_id = $1 AND operation_key = $2;
 
@@ -65,9 +65,9 @@ INSERT INTO appointment_reschedule_revisions (
     establishment_id, appointment_id, client_id, changed_at, operation_key, request_digest,
     previous_version, new_version, previous_starts_at, previous_ends_at,
     previous_service_id, previous_professional_id, previous_price_cents, previous_duration_minutes,
-    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes
+    new_starts_at, new_ends_at, new_service_id, new_professional_id, new_price_cents, new_duration_minutes, changed_by
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21);
 
 -- name: LockPublicBookingPair :one
 SELECT service.price_cents, service.duration_minutes, service.name AS service_name,
@@ -123,6 +123,7 @@ SELECT EXISTS (
     WHERE establishment_id = sqlc.arg(establishment_id)
       AND appointment_id = sqlc.arg(appointment_id)
       AND client_id = sqlc.arg(client_id)
+      AND public_schedule_version = sqlc.arg(schedule_version)::bigint
 );
 
 -- name: CancelPublicAppointment :execrows
@@ -132,11 +133,31 @@ WITH canceled AS (
     WHERE appointment.establishment_id = sqlc.arg(establishment_id)
       AND appointment.id = sqlc.arg(appointment_id)
       AND appointment.state = 'scheduled'
-    RETURNING appointment.id, appointment.establishment_id, appointment.client_id
+    RETURNING appointment.id, appointment.establishment_id, appointment.client_id, appointment.schedule_version
 )
-INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state)
-SELECT canceled.establishment_id, canceled.id, canceled.client_id, sqlc.arg(changed_at), 'scheduled', 'canceled'
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, client_id, changed_at, previous_state, new_state, public_schedule_version)
+SELECT canceled.establishment_id, canceled.id, canceled.client_id, sqlc.arg(changed_at), 'scheduled', 'canceled', canceled.schedule_version
 FROM canceled;
+
+-- name: ApplyAgendaStateChange :execrows
+WITH updated AS (
+    UPDATE appointments AS reservation
+    SET state = sqlc.arg(new_state), schedule_version = reservation.schedule_version + 1
+    WHERE reservation.establishment_id = sqlc.arg(establishment_id) AND reservation.id = sqlc.arg(appointment_id)
+      AND reservation.state = sqlc.arg(previous_state) AND reservation.schedule_version = sqlc.arg(previous_version)
+    RETURNING reservation.establishment_id, reservation.id, reservation.state, reservation.schedule_version
+)
+INSERT INTO appointment_state_changes (establishment_id, appointment_id, changed_by, changed_at, reason,
+    previous_state, new_state, previous_schedule_version, new_schedule_version)
+SELECT updated.establishment_id, updated.id, sqlc.arg(changed_by), sqlc.arg(changed_at), sqlc.narg(reason),
+    sqlc.arg(previous_state), updated.state, sqlc.arg(previous_version), updated.schedule_version
+FROM updated;
+
+-- name: GetAgendaStateChange :one
+SELECT changed_by, reason, previous_state, new_state, new_schedule_version
+FROM appointment_state_changes
+WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id)
+  AND previous_schedule_version = sqlc.arg(previous_version)::bigint;
 
 -- name: ListScheduledAppointmentImpact :many
 SELECT id
@@ -171,3 +192,85 @@ JOIN services AS service
 JOIN professionals AS professional
   ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
 ORDER BY appointment.starts_at, appointment.id;
+
+-- name: GetOperationalAgendaTimeZone :one
+SELECT time_zone
+FROM establishments
+WHERE id = sqlc.arg(establishment_id);
+
+-- name: LockAgendaOwnerForWrite :one
+SELECT active, password_change_required, credential_version
+FROM users
+WHERE id = sqlc.arg(user_id) AND establishment_id = sqlc.arg(establishment_id) AND role = 'owner'
+FOR SHARE;
+
+-- name: ListOperationalAgenda :many
+WITH day_appointments AS NOT MATERIALIZED (
+    SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
+           appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
+    FROM appointments AS appointment
+    WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+      AND (sqlc.narg(professional_id)::uuid IS NULL OR appointment.professional_id = sqlc.narg(professional_id))
+      -- Bound the index scan in UTC, then check the civil date so both occurrences of a repeated midnight are included.
+      AND appointment.starts_at >= ((sqlc.arg(local_date)::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND appointment.starts_at < ((sqlc.arg(local_date)::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (appointment.starts_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(local_date)::date
+), requested_page AS MATERIALIZED (
+    -- Locate within the same filtered order used by the daily list, including tied starts.
+    SELECT COALESCE((
+        SELECT ((SELECT count(*)
+                 FROM day_appointments AS preceding
+                 WHERE (preceding.starts_at, preceding.id) < (target.starts_at, target.id))
+                / sqlc.arg(page_limit)::integer * sqlc.arg(page_limit)::integer)::integer
+        FROM day_appointments AS target
+        WHERE target.id = sqlc.narg(appointment_id)::uuid
+    ), sqlc.arg(page_offset)::integer)::integer AS page_offset
+)
+SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name,
+       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
+       requested_page.page_offset
+FROM (
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version
+    FROM day_appointments
+    ORDER BY starts_at, id
+    LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
+) AS reservation
+CROSS JOIN requested_page
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (reservation.service_id, reservation.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (reservation.professional_id, reservation.establishment_id)
+ORDER BY reservation.starts_at, reservation.id;
+
+-- name: GetAgendaReservation :one
+SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND id = sqlc.arg(appointment_id)
+  AND (sqlc.narg(professional_id)::uuid IS NULL OR professional_id = sqlc.narg(professional_id));
+
+-- name: LockAgendaReservation :one
+SELECT id, client_id, professional_id, service_id, starts_at, ends_at, price_cents, duration_minutes, state, schedule_version
+FROM appointments
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND id = sqlc.arg(appointment_id)
+  AND (sqlc.narg(professional_id)::uuid IS NULL OR professional_id = sqlc.narg(professional_id))
+FOR UPDATE;
+
+-- name: GetAgendaBooking :one
+SELECT appointment.id, appointment.professional_id, appointment.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name, appointment.starts_at, appointment.ends_at,
+       appointment.state, appointment.schedule_version, appointment.price_cents, appointment.duration_minutes
+FROM appointments AS appointment
+JOIN clients AS client
+  ON (client.id, client.establishment_id) = (appointment.client_id, appointment.establishment_id)
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (appointment.service_id, appointment.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (appointment.professional_id, appointment.establishment_id)
+WHERE appointment.establishment_id = sqlc.arg(establishment_id)
+  AND appointment.id = sqlc.arg(appointment_id)
+  AND (sqlc.narg(professional_id)::uuid IS NULL OR appointment.professional_id = sqlc.narg(professional_id));

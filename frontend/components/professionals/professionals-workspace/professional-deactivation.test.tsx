@@ -11,6 +11,7 @@ import { useAuthSession } from "@/components/session/auth-provider/auth-provider
 import {
   listProfessionals,
   getProfessional,
+  getProfessionalDeactivationImpact,
   deactivateProfessional,
 } from "@/lib/professionals/professionals-api";
 import { ProfessionalsWorkspace } from "./professionals-workspace";
@@ -22,6 +23,7 @@ vi.mock("@/lib/professionals/professionals-api", () => ({
   listProfessionals: vi.fn(),
   createProfessional: vi.fn(),
   getProfessional: vi.fn(),
+  getProfessionalDeactivationImpact: vi.fn(),
   updateProfessional: vi.fn(),
   deactivateProfessional: vi.fn(),
 }));
@@ -60,6 +62,11 @@ beforeEach(() => {
     },
   });
   vi.mocked(getProfessional).mockResolvedValue(result(true));
+  vi.mocked(getProfessionalDeactivationImpact).mockResolvedValue({
+    state: "success",
+    status: 200,
+    data: { affected_count: 1 },
+  });
 });
 test("exige confirmação identificada e permite cancelar sem escrita", async () => {
   render(<ProfessionalsWorkspace />);
@@ -100,6 +107,9 @@ async function confirmPanel() {
   expect(
     screen.getByRole("heading", { name: "Desativar profissional" }),
   ).toHaveFocus();
+  expect(
+    await screen.findByText("1 agendamento futuro será afetado."),
+  ).toBeVisible();
 }
 
 test("envia uma única desativação e atualiza a lista sem excluir o cadastro", async () => {
@@ -157,6 +167,7 @@ test("erro na desativação permite cancelar ou fechar sem consulta adicional", 
   ).toBeEnabled();
   expect(deactivateProfessional).toHaveBeenCalledOnce();
   expect(getProfessional).toHaveBeenCalledOnce();
+  expect(getProfessionalDeactivationImpact).toHaveBeenCalledOnce();
   fireEvent.click(
     within(
       screen.getByRole("dialog", { name: "Desativar profissional" }),
@@ -186,6 +197,7 @@ test("sincroniza estado no editor preservando seu rascunho", async () => {
     target: { value: "Rascunho" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Desativar Ana" }));
+  await screen.findByText("1 agendamento futuro será afetado.");
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
   await screen.findByText("Estado: Inativo");

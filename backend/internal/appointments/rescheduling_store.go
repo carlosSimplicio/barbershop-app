@@ -28,7 +28,7 @@ func (store *PostgresStore) readReschedulingOptions(ctx context.Context, slug st
 		if err != nil {
 			return err
 		}
-		catalog, err := readBookableCatalog(ctx, db.New(tx), baseline.Tenant, baseline.TimeZone)
+		catalog, err := readBookableCatalog(ctx, db.New(tx), baseline.Tenant, pgtype.UUID{}, baseline.TimeZone)
 		if err != nil {
 			return err
 		}

@@ -74,6 +74,144 @@ func (e HealthResponseStatus) Valid() bool {
 	}
 }
 
+// Defines values for OperationalAgendaAppointmentState.
+const (
+	OperationalAgendaAppointmentStateCanceled  OperationalAgendaAppointmentState = "canceled"
+	OperationalAgendaAppointmentStateCompleted OperationalAgendaAppointmentState = "completed"
+	OperationalAgendaAppointmentStateNoShow    OperationalAgendaAppointmentState = "no_show"
+	OperationalAgendaAppointmentStateScheduled OperationalAgendaAppointmentState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaAppointmentState enum.
+func (e OperationalAgendaAppointmentState) Valid() bool {
+	switch e {
+	case OperationalAgendaAppointmentStateCanceled:
+		return true
+	case OperationalAgendaAppointmentStateCompleted:
+		return true
+	case OperationalAgendaAppointmentStateNoShow:
+		return true
+	case OperationalAgendaAppointmentStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaHistoryActorRole.
+const (
+	OperationalAgendaHistoryActorRoleOwner        OperationalAgendaHistoryActorRole = "owner"
+	OperationalAgendaHistoryActorRoleProfessional OperationalAgendaHistoryActorRole = "professional"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaHistoryActorRole enum.
+func (e OperationalAgendaHistoryActorRole) Valid() bool {
+	switch e {
+	case OperationalAgendaHistoryActorRoleOwner:
+		return true
+	case OperationalAgendaHistoryActorRoleProfessional:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaHistoryActorSource.
+const (
+	Block  OperationalAgendaHistoryActorSource = "block"
+	Client OperationalAgendaHistoryActorSource = "client"
+	Staff  OperationalAgendaHistoryActorSource = "staff"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaHistoryActorSource enum.
+func (e OperationalAgendaHistoryActorSource) Valid() bool {
+	switch e {
+	case Block:
+		return true
+	case Client:
+		return true
+	case Staff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaHistoryState.
+const (
+	OperationalAgendaHistoryStateCanceled  OperationalAgendaHistoryState = "canceled"
+	OperationalAgendaHistoryStateCompleted OperationalAgendaHistoryState = "completed"
+	OperationalAgendaHistoryStateNoShow    OperationalAgendaHistoryState = "no_show"
+	OperationalAgendaHistoryStateScheduled OperationalAgendaHistoryState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaHistoryState enum.
+func (e OperationalAgendaHistoryState) Valid() bool {
+	switch e {
+	case OperationalAgendaHistoryStateCanceled:
+		return true
+	case OperationalAgendaHistoryStateCompleted:
+		return true
+	case OperationalAgendaHistoryStateNoShow:
+		return true
+	case OperationalAgendaHistoryStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaReschedulingHistoryKind.
+const (
+	Rescheduling OperationalAgendaReschedulingHistoryKind = "rescheduling"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaReschedulingHistoryKind enum.
+func (e OperationalAgendaReschedulingHistoryKind) Valid() bool {
+	switch e {
+	case Rescheduling:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaStateHistoryKind.
+const (
+	StateChange OperationalAgendaStateHistoryKind = "state_change"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaStateHistoryKind enum.
+func (e OperationalAgendaStateHistoryKind) Valid() bool {
+	switch e {
+	case StateChange:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalStateCorrectionInputTargetState.
+const (
+	OperationalStateCorrectionInputTargetStateCanceled  OperationalStateCorrectionInputTargetState = "canceled"
+	OperationalStateCorrectionInputTargetStateNoShow    OperationalStateCorrectionInputTargetState = "no_show"
+	OperationalStateCorrectionInputTargetStateScheduled OperationalStateCorrectionInputTargetState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the OperationalStateCorrectionInputTargetState enum.
+func (e OperationalStateCorrectionInputTargetState) Valid() bool {
+	switch e {
+	case OperationalStateCorrectionInputTargetStateCanceled:
+		return true
+	case OperationalStateCorrectionInputTargetStateNoShow:
+		return true
+	case OperationalStateCorrectionInputTargetStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProfessionalScheduleBlockStatus.
 const (
 	ProfessionalScheduleBlockStatusCancelled ProfessionalScheduleBlockStatus = "cancelled"
@@ -211,16 +349,16 @@ func (e TrialStatus) Valid() bool {
 
 // Defines values for UserRole.
 const (
-	Owner        UserRole = "owner"
-	Professional UserRole = "professional"
+	UserRoleOwner        UserRole = "owner"
+	UserRoleProfessional UserRole = "professional"
 )
 
 // Valid indicates whether the value is a known member of the UserRole enum.
 func (e UserRole) Valid() bool {
 	switch e {
-	case Owner:
+	case UserRoleOwner:
 		return true
-	case Professional:
+	case UserRoleProfessional:
 		return true
 	default:
 		return false
@@ -315,6 +453,11 @@ type CreateServiceRequest struct {
 	// Name Trimmed before validation; nonempty, at most 120 Unicode code points, and no NUL character. Duplicate names are allowed.
 	Name       string `json:"name"`
 	PriceCents int64  `json:"price_cents"`
+}
+
+// DeactivationImpactResponse defines model for DeactivationImpactResponse.
+type DeactivationImpactResponse struct {
+	AffectedCount int64 `json:"affected_count"`
 }
 
 // EditProfessionalScheduleBlockRequest defines model for EditProfessionalScheduleBlockRequest.
@@ -450,6 +593,193 @@ type LoginRequest struct {
 	// Password Between 8 and 32 Unicode code points; excludes White_Space, control (Cc), format (Cf), and Default_Ignorable_Code_Point characters. Rejected without trimming, character removal, or normalization.
 	Password string `json:"password"`
 }
+
+// OperationalAgendaAlert defines model for OperationalAgendaAlert.
+type OperationalAgendaAlert struct {
+	Appointment OperationalAgendaAppointment `json:"appointment"`
+
+	// ProfessionalInactive Indica que o profissional responsável pela reserva está inativo.
+	ProfessionalInactive bool `json:"professional_inactive"`
+
+	// ServiceInactive Indica que o serviço vinculado à reserva está inativo.
+	ServiceInactive bool `json:"service_inactive"`
+}
+
+// OperationalAgendaAlertsResponse defines model for OperationalAgendaAlertsResponse.
+type OperationalAgendaAlertsResponse struct {
+	// AsOf Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+	AsOf     time.Time                `json:"as_of"`
+	HasMore  bool                     `json:"has_more"`
+	Items    []OperationalAgendaAlert `json:"items"`
+	Limit    int                      `json:"limit"`
+	Offset   int                      `json:"offset"`
+	TimeZone string                   `json:"time_zone"`
+}
+
+// OperationalAgendaAppointment defines model for OperationalAgendaAppointment.
+type OperationalAgendaAppointment struct {
+	ClientName string `json:"client_name"`
+
+	// EndsAt Fim em UTC.
+	EndsAt           time.Time          `json:"ends_at"`
+	Id               openapi_types.UUID `json:"id"`
+	ProfessionalId   openapi_types.UUID `json:"professional_id"`
+	ProfessionalName string             `json:"professional_name"`
+	ServiceId        openapi_types.UUID `json:"service_id"`
+	ServiceName      string             `json:"service_name"`
+
+	// StartsAt Início em UTC.
+	StartsAt time.Time                         `json:"starts_at"`
+	State    OperationalAgendaAppointmentState `json:"state"`
+
+	// Version Versão opaca da reserva exibida.
+	Version string `json:"version"`
+}
+
+// OperationalAgendaAppointmentState defines model for OperationalAgendaAppointment.State.
+type OperationalAgendaAppointmentState string
+
+// OperationalAgendaHistoryActor defines model for OperationalAgendaHistoryActor.
+type OperationalAgendaHistoryActor struct {
+	// ProfessionalName Nome de exibição do profissional autor, quando aplicável.
+	ProfessionalName *string `json:"professional_name,omitempty"`
+
+	// Role Papel do autor autenticado quando a alteração foi feita pela equipe ou por bloqueio.
+	Role   *OperationalAgendaHistoryActorRole  `json:"role,omitempty"`
+	Source OperationalAgendaHistoryActorSource `json:"source"`
+}
+
+// OperationalAgendaHistoryActorRole Papel do autor autenticado quando a alteração foi feita pela equipe ou por bloqueio.
+type OperationalAgendaHistoryActorRole string
+
+// OperationalAgendaHistoryActorSource defines model for OperationalAgendaHistoryActor.Source.
+type OperationalAgendaHistoryActorSource string
+
+// OperationalAgendaHistoryItem defines model for OperationalAgendaHistoryItem.
+type OperationalAgendaHistoryItem struct {
+	union json.RawMessage
+}
+
+// OperationalAgendaHistoryResponse defines model for OperationalAgendaHistoryResponse.
+type OperationalAgendaHistoryResponse struct {
+	AppointmentId openapi_types.UUID             `json:"appointment_id"`
+	HasMore       bool                           `json:"has_more"`
+	Items         []OperationalAgendaHistoryItem `json:"items"`
+	Limit         int                            `json:"limit"`
+	Offset        int                            `json:"offset"`
+	TimeZone      string                         `json:"time_zone"`
+}
+
+// OperationalAgendaHistoryState defines model for OperationalAgendaHistoryState.
+type OperationalAgendaHistoryState string
+
+// OperationalAgendaReschedulingHistory defines model for OperationalAgendaReschedulingHistory.
+type OperationalAgendaReschedulingHistory struct {
+	Actor     OperationalAgendaHistoryActor            `json:"actor"`
+	After     OperationalAgendaReschedulingSnapshot    `json:"after"`
+	Before    OperationalAgendaReschedulingSnapshot    `json:"before"`
+	ChangedAt time.Time                                `json:"changed_at"`
+	Id        string                                   `json:"id"`
+	Kind      OperationalAgendaReschedulingHistoryKind `json:"kind"`
+}
+
+// OperationalAgendaReschedulingHistoryKind defines model for OperationalAgendaReschedulingHistory.Kind.
+type OperationalAgendaReschedulingHistoryKind string
+
+// OperationalAgendaReschedulingSnapshot defines model for OperationalAgendaReschedulingSnapshot.
+type OperationalAgendaReschedulingSnapshot struct {
+	DurationMinutes  int32     `json:"duration_minutes"`
+	EndsAt           time.Time `json:"ends_at"`
+	PriceCents       int32     `json:"price_cents"`
+	ProfessionalName string    `json:"professional_name"`
+	ServiceName      string    `json:"service_name"`
+	StartsAt         time.Time `json:"starts_at"`
+}
+
+// OperationalAgendaResponse defines model for OperationalAgendaResponse.
+type OperationalAgendaResponse struct {
+	Appointments []OperationalAgendaAppointment `json:"appointments"`
+
+	// AsOf Instante UTC do servidor usado como referência da consulta e do início dos agendamentos.
+	AsOf time.Time `json:"as_of"`
+
+	// CanWrite Indica o direito de escrita atual do estabelecimento.
+	CanWrite bool `json:"can_write"`
+
+	// Date Data civil da agenda no fuso do estabelecimento.
+	Date    openapi_types.Date `json:"date"`
+	HasMore bool               `json:"has_more"`
+	Limit   int                `json:"limit"`
+	Offset  int                `json:"offset"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// OperationalAgendaStateHistory defines model for OperationalAgendaStateHistory.
+type OperationalAgendaStateHistory struct {
+	Actor         OperationalAgendaHistoryActor     `json:"actor"`
+	ChangedAt     time.Time                         `json:"changed_at"`
+	Id            string                            `json:"id"`
+	Kind          OperationalAgendaStateHistoryKind `json:"kind"`
+	NewState      OperationalAgendaHistoryState     `json:"new_state"`
+	PreviousState OperationalAgendaHistoryState     `json:"previous_state"`
+
+	// Reason Justificativa registrada na mudança, quando exigida.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// OperationalAgendaStateHistoryKind defines model for OperationalAgendaStateHistory.Kind.
+type OperationalAgendaStateHistoryKind string
+
+// OperationalBookingConfirmation defines model for OperationalBookingConfirmation.
+type OperationalBookingConfirmation struct {
+	Appointment OperationalAgendaAppointment `json:"appointment"`
+	Terms       PublicAppointmentTerms       `json:"terms"`
+	TimeZone    string                       `json:"time_zone"`
+}
+
+// OperationalCancellationInput defines model for OperationalCancellationInput.
+type OperationalCancellationInput struct {
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason string `json:"reason"`
+
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalNoShowInput defines model for OperationalNoShowInput.
+type OperationalNoShowInput struct {
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalReschedulingInput defines model for OperationalReschedulingInput.
+type OperationalReschedulingInput struct {
+	ExpectedDurationMinutes int32 `json:"expected_duration_minutes"`
+	ExpectedPriceCents      int32 `json:"expected_price_cents"`
+
+	// OperationKey UUID v4 aleatório que deve ser reutilizado para repetir a mesma tentativa.
+	OperationKey   openapi_types.UUID `json:"operation_key"`
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+	ServiceId      openapi_types.UUID `json:"service_id"`
+	StartsAt       time.Time          `json:"starts_at"`
+	TimeZone       string             `json:"time_zone"`
+	Version        string             `json:"version"`
+}
+
+// OperationalStateCorrectionInput defines model for OperationalStateCorrectionInput.
+type OperationalStateCorrectionInput struct {
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason      string                                     `json:"reason"`
+	TargetState OperationalStateCorrectionInputTargetState `json:"target_state"`
+
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalStateCorrectionInputTargetState defines model for OperationalStateCorrectionInput.TargetState.
+type OperationalStateCorrectionInputTargetState string
 
 // PasswordRecoveryRequest defines model for PasswordRecoveryRequest.
 type PasswordRecoveryRequest struct {
@@ -946,6 +1276,45 @@ type TooManyRequests = ErrorResponse
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = ErrorResponse
 
+// GetAppointmentsParams defines parameters for GetAppointments.
+type GetAppointmentsParams struct {
+	// Date Data civil do início no fuso do estabelecimento. Quando omitida, usa a data atual nesse fuso.
+	Date *openapi_types.Date `form:"date,omitempty" json:"date,omitempty"`
+
+	// ProfessionalId Identificador do profissional. O profissional só pode consultar os próprios agendamentos.
+	ProfessionalId *openapi_types.UUID `form:"professional_id,omitempty" json:"professional_id,omitempty"`
+
+	// AppointmentId Localiza a página que contém o agendamento na data e no escopo solicitados. Envie em vez de offset. Se o agendamento não estiver nessa lista, retorna a primeira página.
+	AppointmentId *openapi_types.UUID `form:"appointment_id,omitempty" json:"appointment_id,omitempty"`
+	Limit         *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset        *int                `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetOperationalAgendaAlertsParams defines parameters for GetOperationalAgendaAlerts.
+type GetOperationalAgendaAlertsParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetOperationalAvailabilityParams defines parameters for GetOperationalAvailability.
+type GetOperationalAvailabilityParams struct {
+	Date           openapi_types.Date `form:"date" json:"date"`
+	ProfessionalId openapi_types.UUID `form:"professional_id" json:"professional_id"`
+	ServiceId      openapi_types.UUID `form:"service_id" json:"service_id"`
+
+	// AppointmentId Identificador da reserva de origem do reagendamento.
+	AppointmentId *openapi_types.UUID `form:"appointment_id,omitempty" json:"appointment_id,omitempty"`
+
+	// Version Versão da reserva de origem exibida pela agenda.
+	Version *string `form:"version,omitempty" json:"version,omitempty"`
+}
+
+// GetOperationalAppointmentHistoryParams defines parameters for GetOperationalAppointmentHistory.
+type GetOperationalAppointmentHistoryParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetProfessionalsParams defines parameters for GetProfessionals.
 type GetProfessionalsParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -995,6 +1364,21 @@ type GetServicesParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
+
+// PostOperationalAppointmentJSONRequestBody defines body for PostOperationalAppointment for application/json ContentType.
+type PostOperationalAppointmentJSONRequestBody = PublicAppointmentInput
+
+// PostOperationalCancellationJSONRequestBody defines body for PostOperationalCancellation for application/json ContentType.
+type PostOperationalCancellationJSONRequestBody = OperationalCancellationInput
+
+// PostOperationalNoShowJSONRequestBody defines body for PostOperationalNoShow for application/json ContentType.
+type PostOperationalNoShowJSONRequestBody = OperationalNoShowInput
+
+// PostOperationalReschedulingJSONRequestBody defines body for PostOperationalRescheduling for application/json ContentType.
+type PostOperationalReschedulingJSONRequestBody = OperationalReschedulingInput
+
+// PostOperationalStateCorrectionJSONRequestBody defines body for PostOperationalStateCorrection for application/json ContentType.
+type PostOperationalStateCorrectionJSONRequestBody = OperationalStateCorrectionInput
 
 // PostAuthEmailConfirmationJSONRequestBody defines body for PostAuthEmailConfirmation for application/json ContentType.
 type PostAuthEmailConfirmationJSONRequestBody = EmailConfirmationRequest
@@ -1070,6 +1454,68 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// AsOperationalAgendaStateHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaStateHistory
+func (t OperationalAgendaHistoryItem) AsOperationalAgendaStateHistory() (OperationalAgendaStateHistory, error) {
+	var body OperationalAgendaStateHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaStateHistory overwrites any union data inside the OperationalAgendaHistoryItem as the provided OperationalAgendaStateHistory
+func (t *OperationalAgendaHistoryItem) FromOperationalAgendaStateHistory(v OperationalAgendaStateHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaStateHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaStateHistory
+func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaStateHistory(v OperationalAgendaStateHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOperationalAgendaReschedulingHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaReschedulingHistory
+func (t OperationalAgendaHistoryItem) AsOperationalAgendaReschedulingHistory() (OperationalAgendaReschedulingHistory, error) {
+	var body OperationalAgendaReschedulingHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReschedulingHistory overwrites any union data inside the OperationalAgendaHistoryItem as the provided OperationalAgendaReschedulingHistory
+func (t *OperationalAgendaHistoryItem) FromOperationalAgendaReschedulingHistory(v OperationalAgendaReschedulingHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReschedulingHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaReschedulingHistory
+func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReschedulingHistory(v OperationalAgendaReschedulingHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t OperationalAgendaHistoryItem) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *OperationalAgendaHistoryItem) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // AsErrorResponse returns the union data inside the PostProfessionalScheduleBlock409JSONResponseBody as a ErrorResponse
 func (t PostProfessionalScheduleBlock409JSONResponseBody) AsErrorResponse() (ErrorResponse, error) {
@@ -1197,6 +1643,36 @@ func (t *PatchProfessionalScheduleBlock409JSONResponseBody) UnmarshalJSON(b []by
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAppointments Lista os agendamentos da equipe em um dia do estabelecimento
+	// (GET /appointments)
+	GetAppointments(c *gin.Context, params GetAppointmentsParams)
+	// PostOperationalAppointment Cria um agendamento pelo painel
+	// (POST /appointments)
+	PostOperationalAppointment(c *gin.Context)
+	// GetOperationalAgendaAlerts Lista reservas futuras ligadas a profissional ou serviço inativo
+	// (GET /appointments/alerts)
+	GetOperationalAgendaAlerts(c *gin.Context, params GetOperationalAgendaAlertsParams)
+	// GetOperationalAvailability Consulta horários disponíveis pela equipe
+	// (GET /appointments/availability)
+	GetOperationalAvailability(c *gin.Context, params GetOperationalAvailabilityParams)
+	// GetOperationalBookingOptions Consulta as combinações disponíveis para agendar no painel
+	// (GET /appointments/options)
+	GetOperationalBookingOptions(c *gin.Context)
+	// PostOperationalCancellation Cancela um agendamento pelo painel com justificativa
+	// (POST /appointments/{appointment_id}/cancellation)
+	PostOperationalCancellation(c *gin.Context, appointmentId openapi_types.UUID)
+	// GetOperationalAppointmentHistory Consulta o histórico de alterações de um agendamento no painel
+	// (GET /appointments/{appointment_id}/history)
+	GetOperationalAppointmentHistory(c *gin.Context, appointmentId openapi_types.UUID, params GetOperationalAppointmentHistoryParams)
+	// PostOperationalNoShow Registra não comparecimento a partir do início previsto
+	// (POST /appointments/{appointment_id}/no-show)
+	PostOperationalNoShow(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalRescheduling Reagenda uma reserva pelo painel
+	// (POST /appointments/{appointment_id}/reschedule)
+	PostOperationalRescheduling(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalStateCorrection Corrige um cancelamento ou falta pelo proprietário
+	// (POST /appointments/{appointment_id}/state-correction)
+	PostOperationalStateCorrection(c *gin.Context, appointmentId openapi_types.UUID)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário
 	// (POST /auth/email-confirmation)
 	PostAuthEmailConfirmation(c *gin.Context)
@@ -1254,6 +1730,9 @@ type ServerInterface interface {
 	// PostProfessionalDeactivation Desativa profissional e revoga seu acesso atomicamente
 	// (POST /professionals/{professional_id}/deactivation)
 	PostProfessionalDeactivation(c *gin.Context, professionalId openapi_types.UUID)
+	// GetProfessionalDeactivationImpact Conta os agendamentos futuros afetados pela desativação do profissional
+	// (GET /professionals/{professional_id}/deactivation-impact)
+	GetProfessionalDeactivationImpact(c *gin.Context, professionalId openapi_types.UUID)
 	// PostProfessionalReactivation Reativa profissional com senha temporária e troca obrigatória
 	// (POST /professionals/{professional_id}/reactivation)
 	PostProfessionalReactivation(c *gin.Context, professionalId openapi_types.UUID)
@@ -1323,6 +1802,9 @@ type ServerInterface interface {
 	// PatchService Edita parcialmente um serviço do estabelecimento
 	// (PATCH /services/{service_id})
 	PatchService(c *gin.Context, serviceId openapi_types.UUID)
+	// GetServiceDeactivationImpact Conta os agendamentos futuros afetados pela desativação do serviço
+	// (GET /services/{service_id}/deactivation-impact)
+	GetServiceDeactivationImpact(c *gin.Context, serviceId openapi_types.UUID)
 	// PutServiceStatus Define o estado ativo do serviço de forma idempotente
 	// (PUT /services/{service_id}/status)
 	PutServiceStatus(c *gin.Context, serviceId openapi_types.UUID)
@@ -1336,6 +1818,329 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// GetAppointments operation middleware
+func (siw *ServerInterfaceWrapper) GetAppointments(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAppointmentsParams
+
+	// ------------- Optional query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "appointment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "appointment_id", c.Request.URL.Query(), &params.AppointmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetAppointments(c, params)
+}
+
+// PostOperationalAppointment operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalAppointment(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalAppointment(c)
+}
+
+// GetOperationalAgendaAlerts operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalAgendaAlerts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOperationalAgendaAlertsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalAgendaAlerts(c, params)
+}
+
+// GetOperationalAvailability operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalAvailability(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOperationalAvailabilityParams
+
+	// ------------- Required query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Required query parameter "service_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "service_id", c.Request.URL.Query(), &params.ServiceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "appointment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "appointment_id", c.Request.URL.Query(), &params.AppointmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "version", c.Request.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter version: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalAvailability(c, params)
+}
+
+// GetOperationalBookingOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalBookingOptions(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalBookingOptions(c)
+}
+
+// PostOperationalCancellation operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalCancellation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalCancellation(c, appointmentId)
+}
+
+// GetOperationalAppointmentHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalAppointmentHistory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOperationalAppointmentHistoryParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalAppointmentHistory(c, appointmentId, params)
+}
+
+// PostOperationalNoShow operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalNoShow(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalNoShow(c, appointmentId)
+}
+
+// PostOperationalRescheduling operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalRescheduling(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalRescheduling(c, appointmentId)
+}
+
+// PostOperationalStateCorrection operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalStateCorrection(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalStateCorrection(c, appointmentId)
+}
 
 // PostAuthEmailConfirmation operation middleware
 func (siw *ServerInterfaceWrapper) PostAuthEmailConfirmation(c *gin.Context) {
@@ -1640,6 +2445,31 @@ func (siw *ServerInterfaceWrapper) PostProfessionalDeactivation(c *gin.Context) 
 	}
 
 	siw.Handler.PostProfessionalDeactivation(c, professionalId)
+}
+
+// GetProfessionalDeactivationImpact operation middleware
+func (siw *ServerInterfaceWrapper) GetProfessionalDeactivationImpact(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfessionalDeactivationImpact(c, professionalId)
 }
 
 // PostProfessionalReactivation operation middleware
@@ -2320,6 +3150,31 @@ func (siw *ServerInterfaceWrapper) PatchService(c *gin.Context) {
 	siw.Handler.PatchService(c, serviceId)
 }
 
+// GetServiceDeactivationImpact operation middleware
+func (siw *ServerInterfaceWrapper) GetServiceDeactivationImpact(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", c.Param("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetServiceDeactivationImpact(c, serviceId)
+}
+
 // PutServiceStatus operation middleware
 func (siw *ServerInterfaceWrapper) PutServiceStatus(c *gin.Context) {
 
@@ -2372,6 +3227,16 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 		ErrorHandler:       errorHandler,
 	}
 
+	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
+	router.POST(options.BaseURL+"/appointments", wrapper.PostOperationalAppointment)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/cancellation", wrapper.PostOperationalCancellation)
+	router.GET(options.BaseURL+"/appointments/:appointment_id/history", wrapper.GetOperationalAppointmentHistory)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/no-show", wrapper.PostOperationalNoShow)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/state-correction", wrapper.PostOperationalStateCorrection)
+	router.GET(options.BaseURL+"/appointments/alerts", wrapper.GetOperationalAgendaAlerts)
+	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
+	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)
 	router.POST(options.BaseURL+"/auth/email-confirmation/verify", wrapper.PostAuthEmailConfirmationVerify)
 	router.POST(options.BaseURL+"/auth/login", wrapper.PostAuthLogin)
@@ -2391,6 +3256,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/professionals/:professional_id", wrapper.GetProfessional)
 	router.PATCH(options.BaseURL+"/professionals/:professional_id", wrapper.PatchProfessional)
 	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
+	router.GET(options.BaseURL+"/professionals/:professional_id/deactivation-impact", wrapper.GetProfessionalDeactivationImpact)
 	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
 	router.GET(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.GetProfessionalScheduleBlocks)
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks", wrapper.PostProfessionalScheduleBlock)
@@ -2414,5 +3280,6 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/services", wrapper.PostServices)
 	router.GET(options.BaseURL+"/services/:service_id", wrapper.GetService)
 	router.PATCH(options.BaseURL+"/services/:service_id", wrapper.PatchService)
+	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
 }

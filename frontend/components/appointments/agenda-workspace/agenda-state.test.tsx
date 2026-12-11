@@ -1,0 +1,327 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { AgendaWorkspace } from "./agenda-workspace";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const reload = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/components/session/auth-provider/auth-provider", () => ({
+  useAuthSession: () => ({ reload }),
+}));
+
+const date = "2027-01-04";
+const timeZone = "America/Sao_Paulo";
+const appointment = {
+  id: "appointment",
+  professional_id: "professional",
+  professional_name: "Lu",
+  service_id: "service",
+  service_name: "Corte",
+  client_name: "Cliente fictício",
+  starts_at: `${date}T12:00:00Z`,
+  ends_at: `${date}T12:30:00Z`,
+  state: "scheduled",
+  version: "1",
+};
+const agenda = {
+  date,
+  time_zone: timeZone,
+  as_of: `${date}T11:59:59Z`,
+  appointments: [appointment],
+  has_more: false,
+  limit: 20,
+  offset: 0,
+  can_write: true,
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+test("exige justificativa e mantém a reserva na Agenda depois do cancelamento confirmado", async () => {
+  const attempts: unknown[] = [];
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (_, init) => {
+      if (init?.method === "POST") {
+        attempts.push(JSON.parse(String(init.body)));
+        if (attempts.length === 1)
+          return json(
+            { code: "internal_error", request_id: "test", message: "Erro." },
+            503,
+          );
+        return json({
+          appointment: { ...appointment, state: "canceled", version: "2" },
+          time_zone: timeZone,
+          terms: { price_cents: 1200, duration_minutes: 30 },
+        });
+      }
+      return json(agenda);
+    });
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Cancelar agendamento de Cliente fictício/,
+    }),
+  );
+  const modal = within(
+    screen.getByRole("dialog", { name: "Cancelar agendamento" }),
+  );
+  const submit = modal.getByRole("button", { name: "Confirmar" });
+  expect(submit).toBeDisabled();
+  const reason = modal.getByLabelText("Justificativa");
+  fireEvent.change(reason, {
+    target: { value: "Pedido recebido pela equipe" },
+  });
+  fireEvent.click(submit);
+  expect(
+    await modal.findByText("Não foi possível cancelar o agendamento."),
+  ).toBeInTheDocument();
+  expect(reason).toHaveValue("Pedido recebido pela equipe");
+  fireEvent.click(submit);
+  expect(await modal.findByText("Agendamento cancelado")).toBeInTheDocument();
+  expect(attempts).toEqual([
+    { version: "1", reason: "Pedido recebido pela equipe" },
+    { version: "1", reason: "Pedido recebido pela equipe" },
+  ]);
+  expect(
+    fetcher.mock.calls.filter(([url]) =>
+      String(url).endsWith("/appointment/cancellation"),
+    ),
+  ).toHaveLength(2);
+  fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Cliente fictício")).toBeInTheDocument();
+  expect(screen.getByText("Cancelado")).toBeInTheDocument();
+});
+
+test("libera o não comparecimento quando chega o início e aplica o estado confirmado", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(`${date}T13:00:00Z`));
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(agenda))
+    .mockResolvedValueOnce(
+      json({
+        appointment: { ...appointment, state: "no_show", version: "2" },
+        time_zone: timeZone,
+        terms: { price_cents: 1200, duration_minutes: 30 },
+      }),
+    );
+  await act(async () => {
+    render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  });
+  expect(screen.getByText(appointment.client_name)).toBeVisible();
+  const action = { name: /Não compareceu.*Cliente fictício/ };
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  fireEvent.click(screen.getByRole("button", action));
+  const modal = within(
+    screen.getByRole("dialog", { name: "Registrar não comparecimento" }),
+  );
+  expect(modal.queryByLabelText("Justificativa")).not.toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(modal.getByText("Não comparecimento registrado")).toBeVisible();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "/api/v1/appointments/appointment/no-show",
+    expect.objectContaining({ method: "POST", body: '{"version":"1"}' }),
+  );
+  fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Não compareceu")).toBeVisible();
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+});
+
+test("mantém a reserva iniciada consultável sem liberar o registro de falta em modo somente leitura", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({ ...agenda, as_of: appointment.ends_at, can_write: false }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(await screen.findByText(appointment.client_name)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Não compareceu/ }),
+  ).not.toBeInTheDocument();
+});
+
+test("reavalia o início pelo tempo decorrido ao retomar a janela com o relógio atrasado", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(`${date}T10:00:00Z`));
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(agenda));
+  const elapsed = vi.spyOn(performance, "now").mockReturnValue(0);
+  await act(async () => {
+    render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  });
+  const action = { name: /Não compareceu.*Cliente fictício/ };
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+  elapsed.mockReturnValue(1000);
+  fireEvent.focus(window);
+  expect(screen.getByRole("button", action)).toBeEnabled();
+});
+
+test("confirma correções pelo proprietário e recarrega a Agenda quando a versão muda", async () => {
+  let current = { ...appointment, state: "canceled" };
+  const attempts: unknown[] = [];
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(`${date}T11:30:00Z`));
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, init) => {
+      if (String(url).startsWith("/api/v1/appointments/alerts")) {
+        return json({
+          time_zone: timeZone,
+          as_of: `${date}T00:00:00Z`,
+          items: [],
+          limit: 20,
+          offset: 0,
+          has_more: false,
+        });
+      }
+      if (String(url).startsWith("/api/v1/professionals")) {
+        return json({
+          items: [],
+          limit: 20,
+          offset: 0,
+          has_more: false,
+          can_write: true,
+        });
+      }
+      if (init?.method === "POST") {
+        attempts.push(JSON.parse(String(init.body)));
+        if (attempts.length === 1) {
+          current = { ...current, version: "2" };
+          return json(
+            {
+              code: "appointment_changed",
+              message: "Conflito",
+              request_id: "test",
+            },
+            409,
+          );
+        }
+        current = { ...current, state: "scheduled", version: "3" };
+        return json({
+          appointment: current,
+          time_zone: timeZone,
+          terms: { price_cents: 1200, duration_minutes: 30 },
+        });
+      }
+      return json({ ...agenda, appointments: [current] });
+    });
+  render(<AgendaWorkspace owner />);
+  const action = { name: /Corrigir estado de Cliente fictício/ };
+  async function openCorrection() {
+    fireEvent.click(await screen.findByRole("button", action));
+    const modal = within(
+      screen.getByRole("dialog", { name: "Corrigir estado do agendamento" }),
+    );
+    const submit = modal.getByRole("button", { name: "Confirmar" });
+    fireEvent.change(modal.getByLabelText("Novo estado"), {
+      target: { value: "scheduled" },
+    });
+    expect(submit).toBeDisabled();
+    fireEvent.change(modal.getByLabelText("Justificativa"), {
+      target: { value: "Estado conferido" },
+    });
+    fireEvent.click(submit);
+    return modal;
+  }
+  const stale = await openCorrection();
+  expect(await stale.findByText("O agendamento mudou.")).toBeVisible();
+  fireEvent.click(stale.getByRole("button", { name: "Atualizar agenda" }));
+  const saved = await openCorrection();
+  expect(await saved.findByText("Estado corrigido")).toBeVisible();
+  expect(attempts).toEqual([
+    { version: "1", target_state: "scheduled", reason: "Estado conferido" },
+    { version: "2", target_state: "scheduled", reason: "Estado conferido" },
+  ]);
+  expect(
+    fetcher.mock.calls.filter(
+      ([url, init]) =>
+        String(url).endsWith("/appointment/state-correction") &&
+        init?.method === "POST",
+    ),
+  ).toHaveLength(2);
+  fireEvent.click(saved.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Agendado")).toBeVisible();
+  expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+});
+
+test("consulta o histórico em modo somente leitura e recupera uma falha de leitura", async () => {
+  let requests = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    if (!String(url).includes("/history?"))
+      return json({ ...agenda, can_write: false });
+    if (++requests === 1)
+      return json(
+        { code: "internal_error", message: "Erro.", request_id: "test" },
+        503,
+      );
+    return json({
+      appointment_id: appointment.id,
+      time_zone: timeZone,
+      limit: 20,
+      offset: 0,
+      has_more: false,
+      items: [
+        {
+          id: "block-event",
+          kind: "state_change",
+          changed_at: `${date}T13:00:00Z`,
+          actor: { source: "block", role: "owner" },
+          previous_state: "scheduled",
+          new_state: "canceled",
+          reason: "Ajuste de bloqueio",
+        },
+        {
+          id: "1",
+          kind: "rescheduling",
+          changed_at: `${date}T11:30:00Z`,
+          actor: { source: "client" },
+          before: {
+            starts_at: `${date}T12:00:00Z`,
+            ends_at: `${date}T12:30:00Z`,
+            professional_name: "Lu",
+            service_name: "Corte",
+            price_cents: 1200,
+            duration_minutes: 30,
+          },
+          after: {
+            starts_at: `${date}T13:00:00Z`,
+            ends_at: `${date}T13:45:00Z`,
+            professional_name: "Lu",
+            service_name: "Corte e barba",
+            price_cents: 2000,
+            duration_minutes: 45,
+          },
+        },
+      ],
+    });
+  });
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Histórico de Cliente fictício/,
+    }),
+  );
+  const modal = within(
+    screen.getByRole("dialog", { name: "Histórico do agendamento" }),
+  );
+  expect(
+    await modal.findByText("Não foi possível carregar o histórico"),
+  ).toBeVisible();
+  fireEvent.click(modal.getByRole("button", { name: "Tentar novamente" }));
+  expect(await modal.findByText("Ajuste de bloqueio")).toBeVisible();
+  expect(modal.getByText(/Bloqueio · Proprietário/)).toBeVisible();
+  expect(modal.getByText("Cliente")).toBeVisible();
+  expect(modal.getByText(/Corte e barba.*45 min/)).toBeVisible();
+  expect(modal.getAllByText(/10:00 GMT-03:00/).length).toBeGreaterThan(0);
+});
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}

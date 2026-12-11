@@ -15,6 +15,17 @@ SELECT id, establishment_id, name, price_cents, duration_minutes, active, create
 FROM services
 WHERE id = $1 AND establishment_id = $2;
 
+-- name: CountOfferingDeactivationImpact :one
+SELECT (
+    SELECT count(*) FROM appointments AS appointment
+    WHERE appointment.establishment_id = service.establishment_id
+      AND appointment.service_id = service.id
+      AND appointment.state = 'scheduled'
+      AND appointment.starts_at > sqlc.arg(as_of)::timestamptz
+) AS affected_count
+FROM services AS service
+WHERE service.id = sqlc.arg(id) AND service.establishment_id = sqlc.arg(establishment_id);
+
 -- name: UpdateOffering :one
 UPDATE services SET
     name = CASE WHEN sqlc.arg(set_name)::boolean THEN sqlc.arg(name)::text ELSE name END,

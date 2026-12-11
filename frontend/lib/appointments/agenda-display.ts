@@ -1,0 +1,95 @@
+import {
+  DEFAULT_PAGE_SIZE,
+  FIRST_PAGE_OFFSET,
+  MAX_PAGE_OFFSET,
+} from "@/lib/api/pagination";
+import {
+  isBookingInstant,
+  isBookingSlot,
+  isRecord,
+} from "@/lib/establishment/public-booking";
+import type { AgendaAppointment, AgendaPage, AgendaQuery } from "./agenda-api";
+
+export const agendaStates = {
+  scheduled: "Agendado",
+  completed: "Concluído",
+  canceled: "Cancelado",
+  no_show: "Não compareceu",
+} satisfies Record<AgendaAppointment["state"], string>;
+
+export const maximumTimerDelay = 2 ** 31 - 1;
+
+export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
+  if (
+    !page ||
+    !Number.isFinite(Date.parse(`${page.date}T00:00:00Z`)) ||
+    (query.date && page.date !== query.date) ||
+    !isAgendaTimeZone(page.time_zone) ||
+    (page.as_of !== undefined && !isBookingInstant(page.as_of)) ||
+    page.limit !== DEFAULT_PAGE_SIZE ||
+    !Number.isInteger(page.offset) ||
+    page.offset < FIRST_PAGE_OFFSET ||
+    page.offset > MAX_PAGE_OFFSET ||
+    (query.offset !== undefined && page.offset !== query.offset) ||
+    typeof page.has_more !== "boolean" ||
+    typeof page.can_write !== "boolean" ||
+    !Array.isArray(page.appointments) ||
+    page.appointments.length > page.limit
+  )
+    return false;
+
+  return (
+    page.appointments.every(
+      (item) =>
+        isAgendaAppointment(item) &&
+        (!query.professionalId ||
+          item.professional_id === query.professionalId),
+    ) &&
+    (query.appointmentId === undefined ||
+      page.offset === FIRST_PAGE_OFFSET ||
+      (page.offset % page.limit === 0 &&
+        page.appointments.some((item) => item.id === query.appointmentId)))
+  );
+}
+
+export function isAgendaTimeZone(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    new Intl.DateTimeFormat("pt-BR", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isAgendaAppointment(
+  value: unknown,
+): value is AgendaAppointment {
+  if (!isRecord(value)) return false;
+  return (
+    [
+      value.id,
+      value.professional_id,
+      value.service_id,
+      value.client_name,
+      value.professional_name,
+      value.service_name,
+      value.version,
+    ].every((field) => typeof field === "string" && field.length > 0) &&
+    typeof value.state === "string" &&
+    Object.hasOwn(agendaStates, value.state) &&
+    isBookingSlot(value)
+  );
+}
+
+export function agendaTimeFormatters(timeZone: string) {
+  const civilDate = new Intl.DateTimeFormat("pt-BR", { timeZone });
+  const time = new Intl.DateTimeFormat("pt-BR", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZoneName: "longOffset",
+  });
+  return { civilDate, time };
+}

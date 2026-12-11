@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countOfferingDeactivationImpact = `-- name: CountOfferingDeactivationImpact :one
+SELECT (
+    SELECT count(*) FROM appointments AS appointment
+    WHERE appointment.establishment_id = service.establishment_id
+      AND appointment.service_id = service.id
+      AND appointment.state = 'scheduled'
+      AND appointment.starts_at > $1::timestamptz
+) AS affected_count
+FROM services AS service
+WHERE service.id = $2 AND service.establishment_id = $3
+`
+
+type CountOfferingDeactivationImpactParams struct {
+	AsOf            pgtype.Timestamptz `json:"as_of"`
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+}
+
+func (q *Queries) CountOfferingDeactivationImpact(ctx context.Context, arg CountOfferingDeactivationImpactParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOfferingDeactivationImpact, arg.AsOf, arg.ID, arg.EstablishmentID)
+	var affected_count int64
+	err := row.Scan(&affected_count)
+	return affected_count, err
+}
+
 const createOffering = `-- name: CreateOffering :one
 INSERT INTO services (establishment_id, name, price_cents, duration_minutes)
 VALUES ($1, $2, $3, $4)

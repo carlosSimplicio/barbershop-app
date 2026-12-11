@@ -8,12 +8,14 @@ import {
 import { beforeEach, expect, test, vi } from "vitest";
 import {
   getOffering,
+  getOfferingDeactivationImpact,
   setOfferingStatus,
   type Offering,
 } from "@/lib/catalog/catalog-api";
 import { OfferingStatusAction } from "./offering-status-action";
 vi.mock("@/lib/catalog/catalog-api", () => ({
   getOffering: vi.fn(),
+  getOfferingDeactivationImpact: vi.fn(),
   setOfferingStatus: vi.fn(),
 }));
 const record: Offering = {
@@ -35,14 +37,67 @@ function props() {
 }
 beforeEach(() => {
   vi.mocked(getOffering).mockReset();
+  vi.mocked(getOfferingDeactivationImpact)
+    .mockReset()
+    .mockResolvedValue({
+      state: "success",
+      status: 200,
+      data: { affected_count: 2 },
+    });
   vi.mocked(setOfferingStatus).mockReset();
+});
+
+async function openDeactivation() {
+  fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
+  await screen.findByText("2 agendamentos futuros serão afetados.");
+  return screen.getByRole("button", { name: "Confirmar" });
+}
+
+test("exige a contagem em cada abertura e recupera falha de consulta", async () => {
+  vi.mocked(getOfferingDeactivationImpact)
+    .mockResolvedValueOnce({
+      state: "error",
+      status: 503,
+      error: { code: "internal_error", message: "privado", request_id: "test" },
+    })
+    .mockResolvedValueOnce({
+      state: "success",
+      status: 200,
+      data: { affected_count: 2 },
+    });
+  render(<OfferingStatusAction {...props()} />);
+  const open = screen.getByRole("button", { name: "Desativar Corte" });
+  fireEvent.click(open);
+  expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  expect(
+    await screen.findByText("Não foi possível consultar o impacto"),
+  ).toBeVisible();
+  expect(setOfferingStatus).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  expect(
+    await screen.findByText("2 agendamentos futuros serão afetados."),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  vi.mocked(getOfferingDeactivationImpact).mockResolvedValueOnce({
+    state: "success",
+    status: 200,
+    data: { affected_count: 0 },
+  });
+  fireEvent.click(open);
+  expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  expect(
+    screen.queryByText("2 agendamentos futuros serão afetados."),
+  ).not.toBeInTheDocument();
+  expect(
+    await screen.findByText("0 agendamentos futuros serão afetados."),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
 });
 
 test("falha de rede libera cancelamento sem consultar nem repetir a escrita", async () => {
   vi.mocked(setOfferingStatus).mockRejectedValue(new Error("network"));
   render(<OfferingStatusAction {...props()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  fireEvent.click(await openDeactivation());
   await screen.findByText("Não foi possível alterar o serviço");
   expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -76,8 +131,7 @@ test("envia estado false explícito uma vez e atualiza o registro", async () => 
   );
   const callbacks = props();
   render(<OfferingStatusAction {...callbacks} />);
-  fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
-  const confirm = screen.getByRole("button", { name: "Confirmar" });
+  const confirm = await openDeactivation();
   fireEvent.click(confirm);
   fireEvent.click(confirm);
   expect(setOfferingStatus).toHaveBeenCalledOnce();
@@ -111,8 +165,7 @@ test.each([500, 503])(
       });
     const callbacks = props();
     render(<OfferingStatusAction {...callbacks} />);
-    fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fireEvent.click(await openDeactivation());
     await screen.findByText("Não foi possível alterar o serviço");
     expect(callbacks.onChanged).not.toHaveBeenCalled();
     expect(setOfferingStatus).toHaveBeenCalledOnce();
@@ -134,8 +187,7 @@ test("bloqueia modo leitura e trata read_only recebido", async () => {
     status: 403,
     error: { code: "read_only", message: "raw", request_id: "test" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  fireEvent.click(await openDeactivation());
   await waitFor(() => expect(callbacks.onReadOnly).toHaveBeenCalledOnce());
   expect(await screen.findByText("Alteração indisponível")).toBeVisible();
   expect(screen.queryByText("raw")).not.toBeInTheDocument();
@@ -150,8 +202,7 @@ test("descarta sucesso de uma ação desmontada", async () => {
   );
   const callbacks = props();
   const view = render(<OfferingStatusAction {...callbacks} />);
-  fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  fireEvent.click(await openDeactivation());
   view.unmount();
   await act(async () =>
     finish({
@@ -180,6 +231,7 @@ test("ativa serviço inativo com estado true explícito", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Ativar Corte" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   expect(await screen.findByText("Serviço ativado")).toBeVisible();
+  expect(getOfferingDeactivationImpact).not.toHaveBeenCalled();
   expect(setOfferingStatus).toHaveBeenCalledWith(
     "corte",
     true,
@@ -206,8 +258,7 @@ test.each([401, 403, 404])(
       },
     });
     render(<OfferingStatusAction {...callbacks} />);
-    fireEvent.click(screen.getByRole("button", { name: "Desativar Corte" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fireEvent.click(await openDeactivation());
     if (status === 401)
       await waitFor(() =>
         expect(callbacks.onUnauthorized).toHaveBeenCalledOnce(),

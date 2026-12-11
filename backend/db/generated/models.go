@@ -51,19 +51,23 @@ type AppointmentRescheduleRevision struct {
 	NewProfessionalID       pgtype.UUID        `json:"new_professional_id"`
 	NewPriceCents           int32              `json:"new_price_cents"`
 	NewDurationMinutes      int32              `json:"new_duration_minutes"`
+	ChangedBy               pgtype.UUID        `json:"changed_by"`
 }
 
 type AppointmentStateChange struct {
-	ID              pgtype.UUID        `json:"id"`
-	EstablishmentID pgtype.UUID        `json:"establishment_id"`
-	AppointmentID   pgtype.UUID        `json:"appointment_id"`
-	BlockID         pgtype.UUID        `json:"block_id"`
-	ChangedBy       pgtype.UUID        `json:"changed_by"`
-	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
-	Reason          pgtype.Text        `json:"reason"`
-	PreviousState   string             `json:"previous_state"`
-	NewState        string             `json:"new_state"`
-	ClientID        pgtype.UUID        `json:"client_id"`
+	ID                      pgtype.UUID        `json:"id"`
+	EstablishmentID         pgtype.UUID        `json:"establishment_id"`
+	AppointmentID           pgtype.UUID        `json:"appointment_id"`
+	BlockID                 pgtype.UUID        `json:"block_id"`
+	ChangedBy               pgtype.UUID        `json:"changed_by"`
+	ChangedAt               pgtype.Timestamptz `json:"changed_at"`
+	Reason                  pgtype.Text        `json:"reason"`
+	PreviousState           string             `json:"previous_state"`
+	NewState                string             `json:"new_state"`
+	ClientID                pgtype.UUID        `json:"client_id"`
+	PreviousScheduleVersion pgtype.Int8        `json:"previous_schedule_version"`
+	NewScheduleVersion      pgtype.Int8        `json:"new_schedule_version"`
+	PublicScheduleVersion   pgtype.Int8        `json:"public_schedule_version"`
 }
 
 type AuthLoginAttempt struct {

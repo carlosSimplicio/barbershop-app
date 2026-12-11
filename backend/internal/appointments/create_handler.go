@@ -36,12 +36,7 @@ type appointmentCreator interface {
 func (handler *Handler) PostAppointment(httpContext *gin.Context, slug string) {
 	input, err := readAppointmentInput(httpContext)
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(httpContext, http.StatusRequestEntityTooLarge, "request_too_large", "A solicitação excede o tamanho aceito.")
-			return
-		}
-		writeError(httpContext, http.StatusBadRequest, "validation_failed", "Confira os dados do agendamento e tente novamente.")
+		writeAppointmentRequestError(httpContext, err)
 		return
 	}
 	created, err := handler.creation.Create(httpContext.Request.Context(), slug, httpContext.ClientIP(), input)
@@ -54,6 +49,15 @@ func (handler *Handler) PostAppointment(httpContext *gin.Context, slug string) {
 		PriceCents: created.Terms.PriceCents, DurationMinutes: created.Terms.DurationMinutes,
 		ServiceName: created.ServiceName, ProfessionalName: created.ProfessionalName, Rescheduled: created.Rescheduled,
 	})
+}
+
+func writeAppointmentRequestError(httpContext *gin.Context, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(httpContext, http.StatusRequestEntityTooLarge, "request_too_large", "A solicitação excede o tamanho aceito.")
+		return
+	}
+	writeError(httpContext, http.StatusBadRequest, "validation_failed", "Confira os dados do agendamento e tente novamente.")
 }
 
 func readAppointmentInput(httpContext *gin.Context) (CreateInput, error) {
@@ -128,8 +132,16 @@ func writeCreationError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusTooManyRequests, "rate_limited", "Limite de tentativas atingido. Tente novamente em instantes.")
 	case errors.Is(err, establishment.ErrPublicEstablishmentNotFound), errors.Is(err, ErrBookingNotFound):
 		writeError(httpContext, http.StatusNotFound, "not_found", "Opção de agendamento não encontrada.")
+	case errors.Is(err, errAgendaAppointmentNotFound):
+		writeError(httpContext, http.StatusNotFound, "appointment_not_found", "Agendamento não encontrado.")
 	case errors.Is(err, entitlements.ErrScheduleUnavailable):
 		writeError(httpContext, http.StatusForbidden, "schedule_unavailable", "A agenda deste estabelecimento está indisponível.")
+	case errors.Is(err, entitlements.ErrReadOnly):
+		writeError(httpContext, http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura.")
+	case errors.Is(err, errAgendaForbidden):
+		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode agendar para este profissional.")
+	case errors.Is(err, errAgendaStalePrincipal):
+		writeError(httpContext, http.StatusUnauthorized, "authentication_required", "Entre novamente para continuar.")
 	case errors.As(err, &termsChanged):
 		httpContext.JSON(http.StatusConflict, api.PublicAppointmentConflictResponse{
 			Code: "terms_changed", Message: "O preço ou a duração do serviço mudou. Confira os valores atuais.", RequestId: httpserver.RequestID(httpContext),
@@ -145,7 +157,7 @@ func writeCreationError(httpContext *gin.Context, err error) {
 	case errors.Is(err, ErrOperationConflict):
 		writeError(httpContext, http.StatusConflict, "operation_conflict", "Esta tentativa já foi confirmada com outros dados.")
 	default:
-		slog.Error("public_appointment_creation_failed", "request_id", httpserver.RequestID(httpContext))
+		slog.Error("appointment_creation_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível confirmar o agendamento.")
 	}
 }

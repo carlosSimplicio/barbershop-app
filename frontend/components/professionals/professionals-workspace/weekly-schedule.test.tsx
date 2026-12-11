@@ -11,6 +11,7 @@ import type { ApiResult } from "@/lib/api/client";
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import {
   getProfessional,
+  getProfessionalDeactivationImpact,
   listProfessionals,
   updateProfessional,
 } from "@/lib/professionals/professionals-api";
@@ -27,6 +28,7 @@ vi.mock("@/components/session/auth-provider/auth-provider", () => ({
 }));
 vi.mock("@/lib/professionals/professionals-api", () => ({
   getProfessional: vi.fn(),
+  getProfessionalDeactivationImpact: vi.fn(),
   listProfessionals: vi.fn(),
   updateProfessional: vi.fn(),
   createProfessional: vi.fn(),
@@ -92,6 +94,11 @@ beforeEach(() => {
     },
   } as ReturnType<typeof useAuthSession>);
   list(true);
+  vi.mocked(getProfessionalDeactivationImpact).mockResolvedValue({
+    state: "success",
+    status: 200,
+    data: { affected_count: 0 },
+  });
   vi.mocked(getProfessional).mockImplementation(async (id) => ({
     state: "success",
     status: 200,
