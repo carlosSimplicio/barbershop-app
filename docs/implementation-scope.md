@@ -481,7 +481,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir atendimento avulso sem nome nem telefone do cliente.
 - [x] Exigir associação ativa entre profissional e serviço no atendimento avulso.
 - [x] Permitir ao proprietário registrar atendimento avulso atual ou passado para qualquer profissional.
-- [x] Permitir ao profissional registrar atendimento avulso apenas para si e no dia atual, usando o preço do serviço.
+- [x] Permitir ao profissional registrar atendimento avulso apenas para si, hoje ou ontem, usando o preço do serviço.
 - [x] Rejeitar atendimento avulso futuro.
 - [x] Persistir separadamente ocorrência, criação e autor do lançamento.
 - [x] Permitir somente ao proprietário anular atendimento lançado por engano, com justificativa e auditoria.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 
 import {
@@ -10,6 +10,7 @@ import {
   LocalTimeField,
   Modal,
   ModalActions,
+  SelectField,
   TextField,
 } from "@/components/ui";
 import type { ApiError } from "@/lib/api/client";
@@ -29,6 +30,7 @@ import {
   parseReceiptDraft,
   receiptRequest,
 } from "@/lib/appointments/agenda-receipt";
+import { professionalWalkInDays } from "@/lib/appointments/walk-in-days";
 import { formatMoneyInput } from "@/lib/catalog/money";
 import {
   bookingLocalDate,
@@ -49,12 +51,16 @@ import { AgendaReceiptFields } from "./agenda-receipt-fields";
 import styles from "./agenda-workspace.module.css";
 import { useAgendaOptions } from "./use-agenda-options";
 
+/** Server time read with the agenda, and the monotonic time at which it arrived. */
+export type AgendaClockSample = { serverTime: number; receivedAt: number };
+
 type AgendaWalkInModalProps = {
   /** Server instant, in milliseconds, at which the modal was opened. */
   openedAt: number;
+  clock: AgendaClockSample;
   listedDate: string;
   initialTimeZone: string;
-  /** Present for a professional, who registers only for themself and today. */
+  /** Present for a professional, who registers only for themself, today or yesterday. */
   professionalId?: string;
   canWrite: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
@@ -73,9 +79,12 @@ const temporaryFailure: WalkInFailure = {
     "Tente novamente. Repetir com os mesmos dados não duplica o registro.",
 };
 const reviewDetail = "Confira os dados antes de registrar.";
+// Keeps the professional's choice of day in step with the establishment's midnight.
+const dayRefreshIntervalMs = 60_000;
 
 export function AgendaWalkInModal({
   openedAt,
+  clock,
   listedDate,
   initialTimeZone,
   professionalId,
@@ -93,6 +102,14 @@ export function AgendaWalkInModal({
     serviceId: "",
     professionalId: professionalId ?? "",
   });
+  // Server instant that defines today; it advances while the modal stays open.
+  const [dayReference, setDayReference] = useState(openedAt);
+  // A civil date, so a draft started before midnight keeps the day that was chosen.
+  const [dayDraft, setDayDraft] = useState(() =>
+    professionalId
+      ? bookingLocalDate(new Date(openedAt), initialTimeZone)
+      : undefined,
+  );
   const [timeDraft, setTimeDraft] = useState<LocalTime>();
   // Undefined until edited, so the amount follows the price of the chosen service.
   const [amountDraft, setAmountDraft] = useState<string>();
@@ -107,19 +124,37 @@ export function AgendaWalkInModal({
 
   const timeZone = options?.time_zone ?? initialTimeZone;
   const formatter = useMemo(() => localTimeFormatter(timeZone), [timeZone]);
-  const currentDay = professionalId
-    ? bookingLocalDate(new Date(openedAt), timeZone)
-    : undefined;
+  const days = useMemo(
+    () =>
+      professionalId
+        ? professionalWalkInDays(
+            bookingLocalDate(new Date(dayReference), timeZone),
+          )
+        : undefined,
+    [professionalId, dayReference, timeZone],
+  );
+  // A day left behind by midnight must be chosen again instead of being guessed.
+  const day = days?.find(({ date }) => date === dayDraft)?.date;
+  const fieldDay = days ? (day ?? days[0].date) : undefined;
   const time = useMemo(() => {
-    if (!timeDraft)
-      return localTimeAt(new Date(openedAt).toISOString(), formatter);
-    // Read the typed time again because a reload may have changed the zone.
+    const draft =
+      timeDraft ?? localTimeAt(new Date(openedAt).toISOString(), formatter);
+    // Resolve the time again because a reload may change the zone and a professional may change the day.
     const value =
-      currentDay && timeDraft.value
-        ? `${currentDay}${timeDraft.value.slice(currentDay.length)}`
-        : timeDraft.value;
-    return resolveLocalTime(value, formatter, timeDraft.timestamp);
-  }, [timeDraft, openedAt, formatter, currentDay]);
+      fieldDay && draft.value
+        ? `${fieldDay}${draft.value.slice(fieldDay.length)}`
+        : draft.value;
+    return resolveLocalTime(value, formatter, draft.timestamp);
+  }, [timeDraft, openedAt, formatter, fieldDay]);
+
+  useEffect(() => {
+    if (!professionalId) return;
+    const interval = setInterval(
+      () => setDayReference(serverTimeOf(clock)),
+      dayRefreshIntervalMs,
+    );
+    return () => clearInterval(interval);
+  }, [professionalId, clock]);
 
   const service = options?.services.find(({ id }) => id === target.serviceId);
   const validOffering = service?.professionals.some(
@@ -139,7 +174,12 @@ export function AgendaWalkInModal({
       isBookingPhoneComplete(phone));
   const disabled = submitting || !canWrite;
   const canConfirm =
-    !disabled && validOffering && receipt && time.timestamp && validClient;
+    !disabled &&
+    validOffering &&
+    receipt &&
+    time.timestamp &&
+    validClient &&
+    (!days || day);
 
   function close() {
     if (!isPending()) onClose();
@@ -156,6 +196,9 @@ export function AgendaWalkInModal({
       ({ field }) => field === "occurred_at",
     );
     if (occurrence) {
+      // The day may have changed since the modal was opened.
+      if (occurrence.code === "outside_allowed_days")
+        setDayReference(serverTimeOf(clock));
       setTimeError(occurrence.message);
       return;
     }
@@ -319,13 +362,37 @@ export function AgendaWalkInModal({
             }}
             onReload={reloadOptions}
           />
+          {days ? (
+            <SelectField
+              label="Dia"
+              value={day ?? ""}
+              required
+              disabled={disabled}
+              error={day ? undefined : "Escolha o dia novamente."}
+              onChange={(event) => {
+                setDayDraft(event.target.value);
+                setTimeError(undefined);
+              }}
+            >
+              {day ? null : (
+                <option value="" disabled>
+                  Selecione
+                </option>
+              )}
+              {days.map(({ date, label }) => (
+                <option key={date} value={date}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
           <LocalTimeField
             label="Horário"
             draft={time}
             formatter={formatter}
-            day={currentDay}
+            day={fieldDay}
             disabled={disabled}
-            hint={`${currentDay ? "Hoje, no" : "Atual ou passado, no"} fuso ${timeZone}.`}
+            hint={`${fieldDay ? "No" : "Atual ou passado, no"} fuso ${timeZone}.`}
             error={
               timeError ??
               (time.timestamp
@@ -387,4 +454,9 @@ export function AgendaWalkInModal({
       )}
     </Modal>
   );
+}
+
+/** Advances the server sample by the monotonic time elapsed since it arrived. */
+function serverTimeOf(clock: AgendaClockSample) {
+  return clock.serverTime + performance.now() - clock.receivedAt;
 }

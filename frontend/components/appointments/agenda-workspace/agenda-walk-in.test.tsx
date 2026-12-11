@@ -346,6 +346,72 @@ test("mostra no horário a recusa de um instante futuro e preserva o rascunho", 
   expect(submit).toBeEnabled();
 });
 
+test("profissional registra um atendimento de ontem", async () => {
+  const posts = renderAgenda({ owner: false, replies: [registered] });
+  const { modal, submit } = await openForm();
+  const day = modal.getByLabelText("Dia");
+  expect(day).toHaveValue(date);
+  expect(
+    within(day)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Hoje, 04/01", "Ontem, 03/01"]);
+  change(modal.getByLabelText("Serviço"), courtesyId);
+  change(day, "2027-01-03");
+  change(modal.getByLabelText("Horário"), "21:40");
+  fireEvent.click(submit);
+  expect(await modal.findByText(/Selecione essa data/)).toBeVisible();
+  expect(posts[0].occurred_at).toBe("2027-01-03T21:40:00-03:00");
+});
+
+test("profissional escolhe o dia novamente quando a meia-noite passa com a modal aberta", async () => {
+  const now = performance.now.bind(performance);
+  let elapsed = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now() + elapsed);
+  const posts = renderAgenda({
+    owner: false,
+    replies: [
+      refused("validation_failed", 400, {
+        fields: [
+          {
+            field: "occurred_at",
+            code: "outside_allowed_days",
+            message: "Registre somente atendimentos de hoje ou de ontem.",
+          },
+        ],
+      }),
+      registered,
+    ],
+  });
+  const { modal, submit } = await openForm();
+  change(modal.getByLabelText("Serviço"), courtesyId);
+  const day = modal.getByLabelText("Dia");
+  change(day, "2027-01-03");
+  // The agenda was read at 10:00 and the modal is sent after the next midnight.
+  elapsed = 14 * 60 * 60 * 1000;
+  fireEvent.click(submit);
+  expect(
+    await modal.findByText(
+      "Registre somente atendimentos de hoje ou de ontem.",
+    ),
+  ).toBeVisible();
+  expect(modal.getByText("Escolha o dia novamente.")).toBeVisible();
+  expect(day).toHaveValue("");
+  expect(
+    within(day)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Selecione", "Hoje, 05/01", "Ontem, 04/01"]);
+  expect(submit).toBeDisabled();
+  change(day, date);
+  fireEvent.click(submit);
+  expect(await modal.findByText("Atendimento registrado")).toBeVisible();
+  expect(posts.map(({ occurred_at }) => occurred_at)).toEqual([
+    "2027-01-03T10:00:00-03:00",
+    `${date}T10:00:00-03:00`,
+  ]);
+});
+
 test("recarrega as opções quando o serviço deixa de estar disponível", async () => {
   renderAgenda({ owner: false, replies: [refused("not_found", 404)] });
   const { modal, submit } = await openForm();

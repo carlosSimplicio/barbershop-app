@@ -47,7 +47,10 @@ import {
 } from "./agenda-professional-filter";
 import { AgendaStateModal } from "./agenda-state-modal";
 import { AgendaWalkInChangeModal } from "./agenda-walk-in-change-modal";
-import { AgendaWalkInModal } from "./agenda-walk-in-modal";
+import {
+  AgendaWalkInModal,
+  type AgendaClockSample,
+} from "./agenda-walk-in-modal";
 import { AgendaWalkInRow } from "./agenda-walk-in-row";
 import styles from "./agenda-workspace.module.css";
 
@@ -59,7 +62,7 @@ type AgendaRead =
   | {
       status: "success";
       page: AgendaPage;
-      clockSample?: { serverTime: number; receivedAt: number };
+      clockSample?: AgendaClockSample;
     };
 
 type AgendaWorkspaceProps = {
@@ -402,6 +405,7 @@ export function AgendaWorkspace({
                   clockSample.serverTime +
                   performance.now() -
                   clockSample.receivedAt,
+                clock: clockSample,
                 listedDate: page.date,
                 timeZone: page.time_zone,
               });
@@ -443,6 +447,7 @@ export function AgendaWorkspace({
         <AgendaWalkInModal
           {...dialogProps}
           openedAt={editor.openedAt}
+          clock={editor.clock}
           listedDate={editor.listedDate}
           initialTimeZone={editor.timeZone}
           professionalId={professionalId}

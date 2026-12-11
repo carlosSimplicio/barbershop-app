@@ -145,8 +145,8 @@ func writeWalkInError(httpContext *gin.Context, err error) {
 		writeAgendaFieldError(httpContext, "client.phone", "invalid_phone", "Informe um telefone brasileiro com DDD.")
 	case errors.Is(err, errWalkInFuture):
 		writeAgendaFieldError(httpContext, "occurred_at", "future_occurrence", "Informe um horário que já passou.")
-	case errors.Is(err, errWalkInNotToday):
-		writeAgendaFieldError(httpContext, "occurred_at", "outside_current_day", "Registre somente atendimentos de hoje.")
+	case errors.Is(err, errWalkInTooOld):
+		writeAgendaFieldError(httpContext, "occurred_at", "outside_allowed_days", "Registre somente atendimentos de hoje ou de ontem.")
 	case errors.Is(err, errAgendaForbidden):
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode registrar este atendimento.")
 	case errors.Is(err, ErrBookingNotFound):

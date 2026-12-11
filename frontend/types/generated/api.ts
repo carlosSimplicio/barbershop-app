@@ -634,7 +634,7 @@ export interface paths {
         put?: never;
         /**
          * Registra um atendimento sem agendamento com receita e comissão
-         * @description O profissional registra somente os próprios atendimentos do dia atual do estabelecimento, pelo preço do serviço. O proprietário registra para qualquer profissional, em data atual ou passada. O registro não ocupa horário na agenda.
+         * @description O profissional registra somente os próprios atendimentos de hoje ou de ontem, no dia civil do estabelecimento, pelo preço do serviço. O proprietário registra para qualquer profissional, em data atual ou passada. O registro não ocupa horário na agenda.
          */
         post: operations["postWalkIn"];
         delete?: never;

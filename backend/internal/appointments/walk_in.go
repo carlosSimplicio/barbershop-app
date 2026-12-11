@@ -12,13 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
-const walkInCreationDigestDomain = "walk-in-creation:request"
+const (
+	walkInCreationDigestDomain = "walk-in-creation:request"
+	// professionalWalkInPastDays counts the civil days before today in which a professional may still register.
+	professionalWalkInPastDays = 1
+)
 
 var (
 	errWalkInNotFound = errors.New("walk-in not found")
 	errWalkInChanged  = errors.New("walk-in version changed")
 	errWalkInFuture   = errors.New("walk-in cannot happen in the future")
-	errWalkInNotToday = errors.New("a professional can only register walk-ins of the current day")
+	errWalkInTooOld   = errors.New("a professional can only register walk-ins of today or yesterday")
 )
 
 type walkInPriceChangedError struct {
@@ -91,17 +95,22 @@ func (service *AgendaService) registerWalkIn(ctx context.Context, principal auth
 	return service.store.createWalkIn(ctx, scope, input, digest, service.now, service.access.RequireWriteWithStore)
 }
 
-func validateWalkInOccurrence(occurredAt, at time.Time, location *time.Location, currentDayOnly bool) error {
+func validateWalkInOccurrence(occurredAt, at time.Time, location *time.Location, restrictProfessional bool) error {
 	if occurredAt.After(at) {
 		return errWalkInFuture
 	}
-	if !currentDayOnly {
-		return nil
-	}
-	year, month, day := at.In(location).Date()
-	occurredYear, occurredMonth, occurredDay := occurredAt.In(location).Date()
-	if occurredYear != year || occurredMonth != month || occurredDay != day {
-		return errWalkInNotToday
+	if restrictProfessional && civilDaysBetween(occurredAt, at, location) > professionalWalkInPastDays {
+		return errWalkInTooOld
 	}
 	return nil
+}
+
+// civilDaysBetween counts calendar days in the establishment zone, so a short or long
+// day around an offset change still counts as one.
+func civilDaysBetween(earlier, later time.Time, location *time.Location) int {
+	earlierYear, earlierMonth, earlierDay := earlier.In(location).Date()
+	laterYear, laterMonth, laterDay := later.In(location).Date()
+	start := time.Date(earlierYear, earlierMonth, earlierDay, 0, 0, 0, 0, time.UTC)
+	end := time.Date(laterYear, laterMonth, laterDay, 0, 0, 0, 0, time.UTC)
+	return int(end.Sub(start).Hours() / 24)
 }

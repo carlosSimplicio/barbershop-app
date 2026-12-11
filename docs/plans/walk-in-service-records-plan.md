@@ -47,7 +47,7 @@ Esta entrega continua a fase 7. Ficam para as próximas entregas: visão finance
 - **Base documental:** D1, D3 e P1 a P5; `docs/product.md`, “Financeiro” e “Clientes”.
 - **Requisitos de entrega:**
   - O corpo recebe `operation_key`, profissional, serviço, `occurred_at`, `time_zone`, `expected_price_cents`, `charged_amount_cents` opcional, `payment_method` quando o valor for positivo e cliente opcional.
-  - O proprietário registra para qualquer profissional, em instante atual ou passado. O profissional registra somente para si e na data civil atual do estabelecimento. Ele recebe `403` ao informar outro profissional ou `charged_amount_cents`.
+  - O proprietário registra para qualquer profissional, em instante atual ou passado. O profissional registra somente para si, na data civil atual ou na anterior do estabelecimento. Ele recebe `403` ao informar outro profissional ou `charged_amount_cents`.
   - Instante futuro é recusado para os dois papéis. O horário do servidor é avaliado depois dos bloqueios.
   - Um preço diferente do esperado devolve conflito com o valor vigente. Mudança de fuso e par indisponível usam os códigos da criação de reserva.
   - Valor, forma de pagamento, precedência da regra e cálculo da comissão reutilizam as funções da conclusão.
@@ -95,7 +95,7 @@ Esta entrega continua a fase 7. Ficam para as próximas entregas: visão finance
 - **Base documental:** D2, D3 e P1 a P4; `docs/product.md`, “Experiência de uso”; `docs/architecture.md`, “Ciclo das mutações”; regra de `ModalActions` no `AGENTS.md`.
 - **Requisitos de entrega:**
   - A modal pede serviço, profissional (somente ao proprietário), horário, valor, forma de pagamento e cliente opcional, com as opções de `GET /appointments/options`.
-  - O horário começa no instante atual do servidor. O profissional escolhe somente a hora de hoje e o proprietário escolhe data e hora. A conversão do fuso reutiliza `schedule-block-time`, incluindo horas repetidas, movido para um módulo comum.
+  - O horário começa no instante atual do servidor. O profissional escolhe o dia entre hoje e ontem e a hora; o proprietário escolhe data e hora. A conversão do fuso reutiliza `schedule-block-time`, incluindo horas repetidas, movido para um módulo comum.
   - O proprietário recebe o valor preenchido com o preço e pode editá-lo. Trocar o serviço atualiza o valor somente se ele não foi editado. O profissional vê o valor somente para leitura.
   - Mudança de preço mostra o valor vigente e pede nova confirmação, preservando o rascunho.
   - A linha mostra nome do cliente ou “Cliente não identificado”, “Sem agendamento”, “Concluído”, horário, valor, pagamento e comissão. Um registro anulado usa a mesma apresentação das reservas.

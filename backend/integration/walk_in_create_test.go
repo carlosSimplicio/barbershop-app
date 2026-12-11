@@ -54,7 +54,7 @@ func assertWalkIns(t *testing.T, establishmentID string, walkIns, clients int, o
 	}
 }
 
-func TestProfessionalRegistersOnlyOwnWalkInsOfTheDay(t *testing.T) {
+func TestProfessionalRegistersOnlyOwnWalkInsOfTodayAndYesterday(t *testing.T) {
 	fixture := newPublicBookingFixture(t)
 	professional := agendaProfessional(t, fixture.owner, "pro@"+fixture.pair.slug+".example.test")
 	other := createServicesProfessional(t, fixture.owner, "Outra profissional", "outro-avulso@example.test")
@@ -62,6 +62,7 @@ func TestProfessionalRegistersOnlyOwnWalkInsOfTheDay(t *testing.T) {
 	assertStatus(t, fixture.owner.request(t, http.MethodPut, "/api/v1/professionals/"+fixture.pair.professionalID+"/commission",
 		commissionBody("percentage", "rate_basis_points", 1255)), http.StatusOK)
 	midnight := time.Date(2027, time.January, 4, 3, 0, 0, 0, time.UTC)
+	yesterday := midnight.AddDate(0, 0, -1)
 
 	for _, refused := range []struct {
 		name, code string
@@ -70,7 +71,7 @@ func TestProfessionalRegistersOnlyOwnWalkInsOfTheDay(t *testing.T) {
 	}{
 		{"another professional", "forbidden", http.StatusForbidden, map[string]any{"professional_id": other}},
 		{"registered price as charged amount", "forbidden", http.StatusForbidden, map[string]any{"charged_amount_cents": 1000}},
-		{"previous civil day", "validation_failed", http.StatusBadRequest, map[string]any{"occurred_at": midnight.Add(-time.Second).Format(time.RFC3339)}},
+		{"day before yesterday", "validation_failed", http.StatusBadRequest, map[string]any{"occurred_at": yesterday.Add(-time.Second).Format(time.RFC3339)}},
 		{"future", "validation_failed", http.StatusBadRequest, map[string]any{"occurred_at": fixture.now.Add(time.Second).Format(time.RFC3339)}},
 	} {
 		t.Run(refused.name, func(t *testing.T) {
@@ -79,15 +80,15 @@ func TestProfessionalRegistersOnlyOwnWalkInsOfTheDay(t *testing.T) {
 	}
 	assertWalkIns(t, fixture.pair.establishmentID, 0, 0, false)
 
-	body := walkInBody(fixture, midnight, nil)
+	body := walkInBody(fixture, yesterday, nil)
 	first := decodeWalkIn(t, professional.request(t, http.MethodPost, walkInPath, body), http.StatusCreated)
 	registered := first.WalkIn
 	// 12.55% of 1000 cents is 125.5 cents.
 	if registered.ProfessionalId.String() != fixture.pair.professionalID || registered.ServiceId.String() != fixture.pair.serviceID ||
-		registered.ClientName != nil || !registered.OccurredAt.Equal(midnight) || !registered.RegisteredAt.Equal(fixture.now) ||
+		registered.ClientName != nil || !registered.OccurredAt.Equal(yesterday) || !registered.RegisteredAt.Equal(fixture.now) ||
 		registered.Version != "0" || registered.PriceCents != 1000 || registered.Completion.ChargedAmountCents != 1000 ||
 		registered.Completion.CommissionAmountCents != 126 || registered.Completion.PaymentMethod == nil || *registered.Completion.PaymentMethod != "pix" ||
-		!registered.Completion.CompletedAt.Equal(midnight) || registered.Completion.VoidedAt != nil {
+		!registered.Completion.CompletedAt.Equal(yesterday) || registered.Completion.VoidedAt != nil {
 		t.Fatalf("unexpected walk-in: %+v", registered)
 	}
 	assertWalkIns(t, fixture.pair.establishmentID, 1, 0, true)
