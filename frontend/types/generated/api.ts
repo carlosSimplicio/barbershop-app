@@ -623,6 +623,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/walk-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registra um atendimento sem agendamento com receita e comissão
+         * @description O profissional registra somente os próprios atendimentos do dia atual do estabelecimento, pelo preço do serviço. O proprietário registra para qualquer profissional, em data atual ou passada. O registro não ocupa horário na agenda.
+         */
+        post: operations["postWalkIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1706,7 +1726,7 @@ export interface components {
         };
         /**
          * Format: int32
-         * @description Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+         * @description Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
          */
         OperationalChargedAmount: number;
         /**
@@ -1714,7 +1734,7 @@ export interface components {
          * @enum {string}
          */
         OperationalAgendaPaymentMethod: "pix" | "card" | "cash";
-        /** @description Dados financeiros do atendimento, presentes somente em reservas concluídas. */
+        /** @description Dados financeiros do atendimento, presentes nas reservas concluídas e nos atendimentos sem agendamento. */
         OperationalAgendaCompletion: {
             /**
              * Format: int32
@@ -1729,7 +1749,7 @@ export interface components {
             commission_amount_cents: number;
             /**
              * Format: date-time
-             * @description Instante UTC da conclusão.
+             * @description Instante UTC da conclusão. Sem agendamento, é o instante do atendimento.
              */
             completed_at: string;
             /**
@@ -1737,6 +1757,83 @@ export interface components {
              * @description Instante UTC da anulação, presente somente quando o registro foi anulado. Os demais valores são os originais e deixam de compor os totais.
              */
             voided_at?: string;
+        };
+        WalkInInput: {
+            /**
+             * Format: uuid
+             * @description UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+             */
+            operation_key: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: uuid */
+            service_id: string;
+            /**
+             * Format: date-time
+             * @description Instante concreto do atendimento, em RFC 3339, nunca futuro.
+             */
+            occurred_at: string;
+            /** @description Identificador IANA usado na seleção do horário. */
+            time_zone: string;
+            /**
+             * Format: int32
+             * @description Preço atual do serviço exibido antes da confirmação.
+             */
+            expected_price_cents: number;
+            charged_amount_cents?: components["schemas"]["OperationalChargedAmount"];
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            client?: components["schemas"]["WalkInClient"];
+        };
+        /** @description Cliente opcional. Um telefone já cadastrado vincula o cliente existente sem alterar seu nome. */
+        WalkInClient: {
+            name: string;
+            /** @description Telefone fixo ou celular brasileiro com DDD. */
+            phone: string;
+        };
+        WalkIn: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            professional_id: string;
+            /** Format: uuid */
+            service_id: string;
+            professional_name: string;
+            service_name: string;
+            /** @description Nome cadastrado do cliente, ausente quando ele não foi identificado. */
+            client_name?: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do atendimento.
+             */
+            occurred_at: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do lançamento.
+             */
+            registered_at: string;
+            /** @description Versão opaca do registro exibido. */
+            version: string;
+            /**
+             * Format: int32
+             * @description Preço do serviço em centavos no momento do registro.
+             */
+            price_cents: number;
+            completion: components["schemas"]["OperationalAgendaCompletion"];
+        };
+        WalkInConfirmation: {
+            walk_in: components["schemas"]["WalkIn"];
+            time_zone: string;
+        };
+        WalkInConflictResponse: {
+            /** @enum {string} */
+            code: "price_changed" | "time_zone_changed" | "operation_conflict";
+            message: string;
+            request_id: string;
+            /**
+             * Format: int32
+             * @description Preço vigente do serviço, presente quando o código é price_changed.
+             */
+            current_price_cents?: number;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
@@ -3755,6 +3852,62 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description Reserva ausente ou fora do escopo */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postWalkIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalkInInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento registrado ou recuperado pela mesma tentativa */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Serviço, profissional ou associação inativo ou fora do estabelecimento */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alteração do preço ou do fuso, ou conflito na chave de operação */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalkInConflictResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

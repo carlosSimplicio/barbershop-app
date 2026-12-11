@@ -137,17 +137,25 @@ func persistBookedAppointment(ctx context.Context, queries *db.Queries, tenant, 
 		return db.InsertAppointmentRow{}, err
 	}
 	if !operational {
-		updated, err := queries.MarkEstablishmentOperationalDataStarted(ctx, db.MarkEstablishmentOperationalDataStartedParams{
-			ID: tenant, OperationalDataStartedAt: dbTime(at),
-		})
-		if err != nil {
+		if err := markOperationalDataStarted(ctx, queries, tenant, at); err != nil {
 			return db.InsertAppointmentRow{}, err
-		}
-		if updated != 1 {
-			return db.InsertAppointmentRow{}, errors.New("appointment operational marker was not updated")
 		}
 	}
 	return booked, nil
+}
+
+// markOperationalDataStarted fixes the establishment's time zone in the transaction that writes its first operational record.
+func markOperationalDataStarted(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, at time.Time) error {
+	updated, err := queries.MarkEstablishmentOperationalDataStarted(ctx, db.MarkEstablishmentOperationalDataStartedParams{
+		ID: tenant, OperationalDataStartedAt: dbTime(at),
+	})
+	if err != nil {
+		return err
+	}
+	if updated != 1 {
+		return errors.New("operational marker was not updated")
+	}
+	return nil
 }
 
 func lockBookingTarget(ctx context.Context, queries *db.Queries, resolver *establishment.PublicEstablishmentResolver, slug string, professionalID uuid.UUID) (lockedBookingTarget, error) {

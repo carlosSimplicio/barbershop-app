@@ -161,6 +161,10 @@ func (handler *Handler) GetOperationalAgendaAlerts(httpContext *gin.Context, par
 	handler.agenda.GetAlerts(httpContext, parameters)
 }
 
+func (handler *Handler) PostWalkIn(httpContext *gin.Context) {
+	handler.agenda.PostWalkIn(httpContext)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }

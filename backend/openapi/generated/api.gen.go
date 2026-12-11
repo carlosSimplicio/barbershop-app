@@ -449,6 +449,27 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// Defines values for WalkInConflictResponseCode.
+const (
+	WalkInConflictResponseCodeOperationConflict WalkInConflictResponseCode = "operation_conflict"
+	WalkInConflictResponseCodePriceChanged      WalkInConflictResponseCode = "price_changed"
+	WalkInConflictResponseCodeTimeZoneChanged   WalkInConflictResponseCode = "time_zone_changed"
+)
+
+// Valid indicates whether the value is a known member of the WalkInConflictResponseCode enum.
+func (e WalkInConflictResponseCode) Valid() bool {
+	switch e {
+	case WalkInConflictResponseCodeOperationConflict:
+		return true
+	case WalkInConflictResponseCodePriceChanged:
+		return true
+	case WalkInConflictResponseCodeTimeZoneChanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetProfessionalScheduleBlocksParamsView.
 const (
 	GetProfessionalScheduleBlocksParamsViewHistory  GetProfessionalScheduleBlocksParamsView = "history"
@@ -733,7 +754,7 @@ type OperationalAgendaAlertsResponse struct {
 type OperationalAgendaAppointment struct {
 	ClientName string `json:"client_name"`
 
-	// Completion Dados financeiros do atendimento, presentes somente em reservas concluídas.
+	// Completion Dados financeiros do atendimento, presentes nas reservas concluídas e nos atendimentos sem agendamento.
 	Completion *OperationalAgendaCompletion `json:"completion,omitempty"`
 
 	// EndsAt Fim em UTC.
@@ -758,7 +779,7 @@ type OperationalAgendaAppointment struct {
 // OperationalAgendaAppointmentState defines model for OperationalAgendaAppointment.State.
 type OperationalAgendaAppointmentState string
 
-// OperationalAgendaCompletion Dados financeiros do atendimento, presentes somente em reservas concluídas.
+// OperationalAgendaCompletion Dados financeiros do atendimento, presentes nas reservas concluídas e nos atendimentos sem agendamento.
 type OperationalAgendaCompletion struct {
 	// ChargedAmountCents Valor cobrado em centavos.
 	ChargedAmountCents int32 `json:"charged_amount_cents"`
@@ -766,7 +787,7 @@ type OperationalAgendaCompletion struct {
 	// CommissionAmountCents Comissão calculada em centavos com a regra vigente na conclusão.
 	CommissionAmountCents int32 `json:"commission_amount_cents"`
 
-	// CompletedAt Instante UTC da conclusão.
+	// CompletedAt Instante UTC da conclusão. Sem agendamento, é o instante do atendimento.
 	CompletedAt time.Time `json:"completed_at"`
 
 	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
@@ -928,12 +949,12 @@ type OperationalCancellationInput struct {
 	Version string `json:"version"`
 }
 
-// OperationalChargedAmount Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+// OperationalChargedAmount Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
 type OperationalChargedAmount = int32
 
 // OperationalCompletionCorrectionInput Resultado completo da correção, com a forma de pagamento sempre que o valor for positivo.
 type OperationalCompletionCorrectionInput struct {
-	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
 	ChargedAmountCents OperationalChargedAmount `json:"charged_amount_cents"`
 
 	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
@@ -948,7 +969,7 @@ type OperationalCompletionCorrectionInput struct {
 
 // OperationalCompletionInput A conclusão usa o preço registrado na reserva, salvo quando o proprietário informa outro valor cobrado.
 type OperationalCompletionInput struct {
-	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
 	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
 
 	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
@@ -989,7 +1010,7 @@ type OperationalReschedulingInput struct {
 
 // OperationalStateCorrectionInput Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro.
 type OperationalStateCorrectionInput struct {
-	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
 	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
 
 	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
@@ -1504,6 +1525,85 @@ type UpdateServiceRequest struct {
 // UserRole defines model for UserRole.
 type UserRole string
 
+// WalkIn defines model for WalkIn.
+type WalkIn struct {
+	// ClientName Nome cadastrado do cliente, ausente quando ele não foi identificado.
+	ClientName *string `json:"client_name,omitempty"`
+
+	// Completion Dados financeiros do atendimento, presentes nas reservas concluídas e nos atendimentos sem agendamento.
+	Completion OperationalAgendaCompletion `json:"completion"`
+	Id         openapi_types.UUID          `json:"id"`
+
+	// OccurredAt Instante UTC do atendimento.
+	OccurredAt time.Time `json:"occurred_at"`
+
+	// PriceCents Preço do serviço em centavos no momento do registro.
+	PriceCents       int32              `json:"price_cents"`
+	ProfessionalId   openapi_types.UUID `json:"professional_id"`
+	ProfessionalName string             `json:"professional_name"`
+
+	// RegisteredAt Instante UTC do lançamento.
+	RegisteredAt time.Time          `json:"registered_at"`
+	ServiceId    openapi_types.UUID `json:"service_id"`
+	ServiceName  string             `json:"service_name"`
+
+	// Version Versão opaca do registro exibido.
+	Version string `json:"version"`
+}
+
+// WalkInClient Cliente opcional. Um telefone já cadastrado vincula o cliente existente sem alterar seu nome.
+type WalkInClient struct {
+	Name string `json:"name"`
+
+	// Phone Telefone fixo ou celular brasileiro com DDD.
+	Phone string `json:"phone"`
+}
+
+// WalkInConfirmation defines model for WalkInConfirmation.
+type WalkInConfirmation struct {
+	TimeZone string `json:"time_zone"`
+	WalkIn   WalkIn `json:"walk_in"`
+}
+
+// WalkInConflictResponse defines model for WalkInConflictResponse.
+type WalkInConflictResponse struct {
+	Code WalkInConflictResponseCode `json:"code"`
+
+	// CurrentPriceCents Preço vigente do serviço, presente quando o código é price_changed.
+	CurrentPriceCents *int32 `json:"current_price_cents,omitempty"`
+	Message           string `json:"message"`
+	RequestId         string `json:"request_id"`
+}
+
+// WalkInConflictResponseCode defines model for WalkInConflictResponse.Code.
+type WalkInConflictResponseCode string
+
+// WalkInInput defines model for WalkInInput.
+type WalkInInput struct {
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado não muda.
+	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
+
+	// Client Cliente opcional. Um telefone já cadastrado vincula o cliente existente sem alterar seu nome.
+	Client *WalkInClient `json:"client,omitempty"`
+
+	// ExpectedPriceCents Preço atual do serviço exibido antes da confirmação.
+	ExpectedPriceCents int32 `json:"expected_price_cents"`
+
+	// OccurredAt Instante concreto do atendimento, em RFC 3339, nunca futuro.
+	OccurredAt time.Time `json:"occurred_at"`
+
+	// OperationKey UUID versão 4 aleatório e mantido ao repetir a mesma operação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod  *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+	ProfessionalId openapi_types.UUID              `json:"professional_id"`
+	ServiceId      openapi_types.UUID              `json:"service_id"`
+
+	// TimeZone Identificador IANA usado na seleção do horário.
+	TimeZone string `json:"time_zone"`
+}
+
 // BadRequest defines model for BadRequest.
 type BadRequest = ErrorResponse
 
@@ -1721,6 +1821,9 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// PostWalkInJSONRequestBody defines body for PostWalkIn for application/json ContentType.
+type PostWalkInJSONRequestBody = WalkInInput
 
 // AsPercentageCommissionRule returns the union data inside the CommissionRule as a PercentageCommissionRule
 func (t CommissionRule) AsPercentageCommissionRule() (PercentageCommissionRule, error) {
@@ -2210,6 +2313,9 @@ type ServerInterface interface {
 	// PutServiceStatus Define o estado ativo do serviço de forma idempotente
 	// (PUT /services/{service_id}/status)
 	PutServiceStatus(c *gin.Context, serviceId openapi_types.UUID)
+	// PostWalkIn Registra um atendimento sem agendamento com receita e comissão
+	// (POST /walk-ins)
+	PostWalkIn(c *gin.Context)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -3795,6 +3901,19 @@ func (siw *ServerInterfaceWrapper) PutServiceStatus(c *gin.Context) {
 	siw.Handler.PutServiceStatus(c, serviceId)
 }
 
+// PostWalkIn operation middleware
+func (siw *ServerInterfaceWrapper) PostWalkIn(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostWalkIn(c)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -3884,4 +4003,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/services/:service_id", wrapper.PatchService)
 	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
+	router.POST(options.BaseURL+"/walk-ins", wrapper.PostWalkIn)
 }

@@ -75,16 +75,22 @@ func agendaAppointmentResponse(item agendaAppointment) api.OperationalAgendaAppo
 		Version: strconv.FormatInt(item.Version, 10), PriceCents: item.PriceCents,
 	}
 	if item.Completion != nil {
-		response.Completion = &api.OperationalAgendaCompletion{
-			ChargedAmountCents:    item.Completion.ChargedAmountCents,
-			CommissionAmountCents: item.Completion.CommissionAmountCents,
-			CompletedAt:           item.Completion.CompletedAt,
-			VoidedAt:              item.Completion.VoidedAt,
-		}
-		if item.Completion.PaymentMethod != "" {
-			method := api.OperationalAgendaPaymentMethod(item.Completion.PaymentMethod)
-			response.Completion.PaymentMethod = &method
-		}
+		completion := agendaCompletionResponse(*item.Completion)
+		response.Completion = &completion
+	}
+	return response
+}
+
+func agendaCompletionResponse(completion agendaCompletion) api.OperationalAgendaCompletion {
+	response := api.OperationalAgendaCompletion{
+		ChargedAmountCents:    completion.ChargedAmountCents,
+		CommissionAmountCents: completion.CommissionAmountCents,
+		CompletedAt:           completion.CompletedAt,
+		VoidedAt:              completion.VoidedAt,
+	}
+	if completion.PaymentMethod != "" {
+		method := api.OperationalAgendaPaymentMethod(completion.PaymentMethod)
+		response.PaymentMethod = &method
 	}
 	return response
 }

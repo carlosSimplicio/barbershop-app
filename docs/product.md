@@ -249,9 +249,12 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Permita registrar atendimento sem agendamento para encaixe ou chegada espontânea.
 - Esse registro contém exatamente um serviço e, no mínimo, profissional, valor e data; entra como concluído. Exija forma de pagamento somente quando o valor for maior que zero.
 - Não exija nome nem telefone do cliente em atendimentos sem agendamento; permita registrá-los sem cliente identificado.
+- Quando o cliente for identificado em um atendimento sem agendamento, exija nome e telefone juntos. Um telefone já cadastrado vincula o cliente existente e preserva seu nome.
 - O proprietário pode registrar esse atendimento para qualquer profissional do estabelecimento; o profissional pode registrá-lo somente para si próprio.
-- O atendimento sem agendamento exige uma associação ativa entre o profissional e o serviço; o proprietário deve criá-la antes do lançamento quando ela não existir.
-- Quando o profissional registrar o próprio atendimento, use o preço atual do serviço e não permita que ele altere o valor. Ajustes de valor continuam exclusivos do proprietário.
+- O atendimento sem agendamento exige uma associação ativa entre o profissional e o serviço; o proprietário deve criá-la antes do lançamento quando ela não existir. Profissional e serviço também precisam estar ativos no momento do registro, mesmo para data passada.
+- Quando o profissional registrar o próprio atendimento, use o preço atual do serviço e não permita que ele altere o valor. Ajustes de valor continuam exclusivos do proprietário e, no registro, não exigem justificativa.
+- O preço de referência e a regra de comissão de um atendimento sem agendamento são os vigentes no momento do registro, inclusive para data passada. Se o preço mudar antes da confirmação, informe o valor vigente e peça nova confirmação.
+- O atendimento sem agendamento não ocupa horário nem exige jornada, ausência de bloqueio ou horário livre.
 - O proprietário pode informar a data e hora atual ou passada do atendimento; o profissional só pode registrar atendimentos ocorridos no dia atual do estabelecimento.
 - Rejeite datas futuras. Persista separadamente quando o atendimento ocorreu e quando e por quem o lançamento foi criado.
 - Somente o proprietário pode anular um atendimento concluído ou sem agendamento registrado por engano.
