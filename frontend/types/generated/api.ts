@@ -1508,7 +1508,7 @@ export interface components {
             has_more: boolean;
             items: components["schemas"]["OperationalAgendaHistoryItem"][];
         };
-        OperationalAgendaHistoryItem: components["schemas"]["OperationalAgendaStateHistory"] | components["schemas"]["OperationalAgendaReschedulingHistory"];
+        OperationalAgendaHistoryItem: components["schemas"]["OperationalAgendaStateHistory"] | components["schemas"]["OperationalAgendaReschedulingHistory"] | components["schemas"]["OperationalAgendaReceiptCorrectionHistory"] | components["schemas"]["OperationalAgendaReceiptVoidHistory"];
         OperationalAgendaHistoryActor: {
             /** @enum {string} */
             source: "client" | "staff" | "block";
@@ -1555,6 +1555,36 @@ export interface components {
             price_cents: number;
             /** Format: int32 */
             duration_minutes: number;
+        };
+        OperationalAgendaReceiptCorrectionHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "receipt_correction";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            /** @description Justificativa registrada pelo proprietário. */
+            reason: string;
+            before: components["schemas"]["OperationalAgendaReceipt"];
+            after: components["schemas"]["OperationalAgendaReceipt"];
+        };
+        OperationalAgendaReceiptVoidHistory: {
+            id: string;
+            /** @enum {string} */
+            kind: "receipt_void";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            /** @description Justificativa registrada pelo proprietário. */
+            reason: string;
+            receipt: components["schemas"]["OperationalAgendaReceipt"];
+        };
+        OperationalAgendaReceipt: {
+            /** Format: int32 */
+            charged_amount_cents: number;
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /** Format: int32 */
+            commission_amount_cents: number;
         };
         /** @description Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro. */
         OperationalStateCorrectionInput: {

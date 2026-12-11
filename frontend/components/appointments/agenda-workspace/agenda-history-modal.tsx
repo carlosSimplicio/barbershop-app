@@ -17,10 +17,13 @@ import {
   type AgendaHistoryItem,
   type AgendaHistoryPage,
   type AgendaHistorySnapshot,
+  type AgendaReceipt,
 } from "@/lib/appointments/agenda-api";
 import {
   agendaStates,
   agendaTimeFormatters,
+  describeAgendaPayment,
+  isAgendaReceipt,
   isAgendaTimeZone,
 } from "@/lib/appointments/agenda-display";
 import { formatOfferingPrice } from "@/lib/catalog/money";
@@ -37,6 +40,13 @@ type AgendaHistoryModalProps = {
   onClose: () => void;
   onSessionRefused: (requiresPasswordChange: boolean) => void;
 };
+
+const historyTitles = {
+  state_change: "Alteração de estado",
+  rescheduling: "Reagendamento",
+  receipt_correction: "Correção do atendimento",
+  receipt_void: "Registro financeiro anulado",
+} satisfies Record<AgendaHistoryItem["kind"], string>;
 
 type HistoryRead = {
   query: { offset: number };
@@ -127,30 +137,57 @@ function historyRow(
 ) {
   const changed = new Date(item.changed_at);
   return (
-    <RecordSummary
-      title={
-        item.kind === "state_change" ? "Alteração de estado" : "Reagendamento"
-      }
-    >
+    <RecordSummary title={historyTitles[item.kind]}>
       <time dateTime={item.changed_at}>
         {format.civilDate.format(changed)} às {format.time.format(changed)}
       </time>
       <span>{historyActorLabel(item.actor)}</span>
-      {item.kind === "state_change" ? (
+      {historyDetails(item, format)}
+    </RecordSummary>
+  );
+}
+
+function historyDetails(
+  item: AgendaHistoryItem,
+  format: ReturnType<typeof agendaTimeFormatters>,
+) {
+  switch (item.kind) {
+    case "state_change":
+      return (
         <>
           <span>
             {agendaStates[item.previous_state]} → {agendaStates[item.new_state]}
           </span>
           {item.reason && <span>{item.reason}</span>}
         </>
-      ) : (
+      );
+    case "rescheduling":
+      return (
         <>
           <span>Antes · {describeSlot(item.before, format)}</span>
           <span>Depois · {describeSlot(item.after, format)}</span>
         </>
-      )}
-    </RecordSummary>
-  );
+      );
+    case "receipt_correction":
+      return (
+        <>
+          <span>Antes · {describeReceipt(item.before)}</span>
+          <span>Depois · {describeReceipt(item.after)}</span>
+          <span>{item.reason}</span>
+        </>
+      );
+    case "receipt_void":
+      return (
+        <>
+          <span>{describeReceipt(item.receipt)}</span>
+          <span>{item.reason}</span>
+        </>
+      );
+  }
+}
+
+function describeReceipt(receipt: AgendaReceipt) {
+  return `${describeAgendaPayment(receipt)} · Comissão ${formatOfferingPrice(receipt.commission_amount_cents)}`;
 }
 
 function historyActorLabel(actor: AgendaHistoryItem["actor"]) {
@@ -212,6 +249,13 @@ function isHistoryItem(value: unknown): value is AgendaHistoryItem {
     return false;
   if (value.kind === "rescheduling")
     return isHistorySnapshot(value.before) && isHistorySnapshot(value.after);
+  if (value.kind === "receipt_correction" || value.kind === "receipt_void") {
+    const receipts =
+      value.kind === "receipt_void"
+        ? [value.receipt]
+        : [value.before, value.after];
+    return typeof value.reason === "string" && receipts.every(isAgendaReceipt);
+  }
   return (
     value.kind === "state_change" &&
     typeof value.previous_state === "string" &&

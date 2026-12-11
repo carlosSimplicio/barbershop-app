@@ -197,6 +197,36 @@ func (e OperationalAgendaPaymentMethod) Valid() bool {
 	}
 }
 
+// Defines values for OperationalAgendaReceiptCorrectionHistoryKind.
+const (
+	ReceiptCorrection OperationalAgendaReceiptCorrectionHistoryKind = "receipt_correction"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaReceiptCorrectionHistoryKind enum.
+func (e OperationalAgendaReceiptCorrectionHistoryKind) Valid() bool {
+	switch e {
+	case ReceiptCorrection:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OperationalAgendaReceiptVoidHistoryKind.
+const (
+	ReceiptVoid OperationalAgendaReceiptVoidHistoryKind = "receipt_void"
+)
+
+// Valid indicates whether the value is a known member of the OperationalAgendaReceiptVoidHistoryKind enum.
+func (e OperationalAgendaReceiptVoidHistoryKind) Valid() bool {
+	switch e {
+	case ReceiptVoid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperationalAgendaReschedulingHistoryKind.
 const (
 	Rescheduling OperationalAgendaReschedulingHistoryKind = "rescheduling"
@@ -782,6 +812,46 @@ type OperationalAgendaHistoryState string
 
 // OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
 type OperationalAgendaPaymentMethod string
+
+// OperationalAgendaReceipt defines model for OperationalAgendaReceipt.
+type OperationalAgendaReceipt struct {
+	ChargedAmountCents    int32 `json:"charged_amount_cents"`
+	CommissionAmountCents int32 `json:"commission_amount_cents"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+}
+
+// OperationalAgendaReceiptCorrectionHistory defines model for OperationalAgendaReceiptCorrectionHistory.
+type OperationalAgendaReceiptCorrectionHistory struct {
+	Actor     OperationalAgendaHistoryActor                 `json:"actor"`
+	After     OperationalAgendaReceipt                      `json:"after"`
+	Before    OperationalAgendaReceipt                      `json:"before"`
+	ChangedAt time.Time                                     `json:"changed_at"`
+	Id        string                                        `json:"id"`
+	Kind      OperationalAgendaReceiptCorrectionHistoryKind `json:"kind"`
+
+	// Reason Justificativa registrada pelo proprietário.
+	Reason string `json:"reason"`
+}
+
+// OperationalAgendaReceiptCorrectionHistoryKind defines model for OperationalAgendaReceiptCorrectionHistory.Kind.
+type OperationalAgendaReceiptCorrectionHistoryKind string
+
+// OperationalAgendaReceiptVoidHistory defines model for OperationalAgendaReceiptVoidHistory.
+type OperationalAgendaReceiptVoidHistory struct {
+	Actor     OperationalAgendaHistoryActor           `json:"actor"`
+	ChangedAt time.Time                               `json:"changed_at"`
+	Id        string                                  `json:"id"`
+	Kind      OperationalAgendaReceiptVoidHistoryKind `json:"kind"`
+
+	// Reason Justificativa registrada pelo proprietário.
+	Reason  string                   `json:"reason"`
+	Receipt OperationalAgendaReceipt `json:"receipt"`
+}
+
+// OperationalAgendaReceiptVoidHistoryKind defines model for OperationalAgendaReceiptVoidHistory.Kind.
+type OperationalAgendaReceiptVoidHistoryKind string
 
 // OperationalAgendaReschedulingHistory defines model for OperationalAgendaReschedulingHistory.
 type OperationalAgendaReschedulingHistory struct {
@@ -1756,6 +1826,58 @@ func (t *OperationalAgendaHistoryItem) FromOperationalAgendaReschedulingHistory(
 
 // MergeOperationalAgendaReschedulingHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaReschedulingHistory
 func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReschedulingHistory(v OperationalAgendaReschedulingHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOperationalAgendaReceiptCorrectionHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaReceiptCorrectionHistory
+func (t OperationalAgendaHistoryItem) AsOperationalAgendaReceiptCorrectionHistory() (OperationalAgendaReceiptCorrectionHistory, error) {
+	var body OperationalAgendaReceiptCorrectionHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReceiptCorrectionHistory overwrites any union data inside the OperationalAgendaHistoryItem as the provided OperationalAgendaReceiptCorrectionHistory
+func (t *OperationalAgendaHistoryItem) FromOperationalAgendaReceiptCorrectionHistory(v OperationalAgendaReceiptCorrectionHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReceiptCorrectionHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaReceiptCorrectionHistory
+func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReceiptCorrectionHistory(v OperationalAgendaReceiptCorrectionHistory) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOperationalAgendaReceiptVoidHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaReceiptVoidHistory
+func (t OperationalAgendaHistoryItem) AsOperationalAgendaReceiptVoidHistory() (OperationalAgendaReceiptVoidHistory, error) {
+	var body OperationalAgendaReceiptVoidHistory
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOperationalAgendaReceiptVoidHistory overwrites any union data inside the OperationalAgendaHistoryItem as the provided OperationalAgendaReceiptVoidHistory
+func (t *OperationalAgendaHistoryItem) FromOperationalAgendaReceiptVoidHistory(v OperationalAgendaReceiptVoidHistory) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeOperationalAgendaReceiptVoidHistory performs a merge with any union data inside the OperationalAgendaHistoryItem, using the provided OperationalAgendaReceiptVoidHistory
+func (t *OperationalAgendaHistoryItem) MergeOperationalAgendaReceiptVoidHistory(v OperationalAgendaReceiptVoidHistory) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err

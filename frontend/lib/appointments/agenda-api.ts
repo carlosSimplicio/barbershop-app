@@ -21,6 +21,7 @@ export type AgendaPage = Omit<AgendaResponse, "as_of" | "appointments"> & {
 };
 export type AgendaCompletion =
   components["schemas"]["OperationalAgendaCompletion"];
+export type AgendaReceipt = components["schemas"]["OperationalAgendaReceipt"];
 export type AgendaPaymentMethod =
   components["schemas"]["OperationalAgendaPaymentMethod"];
 export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];

@@ -3839,6 +3839,8 @@ components:
       oneOf:
         - $ref: "#/components/schemas/OperationalAgendaStateHistory"
         - $ref: "#/components/schemas/OperationalAgendaReschedulingHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReceiptCorrectionHistory"
+        - $ref: "#/components/schemas/OperationalAgendaReceiptVoidHistory"
     OperationalAgendaHistoryActor:
       type: object
       additionalProperties: false
@@ -3919,6 +3921,63 @@ components:
         duration_minutes:
           type: integer
           format: int32
+    OperationalAgendaReceiptCorrectionHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, reason, before, after]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [receipt_correction]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        reason:
+          type: string
+          description: Justificativa registrada pelo proprietário.
+        before:
+          $ref: "#/components/schemas/OperationalAgendaReceipt"
+        after:
+          $ref: "#/components/schemas/OperationalAgendaReceipt"
+    OperationalAgendaReceiptVoidHistory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, reason, receipt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [receipt_void]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        reason:
+          type: string
+          description: Justificativa registrada pelo proprietário.
+        receipt:
+          $ref: "#/components/schemas/OperationalAgendaReceipt"
+    OperationalAgendaReceipt:
+      type: object
+      additionalProperties: false
+      required: [charged_amount_cents, commission_amount_cents]
+      properties:
+        charged_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        commission_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
     OperationalStateCorrectionInput:
       type: object
       additionalProperties: false

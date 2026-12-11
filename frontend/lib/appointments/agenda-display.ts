@@ -3,6 +3,7 @@ import {
   FIRST_PAGE_OFFSET,
   MAX_PAGE_OFFSET,
 } from "@/lib/api/pagination";
+import { formatOfferingPrice } from "@/lib/catalog/money";
 import {
   isBookingInstant,
   isBookingSlot,
@@ -14,6 +15,7 @@ import type {
   AgendaPage,
   AgendaPaymentMethod,
   AgendaQuery,
+  AgendaReceipt,
 } from "./agenda-api";
 
 export const agendaStates = {
@@ -114,13 +116,20 @@ function hasValidAgendaFinancialDetails({
 function isAgendaCompletion(value: unknown): value is AgendaCompletion {
   return (
     isRecord(value) &&
+    isBookingInstant(value.completed_at) &&
+    isAgendaReceipt(value)
+  );
+}
+
+export function isAgendaReceipt(value: unknown): value is AgendaReceipt {
+  return (
+    isRecord(value) &&
     isAgendaAmount(value.charged_amount_cents) &&
     isAgendaAmount(value.commission_amount_cents) &&
     value.commission_amount_cents <= value.charged_amount_cents &&
     (value.charged_amount_cents > 0
       ? isAgendaPaymentMethod(value.payment_method)
-      : value.payment_method === undefined) &&
-    isBookingInstant(value.completed_at)
+      : value.payment_method === undefined)
   );
 }
 
@@ -139,6 +148,13 @@ export function isAgendaPaymentMethod(
   return (
     typeof value === "string" && Object.hasOwn(agendaPaymentMethods, value)
   );
+}
+
+export function describeAgendaPayment(receipt: AgendaReceipt): string {
+  const amount = formatOfferingPrice(receipt.charged_amount_cents);
+  return receipt.payment_method
+    ? `${amount} · ${agendaPaymentMethods[receipt.payment_method]}`
+    : amount;
 }
 
 export function agendaTimeFormatters(timeZone: string) {

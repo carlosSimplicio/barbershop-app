@@ -634,6 +634,64 @@ test("consulta o histórico em modo somente leitura e recupera uma falha de leit
   expect(modal.getAllByText(/10:00 GMT-03:00/).length).toBeGreaterThan(0);
 });
 
+test("mostra correções e anulações do registro financeiro no histórico", async () => {
+  const actor = { source: "staff", role: "owner" };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+    String(url).includes("/history?")
+      ? json({
+          appointment_id: appointment.id,
+          time_zone: timeZone,
+          limit: 20,
+          offset: 0,
+          has_more: false,
+          items: [
+            {
+              id: "void",
+              kind: "receipt_void",
+              changed_at: `${date}T14:00:00Z`,
+              actor,
+              reason: "Lançado por engano",
+              receipt: { charged_amount_cents: 0, commission_amount_cents: 0 },
+            },
+            {
+              id: "correction",
+              kind: "receipt_correction",
+              changed_at: `${date}T13:00:00Z`,
+              actor,
+              reason: "Cortesia",
+              before: {
+                charged_amount_cents: 1200,
+                payment_method: "card",
+                commission_amount_cents: 120,
+              },
+              after: { charged_amount_cents: 0, commission_amount_cents: 0 },
+            },
+          ],
+        })
+      : json(agenda),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Histórico de Cliente fictício/,
+    }),
+  );
+  const modal = within(
+    screen.getByRole("dialog", { name: "Histórico do agendamento" }),
+  );
+  expect(await modal.findByText("Registro financeiro anulado")).toBeVisible();
+  expect(modal.getByText("Lançado por engano")).toBeVisible();
+  expect(modal.getByText(/^R\$\s0,00 · Comissão R\$\s0,00$/)).toBeVisible();
+  expect(modal.getByText("Correção do atendimento")).toBeVisible();
+  expect(
+    modal.getByText(/^Antes · R\$\s12,00 · Cartão · Comissão R\$\s1,20$/),
+  ).toBeVisible();
+  expect(
+    modal.getByText(/^Depois · R\$\s0,00 · Comissão R\$\s0,00$/),
+  ).toBeVisible();
+  expect(modal.getByText("Cortesia")).toBeVisible();
+});
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
