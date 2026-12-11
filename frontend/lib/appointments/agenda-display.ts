@@ -107,16 +107,15 @@ function hasValidAgendaFinancialDetails({
   if (priceCents === undefined) return completion === undefined;
   if (!isAgendaAmount(priceCents)) return false;
   if (state !== "completed") return completion === undefined;
-  return (
-    isAgendaCompletion(completion) &&
-    completion.charged_amount_cents === priceCents
-  );
+  // The owner may charge an amount other than the registered price.
+  return isAgendaCompletion(completion);
 }
 
 function isAgendaCompletion(value: unknown): value is AgendaCompletion {
   return (
     isRecord(value) &&
     isBookingInstant(value.completed_at) &&
+    (value.voided_at === undefined || isBookingInstant(value.voided_at)) &&
     isAgendaReceipt(value)
   );
 }

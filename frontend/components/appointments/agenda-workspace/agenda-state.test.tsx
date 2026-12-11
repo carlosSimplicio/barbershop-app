@@ -356,7 +356,17 @@ const completedAppointment = {
 };
 
 test.each([
-  { role: "proprietário", owner: true, canWrite: true },
+  {
+    role: "proprietário",
+    owner: true,
+    canWrite: true,
+    actions: ["Histórico", "Corrigir valor", "Anular", "Corrigir estado"],
+  },
+  {
+    role: "proprietário em modo somente leitura",
+    owner: true,
+    canWrite: false,
+  },
   { role: "profissional", owner: false, canWrite: true },
   {
     role: "profissional em modo somente leitura",
@@ -365,7 +375,7 @@ test.each([
   },
 ])(
   "mostra valor, pagamento e comissão da reserva concluída ao $role",
-  async ({ owner, canWrite }) => {
+  async ({ owner, canWrite, actions = ["Histórico"] }) => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
       String(url).startsWith("/api/v1/appointments?")
         ? json({
@@ -392,7 +402,7 @@ test.each([
       screen
         .getAllByRole("button", { name: /Cliente fictício/ })
         .map((button) => button.textContent),
-    ).toEqual(["Histórico"]);
+    ).toEqual(actions);
   },
 );
 
@@ -411,7 +421,7 @@ test("mostra valores zerados sem forma de pagamento no atendimento gratuito", as
 
 test.each([
   { charged_amount_cents: 10.5 },
-  { charged_amount_cents: 4500 },
+  { voided_at: "ontem" },
   { commission_amount_cents: -1 },
   { commission_amount_cents: 4591 },
   { payment_method: undefined },
