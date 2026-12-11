@@ -38,15 +38,15 @@ Esta entrega conclui a fase 7. A API já atende o proprietário, que poderá con
 
 ### 2. Regras de período e indicadores
 
-- **O que:** validar o intervalo civil, convertê-lo em instantes no fuso do estabelecimento e calcular o ticket médio.
+- **O que:** validar o intervalo civil e calcular o período padrão e o ticket médio. A conversão para instantes fica nas queries, com a técnica de data civil da Agenda.
 - **Motivação:** manter as regras testáveis sem HTTP nem PostgreSQL e prontas para o painel do proprietário.
-- **Onde:** novo slice `backend/internal/finance/`, ou arquivos em `backend/internal/appointments/` se o reaproveitamento dos bloqueios e do escopo por papel justificar. A escolha deve ser registrada em `docs/architecture.md`.
+- **Onde:** novo slice `backend/internal/finance/`, registrado em `docs/architecture.md`, “Visão financeira”, na subtarefa 3, junto do endpoint que o expõe.
 - **Base documental:** D1, D3, P1, P2 e P5.
 - **Requisitos de entrega:**
   - O período padrão, o limite de 366 dias e a ordem das datas ficam em constantes do domínio, reutilizadas na validação e nas mensagens.
-  - O início é a meia-noite local do primeiro dia e o fim exclusivo é a meia-noite do dia seguinte ao último, inclusive em dias com horário de verão ou meia-noite inexistente, reutilizando a conversão de data civil da Agenda.
+  - As queries limitam o índice em UTC com um dia de margem e conferem a data civil de `completed_at` no fuso, como a Agenda, o que mantém meias-noites repetidas ou inexistentes no dia correto. Esse requisito é atendido pelas queries entregues na subtarefa 1.
   - O ticket médio é zero sem atendimentos e, nos demais casos, arredonda com metade para cima.
-- **Verificação:** testes unitários de período padrão, limite, ordem inválida, datas malformadas, fronteiras em fusos aceitos e ticket médio com empate de arredondamento e sem atendimentos.
+- **Verificação:** testes unitários de período padrão, limite, ordem inválida, fronteiras do período padrão em fusos aceitos e ticket médio com empate de arredondamento e sem atendimentos. Datas malformadas são recusadas pela validação de query gerada e verificadas na subtarefa 3.
 
 ### 3. Expor a consulta pela API
 
