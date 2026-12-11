@@ -159,11 +159,13 @@ type PasswordRecoveryToken struct {
 }
 
 type Professional struct {
-	UserID          pgtype.UUID        `json:"user_id"`
-	EstablishmentID pgtype.UUID        `json:"establishment_id"`
-	Name            string             `json:"name"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	UserID                    pgtype.UUID        `json:"user_id"`
+	EstablishmentID           pgtype.UUID        `json:"establishment_id"`
+	Name                      string             `json:"name"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	CommissionRateBasisPoints pgtype.Int4        `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8        `json:"commission_amount_cents"`
 }
 
 type ProfessionalScheduleBlock struct {
@@ -198,13 +200,15 @@ type ProfessionalScheduleBlockRevision struct {
 }
 
 type ProfessionalService struct {
-	ID              pgtype.UUID        `json:"id"`
-	EstablishmentID pgtype.UUID        `json:"establishment_id"`
-	ProfessionalID  pgtype.UUID        `json:"professional_id"`
-	ServiceID       pgtype.UUID        `json:"service_id"`
-	Active          bool               `json:"active"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	ID                        pgtype.UUID        `json:"id"`
+	EstablishmentID           pgtype.UUID        `json:"establishment_id"`
+	ProfessionalID            pgtype.UUID        `json:"professional_id"`
+	ServiceID                 pgtype.UUID        `json:"service_id"`
+	Active                    bool               `json:"active"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	CommissionRateBasisPoints pgtype.Int4        `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8        `json:"commission_amount_cents"`
 }
 
 type ProfessionalWorkPeriod struct {

@@ -278,6 +278,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Nunca colete número, código de segurança ou outros dados de cartão.
 - O proprietário define comissão padrão por profissional, percentual sobre o valor cobrado ou valor fixo.
 - Pode existir uma comissão específica por profissional e serviço; ela prevalece sobre a padrão.
+- Perfis novos e existentes começam com comissão padrão de 0%. Vínculos começam seguindo a padrão. Uma comissão específica de 0% tem precedência como qualquer outra regra específica. Desativar cadastros preserva as regras, e reassociar um serviço recupera a configuração que o vínculo tinha antes da remoção.
 - No MVP, calcule e apresente as comissões geradas, mas não controle pagamento, liquidação, fechamento de período ou saldo devedor ao profissional.
 - Comissão percentual deve ficar entre 0% e 100%; comissão fixa não pode ser negativa nem superar o valor cobrado pelo atendimento.
 - Calcule a comissão percentual sobre o valor efetivamente cobrado e arredonde para o centavo mais próximo, usando metade para cima em caso de empate.
