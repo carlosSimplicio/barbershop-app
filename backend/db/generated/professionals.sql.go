@@ -226,6 +226,31 @@ func (q *Queries) ListProfessionalsByEstablishment(ctx context.Context, arg List
 	return items, nil
 }
 
+const lockProfessionalCommission = `-- name: LockProfessionalCommission :one
+SELECT p.commission_rate_basis_points, p.commission_amount_cents
+FROM professionals AS p
+JOIN users AS u ON u.id = p.user_id AND u.establishment_id = p.establishment_id
+WHERE p.user_id = $1 AND p.establishment_id = $2 AND u.role = 'professional'
+FOR NO KEY UPDATE OF p
+`
+
+type LockProfessionalCommissionParams struct {
+	UserID          pgtype.UUID `json:"user_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+type LockProfessionalCommissionRow struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+}
+
+func (q *Queries) LockProfessionalCommission(ctx context.Context, arg LockProfessionalCommissionParams) (LockProfessionalCommissionRow, error) {
+	row := q.db.QueryRow(ctx, lockProfessionalCommission, arg.UserID, arg.EstablishmentID)
+	var i LockProfessionalCommissionRow
+	err := row.Scan(&i.CommissionRateBasisPoints, &i.CommissionAmountCents)
+	return i, err
+}
+
 const lockProfessionalUser = `-- name: LockProfessionalUser :one
 SELECT u.active, u.credential_version
 FROM users AS u
@@ -286,6 +311,38 @@ func (q *Queries) ReplaceProfessionalCredential(ctx context.Context, arg Replace
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setProfessionalCommission = `-- name: SetProfessionalCommission :one
+UPDATE professionals
+SET commission_rate_basis_points = $1,
+    commission_amount_cents = $2
+WHERE user_id = $3 AND establishment_id = $4
+RETURNING commission_rate_basis_points, commission_amount_cents
+`
+
+type SetProfessionalCommissionParams struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+	UserID                    pgtype.UUID `json:"user_id"`
+	EstablishmentID           pgtype.UUID `json:"establishment_id"`
+}
+
+type SetProfessionalCommissionRow struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+}
+
+func (q *Queries) SetProfessionalCommission(ctx context.Context, arg SetProfessionalCommissionParams) (SetProfessionalCommissionRow, error) {
+	row := q.db.QueryRow(ctx, setProfessionalCommission,
+		arg.CommissionRateBasisPoints,
+		arg.CommissionAmountCents,
+		arg.UserID,
+		arg.EstablishmentID,
+	)
+	var i SetProfessionalCommissionRow
+	err := row.Scan(&i.CommissionRateBasisPoints, &i.CommissionAmountCents)
+	return i, err
 }
 
 const updateProfessionalName = `-- name: UpdateProfessionalName :one

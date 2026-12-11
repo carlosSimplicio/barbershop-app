@@ -241,6 +241,10 @@ func (handler *Handler) GetProfessionalCommission(httpContext *gin.Context, prof
 	handler.professionals.GetProfessionalCommission(httpContext, professionalID)
 }
 
+func (handler *Handler) PutProfessionalCommission(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.professionals.PutProfessionalCommission(httpContext, professionalID)
+}
+
 func (handler *Handler) GetProfessionalServices(httpContext *gin.Context, professionalID uuid.UUID, parameters api.GetProfessionalServicesParams) {
 	handler.professionalServices.GetProfessionalServices(httpContext, professionalID, parameters)
 }

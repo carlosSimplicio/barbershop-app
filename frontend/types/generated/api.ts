@@ -624,7 +624,11 @@ export interface paths {
          * @description Exclusivo ao proprietário. Permite consultar profissionais ativos e inativos mesmo sem direito de escrita.
          */
         get: operations["getProfessionalCommission"];
-        put?: never;
+        /**
+         * Define a comissão padrão de um profissional do estabelecimento
+         * @description Exclusivo ao proprietário com direito de escrita, origem confiável e CSRF. Corpo limitado a 8 KiB. Exige uma regra completa e permite profissionais inativos.
+         */
+        put: operations["putProfessionalCommission"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1124,6 +1128,9 @@ export interface components {
         DeactivationImpactResponse: {
             /** Format: int64 */
             affected_count: number;
+        };
+        DefaultCommissionRequest: {
+            commission: components["schemas"]["CommissionRule"];
         };
         DefaultCommissionResponse: {
             commission: components["schemas"]["CommissionRule"];
@@ -3543,6 +3550,38 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Comissão padrão persistida e direito atual de escrita */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultCommissionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    putProfessionalCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                professional_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultCommissionRequest"];
+            };
+        };
+        responses: {
+            /** @description Comissão padrão confirmada */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

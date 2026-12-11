@@ -1848,6 +1848,41 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
+    put:
+      operationId: putProfessionalCommission
+      summary: Define a comissão padrão de um profissional do estabelecimento
+      description: Exclusivo ao proprietário com direito de escrita, origem confiável e CSRF. Corpo limitado a 8 KiB. Exige uma regra completa e permite profissionais inativos.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DefaultCommissionRequest"
+      responses:
+        "200":
+          description: Comissão padrão confirmada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DefaultCommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/services:
     parameters:
       - name: professional_id
@@ -2951,6 +2986,13 @@ components:
           type: integer
           format: int64
           minimum: 0
+    DefaultCommissionRequest:
+      type: object
+      additionalProperties: false
+      required: [commission]
+      properties:
+        commission:
+          $ref: "#/components/schemas/CommissionRule"
     DefaultCommissionResponse:
       type: object
       required: [commission, can_write]

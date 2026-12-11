@@ -278,6 +278,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Nunca colete número, código de segurança ou outros dados de cartão.
 - O proprietário define comissão padrão por profissional, percentual sobre o valor cobrado ou valor fixo.
 - O proprietário pode consultar a comissão padrão de profissionais ativos e inativos do próprio estabelecimento pela API, inclusive após expirar o trial. A resposta informa se o estabelecimento tem direito de configurar a comissão.
+- Com direito de escrita, o proprietário pode configurar a comissão padrão pela API, inclusive para profissional inativo. A alteração é independente do nome, do e-mail, das credenciais e do estado do cadastro. Para configurar zero, informe zero na unidade escolhida.
 - Pode existir uma comissão específica por profissional e serviço; ela prevalece sobre a padrão.
 - Perfis novos e existentes começam com comissão padrão de 0%. Vínculos começam seguindo a padrão. Uma comissão específica de 0% tem precedência como qualquer outra regra específica. Desativar cadastros preserva as regras, e reassociar um serviço recupera a configuração que o vínculo tinha antes da remoção.
 - No MVP, calcule e apresente as comissões geradas, mas não controle pagamento, liquidação, fechamento de período ou saldo devedor ao profissional.
