@@ -157,7 +157,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Os formulários de cadastro e edição apresentam antecipadamente nome obrigatório com até 120 caracteres, preço de R$ 0,00 a R$ 99.999,99 com até duas casas decimais e duração de 1 a 1.440 minutos. O cadastro valida campos por conveniência, usa 30 minutos quando a duração estiver vazia e impede envio simultâneo. Após confirmação, atualiza a lista; falha na recarga não desfaz o sucesso. Falhas de cadastro exibem erro e liberam nova tentativa explícita, sem conferir a lista.
 - A edição carrega o registro persistido, inclusive inativo, e envia apenas campos alterados. Omitidos permanecem inalterados; limpar duração aplica 30 minutos. Cancelar não grava. Erros preservam os campos editados e permitem nova tentativa explícita. Respostas bem-sucedidas de mudança de estado preservam alterações do usuário e atualizam os demais campos com os valores retornados. Toda consulta individual confirmada pelo editor também atualiza o registro na lista com os dados persistidos, sem publicar o rascunho.
 - Ativar ou desativar parte da modal de edição e abre uma modal de confirmação identificando o serviço, com opção de cancelar. A ação preserva o catálogo e o histórico e só apresenta sucesso após confirmação. A lista e o editor aberto refletem diretamente o estado retornado, sem nova consulta. Falhas exibem erro e permitem cancelar, fechar ou tentar novamente. Durante um envio, a interface impede outros envios e mudanças da lista.
-- A contagem prévia e os alertas de desativação de serviços e profissionais serão entregues na agenda operacional, conforme “Serviços e profissionais inativos”.
+- A desativação mostra a contagem prévia e sinaliza as reservas afetadas na Agenda Operacional, conforme “Serviços e profissionais inativos”.
 
 ### Limites configuráveis
 
@@ -224,9 +224,8 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Ao remover uma associação entre profissional e serviço, impeça somente novos agendamentos para esse par e preserve agendamentos existentes.
 - Preserve referências e snapshots necessários para interpretar agenda e financeiro antigos.
 - Antes de desativar um profissional ou serviço, a confirmação mostra quantos agendamentos `scheduled` ainda vão começar e ficam ligados ao cadastro inativo, inclusive quando são zero. O proprietário só confirma depois de receber a contagem e pode repetir a consulta em caso de falha. A confirmação de bloqueios também informa o impacto na criação e na edição.
-- A Agenda Operacional prevê alertas internos para reservas futuras ligadas a itens inativos.
-- Agendamentos futuros continuam válidos; não os cancele automaticamente.
-- Exiba um alerta interno ao proprietário para tratamento manual, sem notificação externa.
+- A Agenda do proprietário sinaliza reservas `scheduled` que ainda vão começar e estão ligadas a um serviço ou profissional inativo. Uma reserva ligada aos dois aparece uma vez com as duas causas. “Ver alertas” abre a lista paginada e “Abrir dia” seleciona a data e o profissional da reserva. A consulta continua disponível em modo somente leitura.
+- Agendamentos futuros continuam válidos após a desativação. Os alertas são internos e deixam de aparecer quando a causa é resolvida ou a reserva sai desse critério.
 - Não use exclusão em cascata que remova agendamentos, atendimentos, comissões ou lançamentos.
 
 ## Financeiro

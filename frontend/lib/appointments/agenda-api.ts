@@ -5,6 +5,9 @@ import type { components } from "@/types/generated/api";
 export type AgendaAppointment =
   components["schemas"]["OperationalAgendaAppointment"];
 export type AgendaPage = components["schemas"]["OperationalAgendaResponse"];
+export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];
+export type AgendaAlertsPage =
+  components["schemas"]["OperationalAgendaAlertsResponse"];
 export type AgendaHistoryPage =
   components["schemas"]["OperationalAgendaHistoryResponse"];
 export type AgendaHistoryItem =
@@ -45,6 +48,16 @@ export function listAgenda(query: AgendaQuery, signal: AbortSignal) {
   if (query.date) params.set("date", query.date);
   if (query.professionalId) params.set("professional_id", query.professionalId);
   return apiFetch<AgendaPage>(`/api/v1/appointments?${params}`, { signal });
+}
+
+export function listAgendaAlerts(offset: number, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    limit: String(DEFAULT_PAGE_SIZE),
+    offset: String(offset),
+  });
+  return apiFetch<AgendaAlertsPage>(`/api/v1/appointments/alerts?${params}`, {
+    signal,
+  });
 }
 
 export function listAgendaHistory(

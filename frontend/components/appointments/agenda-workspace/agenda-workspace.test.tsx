@@ -29,6 +29,16 @@ test("abre na data civil da API e filtra por um profissional inativo", async () 
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input) => {
       const url = route(input);
+      if (url.pathname.endsWith("/alerts")) {
+        return json({
+          time_zone: "Atlantic/Azores",
+          as_of: "2027-10-31T00:00:00Z",
+          items: [],
+          limit: 20,
+          offset: 0,
+          has_more: false,
+        });
+      }
       if (url.pathname.endsWith("/professionals")) {
         return json({
           items: [

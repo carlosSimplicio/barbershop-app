@@ -7,7 +7,6 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/auth"
-	"barbershop-app/backend/internal/platform/pagination"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -45,11 +44,8 @@ func (service *AgendaService) history(ctx context.Context, principal auth.Princi
 	if err != nil {
 		return agendaHistoryPage{}, err
 	}
-	if limit < pagination.MinLimit || limit > pagination.MaxLimit {
-		return agendaHistoryPage{}, errAgendaInvalidLimit
-	}
-	if offset < pagination.MinOffset || offset > pagination.MaxOffset {
-		return agendaHistoryPage{}, errAgendaInvalidOffset
+	if err := validateAgendaPagination(limit, offset); err != nil {
+		return agendaHistoryPage{}, err
 	}
 	return service.store.readAgendaHistory(ctx, tenant, professional, appointment, limit, offset)
 }

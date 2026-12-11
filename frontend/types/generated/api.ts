@@ -427,6 +427,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista reservas futuras ligadas a profissional ou serviço inativo */
+        get: operations["getOperationalAgendaAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/options": {
         parameters: {
             query?: never;
@@ -1321,6 +1338,25 @@ export interface components {
             phone: string;
             /** @description Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento. */
             cursor?: string;
+        };
+        OperationalAgendaAlertsResponse: {
+            time_zone: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+             */
+            as_of: string;
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            items: components["schemas"]["OperationalAgendaAlert"][];
+        };
+        OperationalAgendaAlert: {
+            appointment: components["schemas"]["OperationalAgendaAppointment"];
+            /** @description Indica que o serviço vinculado à reserva está inativo. */
+            service_inactive: boolean;
+            /** @description Indica que o profissional responsável pela reserva está inativo. */
+            professional_inactive: boolean;
         };
         OperationalAgendaHistoryResponse: {
             /** Format: uuid */
@@ -2935,6 +2971,34 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getOperationalAgendaAlerts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de alertas do proprietário, ordenada por início e identificador. Inclui reservas scheduled com início estritamente futuro. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalAgendaAlertsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };

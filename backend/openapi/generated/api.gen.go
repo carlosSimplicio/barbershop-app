@@ -594,6 +594,28 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// OperationalAgendaAlert defines model for OperationalAgendaAlert.
+type OperationalAgendaAlert struct {
+	Appointment OperationalAgendaAppointment `json:"appointment"`
+
+	// ProfessionalInactive Indica que o profissional responsável pela reserva está inativo.
+	ProfessionalInactive bool `json:"professional_inactive"`
+
+	// ServiceInactive Indica que o serviço vinculado à reserva está inativo.
+	ServiceInactive bool `json:"service_inactive"`
+}
+
+// OperationalAgendaAlertsResponse defines model for OperationalAgendaAlertsResponse.
+type OperationalAgendaAlertsResponse struct {
+	// AsOf Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+	AsOf     time.Time                `json:"as_of"`
+	HasMore  bool                     `json:"has_more"`
+	Items    []OperationalAgendaAlert `json:"items"`
+	Limit    int                      `json:"limit"`
+	Offset   int                      `json:"offset"`
+	TimeZone string                   `json:"time_zone"`
+}
+
 // OperationalAgendaAppointment defines model for OperationalAgendaAppointment.
 type OperationalAgendaAppointment struct {
 	ClientName string `json:"client_name"`
@@ -1262,6 +1284,12 @@ type GetAppointmentsParams struct {
 	Offset         *int                `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetOperationalAgendaAlertsParams defines parameters for GetOperationalAgendaAlerts.
+type GetOperationalAgendaAlertsParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetOperationalAvailabilityParams defines parameters for GetOperationalAvailability.
 type GetOperationalAvailabilityParams struct {
 	Date           openapi_types.Date `form:"date" json:"date"`
@@ -1615,6 +1643,9 @@ type ServerInterface interface {
 	// PostOperationalAppointment Cria um agendamento pelo painel
 	// (POST /appointments)
 	PostOperationalAppointment(c *gin.Context)
+	// GetOperationalAgendaAlerts Lista reservas futuras ligadas a profissional ou serviço inativo
+	// (GET /appointments/alerts)
+	GetOperationalAgendaAlerts(c *gin.Context, params GetOperationalAgendaAlertsParams)
 	// GetOperationalAvailability Consulta horários disponíveis pela equipe
 	// (GET /appointments/availability)
 	GetOperationalAvailability(c *gin.Context, params GetOperationalAvailabilityParams)
@@ -1844,6 +1875,41 @@ func (siw *ServerInterfaceWrapper) PostOperationalAppointment(c *gin.Context) {
 	}
 
 	siw.Handler.PostOperationalAppointment(c)
+}
+
+// GetOperationalAgendaAlerts operation middleware
+func (siw *ServerInterfaceWrapper) GetOperationalAgendaAlerts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOperationalAgendaAlertsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetOperationalAgendaAlerts(c, params)
 }
 
 // GetOperationalAvailability operation middleware
@@ -3154,6 +3220,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/appointments/:appointment_id/no-show", wrapper.PostOperationalNoShow)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/state-correction", wrapper.PostOperationalStateCorrection)
+	router.GET(options.BaseURL+"/appointments/alerts", wrapper.GetOperationalAgendaAlerts)
 	router.GET(options.BaseURL+"/appointments/availability", wrapper.GetOperationalAvailability)
 	router.GET(options.BaseURL+"/appointments/options", wrapper.GetOperationalBookingOptions)
 	router.POST(options.BaseURL+"/auth/email-confirmation", wrapper.PostAuthEmailConfirmation)

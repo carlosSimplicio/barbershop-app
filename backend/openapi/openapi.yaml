@@ -1250,6 +1250,46 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/alerts:
+    get:
+      operationId: getOperationalAgendaAlerts
+      summary: Lista reservas futuras ligadas a profissional ou serviço inativo
+      tags: [appointments]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de alertas do proprietário, ordenada por início e identificador. Inclui reservas scheduled com início estritamente futuro.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalAgendaAlertsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /appointments/options:
     get:
       operationId: getOperationalBookingOptions
@@ -3336,6 +3376,40 @@ components:
           minLength: 1
           maxLength: 75
           description: Cursor opaco retornado pela consulta do mesmo telefone no estabelecimento.
+    OperationalAgendaAlertsResponse:
+      type: object
+      additionalProperties: false
+      required: [time_zone, as_of, limit, offset, has_more, items]
+      properties:
+        time_zone:
+          type: string
+        as_of:
+          type: string
+          format: date-time
+          description: Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationalAgendaAlert"
+    OperationalAgendaAlert:
+      type: object
+      additionalProperties: false
+      required: [appointment, service_inactive, professional_inactive]
+      properties:
+        appointment:
+          $ref: "#/components/schemas/OperationalAgendaAppointment"
+        service_inactive:
+          type: boolean
+          description: Indica que o serviço vinculado à reserva está inativo.
+        professional_inactive:
+          type: boolean
+          description: Indica que o profissional responsável pela reserva está inativo.
     OperationalAgendaHistoryResponse:
       type: object
       additionalProperties: false

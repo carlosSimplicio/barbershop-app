@@ -9,6 +9,8 @@ export const agendaStates = {
   no_show: "Não compareceu",
 } satisfies Record<AgendaAppointment["state"], string>;
 
+export const maximumTimerDelay = 2 ** 31 - 1;
+
 export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
   if (
     !page ||

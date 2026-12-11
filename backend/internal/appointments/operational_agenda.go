@@ -52,6 +52,7 @@ type agendaWriteCheck func(context.Context, string, entitlements.Store) error
 
 type agendaStore interface {
 	readAgenda(context.Context, uuid.UUID, AgendaQuery, func() time.Time, agendaWriteCheck) (agendaPage, error)
+	readAgendaAlerts(context.Context, uuid.UUID, int, int, func() time.Time) (agendaAlertsPage, error)
 	readAgendaHistory(context.Context, uuid.UUID, uuid.NullUUID, uuid.UUID, int, int) (agendaHistoryPage, error)
 	readAgendaOptions(context.Context, uuid.UUID, uuid.NullUUID) (BookingOptions, error)
 	readAgendaAvailability(context.Context, uuid.UUID, uuid.NullUUID, agendaAvailabilityQuery, func() time.Time) (ReschedulingAvailability, error)
@@ -77,13 +78,20 @@ func (service *AgendaService) list(ctx context.Context, principal auth.Principal
 		return agendaPage{}, err
 	}
 	query.ProfessionalID = professional
-	if query.Limit < pagination.MinLimit || query.Limit > pagination.MaxLimit {
-		return agendaPage{}, errAgendaInvalidLimit
-	}
-	if query.Offset < pagination.MinOffset || query.Offset > pagination.MaxOffset {
-		return agendaPage{}, errAgendaInvalidOffset
+	if err := validateAgendaPagination(query.Limit, query.Offset); err != nil {
+		return agendaPage{}, err
 	}
 	return service.store.readAgenda(ctx, tenant, query, service.now, service.access.RequireWriteWithStore)
+}
+
+func validateAgendaPagination(limit, offset int) error {
+	if limit < pagination.MinLimit || limit > pagination.MaxLimit {
+		return errAgendaInvalidLimit
+	}
+	if offset < pagination.MinOffset || offset > pagination.MaxOffset {
+		return errAgendaInvalidOffset
+	}
+	return nil
 }
 
 func (service *AgendaService) options(ctx context.Context, principal auth.Principal) (BookingOptions, error) {

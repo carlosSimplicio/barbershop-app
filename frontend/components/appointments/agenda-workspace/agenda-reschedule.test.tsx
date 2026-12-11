@@ -149,6 +149,16 @@ test("proprietário escolhe o profissional e pode atualizar a versão obsoleta d
   let agendaReads = 0;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = path(input);
+    if (url.pathname.endsWith("/alerts")) {
+      return json({
+        time_zone: timeZone,
+        as_of: `${date}T00:00:00Z`,
+        items: [],
+        limit: 20,
+        offset: 0,
+        has_more: false,
+      });
+    }
     if (url.pathname.endsWith("/options")) return json(options(true));
     if (url.pathname.endsWith("/professionals"))
       return json({

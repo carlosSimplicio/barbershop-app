@@ -74,7 +74,7 @@ Escopo principal: 14.
 - Criar agenda autenticada mobile-first para proprietário e profissional.
 - Implementar criação e alterações internas de agendamentos.
 - Implementar cancelamento, `no_show` e correções de estado sem efeito financeiro.
-- Preparar a ação de conclusão na interface, mas só habilitá-la quando a geração atômica de receita e comissão estiver pronta na fase seguinte.
+- Entregar a ação de conclusão na fase seguinte, junto da geração atômica de receita e comissão.
 - Implementar justificativas, histórico e auditoria de estados e horários.
 - Exibir alertas para agendamentos futuros ligados a serviço ou profissional inativo.
 
@@ -441,7 +441,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar agendamentos pela interface da Agenda com disponibilidade, termos e nova tentativa explícita.
 - [x] Reagendar pela API interna com escopo por papel, termos confirmados, mesma reserva e autoria no histórico.
 - [x] Reagendar pela interface da Agenda, com termos do destino, nova tentativa e orientação para versão obsoleta.
-- [ ] Permitir ao proprietário operar os agendamentos de todos os profissionais e restringir o profissional às operações sobre os próprios agendamentos.
+- [x] Permitir ao proprietário operar os agendamentos de todos os profissionais na Agenda Operacional e restringir o profissional às operações sobre os próprios agendamentos.
 - [x] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
 - [x] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
 - [x] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
@@ -455,7 +455,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um profissional.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um serviço.
-- [ ] Alertar sobre agendamentos futuros ligados a serviço ou profissional desativado.
+- [x] Alertar o proprietário sobre agendamentos futuros ligados a serviço ou profissional desativado.
 
 ## 15. Pagamentos dos atendimentos
 

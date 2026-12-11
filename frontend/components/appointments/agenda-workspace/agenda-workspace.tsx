@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import {
   listAgenda,
+  type AgendaAlert,
   type AgendaAppointment,
   type AgendaBooking,
   type AgendaPage,
@@ -25,14 +26,18 @@ import {
   agendaStates,
   agendaTimeFormatters,
   isAgendaPage,
+  maximumTimerDelay,
 } from "@/lib/appointments/agenda-display";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
 import { bookingLocalDate } from "@/lib/establishment/public-booking";
-import type { Professional } from "@/lib/professionals/professionals-api";
 
+import { AgendaAlerts } from "./agenda-alerts";
 import { AgendaBookingModal } from "./agenda-booking-modal";
 import { AgendaHistoryModal } from "./agenda-history-modal";
-import { AgendaProfessionalFilter } from "./agenda-professional-filter";
+import {
+  AgendaProfessionalFilter,
+  type AgendaProfessional,
+} from "./agenda-professional-filter";
 import { AgendaStateModal, type AgendaStateAction } from "./agenda-state-modal";
 import styles from "./agenda-workspace.module.css";
 
@@ -58,9 +63,8 @@ type AgendaEditor =
       timeZone: string;
       origin: AgendaAppointment;
     }
-  | { kind: "history"; origin: AgendaAppointment };
-
-const maximumTimerDelay = 2 ** 31 - 1;
+  | { kind: "history"; origin: AgendaAppointment }
+  | { kind: "alerts" };
 
 export function AgendaEntry() {
   const { state } = useAuthSession();
@@ -91,10 +95,11 @@ export function AgendaWorkspace({
   const [query, setQuery] = useState<AgendaQuery>({
     offset: FIRST_PAGE_OFFSET,
   });
-  const [selection, setSelection] = useState<Professional>();
+  const [selection, setSelection] = useState<AgendaProfessional>();
   const [defaultDate, setDefaultDate] = useState("");
   const [editor, setEditor] = useState<AgendaEditor>();
   const [readOnly, setReadOnly] = useState(false);
+  const [alertsRevision, setAlertsRevision] = useState(0);
   const [clock, setClock] = useState(Date.now);
   const bookingTrigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
@@ -216,7 +221,32 @@ export function AgendaWorkspace({
 
   const formatters = page ? agendaTimeFormatters(page.time_zone) : undefined;
 
+  function refreshAlerts() {
+    if (owner) setAlertsRevision((previous) => previous + 1);
+  }
+
+  function closeEditor() {
+    setEditor(undefined);
+  }
+
+  function locateAlert(alert: AgendaAlert, timeZone: string) {
+    const { appointment } = alert;
+    bookingTrigger.current = null;
+    closeEditor();
+    setSelection({
+      id: appointment.professional_id,
+      name: appointment.professional_name,
+      active: !alert.professional_inactive,
+    });
+    setQuery({
+      date: bookingLocalDate(new Date(appointment.starts_at), timeZone),
+      professionalId: appointment.professional_id,
+      offset: FIRST_PAGE_OFFSET,
+    });
+  }
+
   function acceptBooking(booking: AgendaBooking) {
+    refreshAlerts();
     if (!page) return;
     const belongsToPage =
       page.date ===
@@ -259,6 +289,7 @@ export function AgendaWorkspace({
   }
 
   function refreshAgenda() {
+    refreshAlerts();
     setQuery((previous) => ({
       ...previous,
       date: previous.date ?? page?.date,
@@ -266,6 +297,7 @@ export function AgendaWorkspace({
   }
 
   function acceptStateChange(appointment: AgendaAppointment) {
+    refreshAlerts();
     setRead((currentRead) => {
       if (
         currentRead?.query !== query ||
@@ -292,7 +324,7 @@ export function AgendaWorkspace({
     canWrite,
     triggerRef: bookingTrigger,
     fallbackFocusRef: list,
-    onClose: () => setEditor(undefined),
+    onClose: closeEditor,
     onReadOnly: () => setReadOnly(true),
     onRefreshAgenda: () => {
       setEditor(undefined);
@@ -476,6 +508,22 @@ export function AgendaWorkspace({
       ) : null}
       {editor?.kind === "history" ? (
         <AgendaHistoryModal {...dialogProps} origin={editor.origin} />
+      ) : null}
+      {owner ? (
+        <AgendaAlerts
+          open={editor?.kind === "alerts"}
+          disabled={!!editor}
+          revision={alertsRevision}
+          triggerRef={bookingTrigger}
+          fallbackFocusRef={list}
+          onOpen={(trigger) => {
+            bookingTrigger.current = trigger;
+            setEditor({ kind: "alerts" });
+          }}
+          onClose={closeEditor}
+          onLocate={locateAlert}
+          onSessionRefused={onSessionRefused}
+        />
       ) : null}
       <div className={styles.filters}>
         <div className={styles.dateControls}>

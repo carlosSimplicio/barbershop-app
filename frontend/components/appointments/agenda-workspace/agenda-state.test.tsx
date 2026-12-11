@@ -167,6 +167,16 @@ test("confirma correções pelo proprietário e recarrega a Agenda quando a vers
   const fetcher = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (url, init) => {
+      if (String(url).startsWith("/api/v1/appointments/alerts")) {
+        return json({
+          time_zone: timeZone,
+          as_of: `${date}T00:00:00Z`,
+          items: [],
+          limit: 20,
+          offset: 0,
+          has_more: false,
+        });
+      }
       if (String(url).startsWith("/api/v1/professionals")) {
         return json({
           items: [],
@@ -225,10 +235,13 @@ test("confirma correções pelo proprietário e recarrega a Agenda quando a vers
     { version: "1", target_state: "scheduled", reason: "Estado conferido" },
     { version: "2", target_state: "scheduled", reason: "Estado conferido" },
   ]);
-  expect(fetcher).toHaveBeenLastCalledWith(
-    "/api/v1/appointments/appointment/state-correction",
-    expect.objectContaining({ method: "POST" }),
-  );
+  expect(
+    fetcher.mock.calls.filter(
+      ([url, init]) =>
+        String(url).endsWith("/appointment/state-correction") &&
+        init?.method === "POST",
+    ),
+  ).toHaveLength(2);
   fireEvent.click(saved.getByRole("button", { name: "Fechar" }));
   expect(screen.getByText("Agendado")).toBeVisible();
   expect(screen.queryByRole("button", action)).not.toBeInTheDocument();

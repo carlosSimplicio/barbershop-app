@@ -145,6 +145,10 @@ func (handler *Handler) GetOperationalAppointmentHistory(httpContext *gin.Contex
 	handler.agenda.GetHistory(httpContext, appointmentID, parameters)
 }
 
+func (handler *Handler) GetOperationalAgendaAlerts(httpContext *gin.Context, parameters api.GetOperationalAgendaAlertsParams) {
+	handler.agenda.GetAlerts(httpContext, parameters)
+}
+
 func (handler *Handler) GetPublicBookingOptions(httpContext *gin.Context, slug string) {
 	handler.appointments.GetOptions(httpContext, slug)
 }

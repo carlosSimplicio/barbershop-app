@@ -22,12 +22,14 @@ type ProfessionalRead = {
   page?: ProfessionalList;
 };
 
+export type AgendaProfessional = Pick<Professional, "id" | "name" | "active">;
+
 export function AgendaProfessionalFilter({
   selected,
   onSelect,
 }: {
-  selected?: Professional;
-  onSelect: (professional?: Professional) => void;
+  selected?: AgendaProfessional;
+  onSelect: (professional?: AgendaProfessional) => void;
 }) {
   const [request, setRequest] = useState({ offset: FIRST_PAGE_OFFSET });
   const [read, setRead] = useState<ProfessionalRead>();
