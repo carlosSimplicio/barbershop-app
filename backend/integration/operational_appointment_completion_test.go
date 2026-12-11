@@ -218,6 +218,54 @@ func TestOperationalCompletionRefusesOtherFinalStates(t *testing.T) {
 	}
 }
 
+func TestOperationalCompletionKeepsTheCommissionEffectiveAtItsRecordedTime(t *testing.T) {
+	for _, specific := range []bool{false, true} {
+		name := "default commission"
+		if specific {
+			name = "service commission"
+		}
+		t.Run(name, func(t *testing.T) {
+			fixture := newPublicCancellationFixture(t)
+			at := fixture.now.Add(time.Hour)
+			fixture.clock.Store(at.Unix())
+			commissionPath := "/api/v1/professionals/" + fixture.pair.professionalID + "/commission"
+			if specific {
+				commissionPath = serviceCommissionPath(fixture.pair.professionalID, fixture.pair.serviceID)
+			}
+			assertStatus(t, fixture.owner.request(t, http.MethodPut, commissionPath,
+				commissionBody("percentage", "rate_basis_points", 1000)), http.StatusOK)
+
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			gate, err := integrationPool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gate.Rollback(context.Background())
+			if _, err := gate.Exec(ctx, "LOCK TABLE appointment_state_changes IN SHARE MODE"); err != nil {
+				t.Fatal(err)
+			}
+			completion := operationalBookingRequest(t, ctx, fixture.publicBookingFixture, map[string]any{"version": "0", "payment_method": "pix"})
+			completion.URL.Path = completionPath(fixture.appointmentID)
+			pendingCompletion := startScheduleRequest(fixture.owner.client, completion)
+			waitForBlockedDatabaseQuery(t, ctx, "ApplyAgendaStateChange")
+
+			fixture.clock.Store(at.Add(time.Minute).Unix())
+			update := operationalBookingRequest(t, ctx, fixture.publicBookingFixture,
+				commissionBody("percentage", "rate_basis_points", 2000))
+			update.Method, update.URL.Path = http.MethodPut, commissionPath
+			pendingUpdate := startScheduleRequest(fixture.owner.client, update)
+			waitForBlockedDatabaseQuery(t, ctx, "LockProfessionalUser")
+			if err := gate.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			confirmed := readAgendaStateUpdate(t, finishScheduleRequest(t, ctx, pendingCompletion))
+			assertCompletion(t, confirmed, 1000, 100, "pix", at)
+			assertStatus(t, finishScheduleRequest(t, ctx, pendingUpdate), http.StatusOK)
+		})
+	}
+}
+
 func TestOperationalCompletionFailureLeavesTheAppointmentScheduled(t *testing.T) {
 	fixture := newPublicCancellationFixture(t)
 	fixture.clock.Store(fixture.now.Add(time.Hour).Unix())

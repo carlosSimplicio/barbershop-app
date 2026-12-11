@@ -41,7 +41,8 @@ func applicableCommission(specific, standard *professionals.CommissionRule) *pro
 	return standard
 }
 
-// recordAgendaCompletion runs after the reservation became completed in the same transaction.
+// The transaction holds the professional's user lock from before it captures at.
+// Both commission setters take that lock, so their rules cannot change during the transition.
 func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, actor pgtype.UUID, reservation db.GetAgendaReservationRow, method string, at time.Time) error {
 	row, err := queries.GetCompletionCommissionRules(ctx, db.GetCompletionCommissionRulesParams{
 		EstablishmentID: tenant, ProfessionalID: reservation.ProfessionalID, ServiceID: reservation.ServiceID,
