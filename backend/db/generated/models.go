@@ -230,6 +230,22 @@ type Service struct {
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ServiceRecord struct {
+	ID                        pgtype.UUID        `json:"id"`
+	EstablishmentID           pgtype.UUID        `json:"establishment_id"`
+	AppointmentID             pgtype.UUID        `json:"appointment_id"`
+	ProfessionalID            pgtype.UUID        `json:"professional_id"`
+	ServiceID                 pgtype.UUID        `json:"service_id"`
+	ChargedAmountCents        int32              `json:"charged_amount_cents"`
+	PaymentMethod             pgtype.Text        `json:"payment_method"`
+	CommissionRateBasisPoints pgtype.Int4        `json:"commission_rate_basis_points"`
+	CommissionRuleAmountCents pgtype.Int8        `json:"commission_rule_amount_cents"`
+	CommissionAmountCents     int32              `json:"commission_amount_cents"`
+	OccurredAt                pgtype.Timestamptz `json:"occurred_at"`
+	CompletedAt               pgtype.Timestamptz `json:"completed_at"`
+	CompletedBy               pgtype.UUID        `json:"completed_by"`
+}
+
 type User struct {
 	ID                     pgtype.UUID        `json:"id"`
 	EstablishmentID        pgtype.UUID        `json:"establishment_id"`
