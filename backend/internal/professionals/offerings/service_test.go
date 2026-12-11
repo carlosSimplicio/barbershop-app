@@ -45,6 +45,10 @@ func (stub *writesStub) RequireWrite(_ context.Context, tenant string) error {
 	return stub.err
 }
 
+func (stub *writesStub) RequireWriteWithStore(ctx context.Context, tenant string, _ entitlements.Store) error {
+	return stub.RequireWrite(ctx, tenant)
+}
+
 func TestListReturnsBoundedCatalogAndProfessionalWithoutRequiringWrite(t *testing.T) {
 	for _, writeErr := range []error{nil, entitlements.ErrReadOnly} {
 		store := &storeStub{professional: Professional{ID: "professional", Name: "Ana", Active: false}, items: []Offering{{Offering: catalog.Offering{ID: "first"}, Associated: true}, {Offering: catalog.Offering{ID: "second"}}, {Offering: catalog.Offering{ID: "extra"}}}}

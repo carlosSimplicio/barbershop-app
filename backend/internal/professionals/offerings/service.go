@@ -47,21 +47,18 @@ type Commission struct {
 
 type Store interface {
 	GetCommission(context.Context, string, string, string) (Commission, error)
+	SetCommission(context.Context, string, string, string, *professionals.CommissionRule, func(context.Context, entitlements.Store) error) (Commission, error)
 	Set(context.Context, string, string, string, bool) (Offering, error)
 	GetProfessional(context.Context, string, string) (Professional, error)
 	List(context.Context, string, string, int32, int32) ([]Offering, error)
 }
 
-type WriteEntitlements interface {
-	RequireWrite(context.Context, string) error
-}
-
 type Service struct {
 	store  Store
-	writes WriteEntitlements
+	writes professionals.CommissionEntitlements
 }
 
-func NewService(store Store, writes WriteEntitlements) *Service {
+func NewService(store Store, writes professionals.CommissionEntitlements) *Service {
 	return &Service{store: store, writes: writes}
 }
 
@@ -123,5 +120,22 @@ func (service *Service) GetCommission(ctx context.Context, principal auth.Princi
 		return Commission{}, writeErr
 	}
 	result.CanWrite = writeErr == nil
+	return result, nil
+}
+
+func (service *Service) SetCommission(ctx context.Context, principal auth.Principal, professionalID, offeringID string, rule *professionals.CommissionRule) (Commission, error) {
+	if principal.Role != "owner" {
+		return Commission{}, ErrForbidden
+	}
+	if rule != nil && !rule.Valid() {
+		return Commission{}, professionals.ErrInvalidCommission
+	}
+	result, err := service.store.SetCommission(ctx, principal.EstablishmentID, professionalID, offeringID, rule, func(ctx context.Context, store entitlements.Store) error {
+		return service.writes.RequireWriteWithStore(ctx, principal.EstablishmentID, store)
+	})
+	if err != nil {
+		return Commission{}, err
+	}
+	result.CanWrite = true
 	return result, nil
 }

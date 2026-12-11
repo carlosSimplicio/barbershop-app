@@ -135,6 +135,31 @@ func (q *Queries) ListProfessionalOfferings(ctx context.Context, arg ListProfess
 	return items, nil
 }
 
+const lockProfessionalServiceCommission = `-- name: LockProfessionalServiceCommission :one
+SELECT ps.id
+FROM professional_services AS ps
+JOIN users AS u ON u.id = ps.professional_id AND u.establishment_id = ps.establishment_id
+WHERE ps.establishment_id = $1
+  AND ps.professional_id = $2
+  AND ps.service_id = $3
+  AND ps.active
+  AND u.role = 'professional'
+FOR NO KEY UPDATE OF ps
+`
+
+type LockProfessionalServiceCommissionParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	ServiceID       pgtype.UUID `json:"service_id"`
+}
+
+func (q *Queries) LockProfessionalServiceCommission(ctx context.Context, arg LockProfessionalServiceCommissionParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockProfessionalServiceCommission, arg.EstablishmentID, arg.ProfessionalID, arg.ServiceID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const setProfessionalOffering = `-- name: SetProfessionalOffering :one
 INSERT INTO professional_services (establishment_id, professional_id, service_id, active)
 SELECT $1, $2, $3, $4::boolean
@@ -169,4 +194,35 @@ func (q *Queries) SetProfessionalOffering(ctx context.Context, arg SetProfession
 	var active bool
 	err := row.Scan(&active)
 	return active, err
+}
+
+const setProfessionalServiceCommission = `-- name: SetProfessionalServiceCommission :exec
+UPDATE professional_services
+SET commission_rate_basis_points = $1,
+    commission_amount_cents = $2
+WHERE establishment_id = $3
+  AND professional_id = $4
+  AND service_id = $5
+  AND active
+  AND (commission_rate_basis_points, commission_amount_cents)
+      IS DISTINCT FROM ($1, $2)
+`
+
+type SetProfessionalServiceCommissionParams struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+	EstablishmentID           pgtype.UUID `json:"establishment_id"`
+	ProfessionalID            pgtype.UUID `json:"professional_id"`
+	ServiceID                 pgtype.UUID `json:"service_id"`
+}
+
+func (q *Queries) SetProfessionalServiceCommission(ctx context.Context, arg SetProfessionalServiceCommissionParams) error {
+	_, err := q.db.Exec(ctx, setProfessionalServiceCommission,
+		arg.CommissionRateBasisPoints,
+		arg.CommissionAmountCents,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.ServiceID,
+	)
+	return err
 }

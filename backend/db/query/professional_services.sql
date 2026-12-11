@@ -43,3 +43,25 @@ WHERE ps.establishment_id = sqlc.arg(establishment_id)
   AND ps.service_id = sqlc.arg(service_id)
   AND ps.active
   AND u.role = 'professional';
+
+-- name: LockProfessionalServiceCommission :one
+SELECT ps.id
+FROM professional_services AS ps
+JOIN users AS u ON u.id = ps.professional_id AND u.establishment_id = ps.establishment_id
+WHERE ps.establishment_id = sqlc.arg(establishment_id)
+  AND ps.professional_id = sqlc.arg(professional_id)
+  AND ps.service_id = sqlc.arg(service_id)
+  AND ps.active
+  AND u.role = 'professional'
+FOR NO KEY UPDATE OF ps;
+
+-- name: SetProfessionalServiceCommission :exec
+UPDATE professional_services
+SET commission_rate_basis_points = sqlc.narg(commission_rate_basis_points),
+    commission_amount_cents = sqlc.narg(commission_amount_cents)
+WHERE establishment_id = sqlc.arg(establishment_id)
+  AND professional_id = sqlc.arg(professional_id)
+  AND service_id = sqlc.arg(service_id)
+  AND active
+  AND (commission_rate_basis_points, commission_amount_cents)
+      IS DISTINCT FROM (sqlc.narg(commission_rate_basis_points), sqlc.narg(commission_amount_cents));

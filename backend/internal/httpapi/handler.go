@@ -257,6 +257,10 @@ func (handler *Handler) GetProfessionalServiceCommission(httpContext *gin.Contex
 	handler.professionalServices.GetProfessionalServiceCommission(httpContext, professionalID, offeringID)
 }
 
+func (handler *Handler) PutProfessionalServiceCommission(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
+	handler.professionalServices.PutProfessionalServiceCommission(httpContext, professionalID, offeringID)
+}
+
 func (handler *Handler) GetProfessionalWeeklySchedule(httpContext *gin.Context, professionalID uuid.UUID) {
 	handler.professionalSchedule.GetProfessionalWeeklySchedule(httpContext, professionalID)
 }

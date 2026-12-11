@@ -52,7 +52,7 @@ func writeCommissionError(httpContext *gin.Context, err error) {
 	case errors.Is(err, ErrForbidden):
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode administrar a comissão deste profissional.")
 	case errors.Is(err, ErrInvalidCommission):
-		writeFieldError(httpContext, http.StatusBadRequest, "commission", "invalid_commission", "Informe uma regra de comissão válida.")
+		WriteCommissionValidationError(httpContext)
 	case errors.Is(err, entitlements.ErrReadOnly):
 		writeError(httpContext, http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura.")
 	case errors.Is(err, ErrNotFound):
@@ -61,6 +61,10 @@ func writeCommissionError(httpContext *gin.Context, err error) {
 		slog.Error("professional_commission_operation_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação.")
 	}
+}
+
+func WriteCommissionValidationError(httpContext *gin.Context) {
+	writeFieldError(httpContext, http.StatusBadRequest, "commission", "invalid_commission", "Informe uma regra de comissão válida.")
 }
 
 func DecodeCommissionRequest(httpContext *gin.Context) (*CommissionRule, error) {

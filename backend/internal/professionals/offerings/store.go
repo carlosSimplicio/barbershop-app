@@ -6,6 +6,7 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/catalog"
+	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/professionals"
 
 	"github.com/google/uuid"
@@ -111,21 +112,69 @@ func (store *PostgresStore) Set(ctx context.Context, establishmentID, profession
 }
 
 func (store *PostgresStore) GetCommission(ctx context.Context, establishmentID, professionalID, offeringID string) (Commission, error) {
-	establishmentUUID, err := parseUUID(establishmentID)
+	input, err := commissionQueryParams(establishmentID, professionalID, offeringID)
 	if err != nil {
 		return Commission{}, err
+	}
+	return readCommission(ctx, store.queries, input)
+}
+
+func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, professionalID, offeringID string, rule *professionals.CommissionRule, requireWrite func(context.Context, entitlements.Store) error) (Commission, error) {
+	input, err := commissionQueryParams(establishmentID, professionalID, offeringID)
+	if err != nil {
+		return Commission{}, err
+	}
+	transaction, err := store.pool.Begin(ctx)
+	if err != nil {
+		return Commission{}, err
+	}
+	defer transaction.Rollback(ctx)
+	queries := store.queries.WithTx(transaction)
+
+	// The same row is locked by association transitions. PostgreSQL rechecks
+	// active after a concurrent update before confirming the lock.
+	if _, err := queries.LockProfessionalServiceCommission(ctx, db.LockProfessionalServiceCommissionParams(input)); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Commission{}, ErrNotFound
+		}
+		return Commission{}, err
+	}
+	if err := requireWrite(ctx, entitlements.NewPostgresStore(transaction)); err != nil {
+		return Commission{}, err
+	}
+	rate, amount := professionals.CommissionColumns(rule)
+	if err := queries.SetProfessionalServiceCommission(ctx, db.SetProfessionalServiceCommissionParams{
+		EstablishmentID: input.EstablishmentID, ProfessionalID: input.ProfessionalID, ServiceID: input.ServiceID,
+		CommissionRateBasisPoints: rate, CommissionAmountCents: amount,
+	}); err != nil {
+		return Commission{}, err
+	}
+	confirmed, err := readCommission(ctx, queries, input)
+	if err != nil {
+		return Commission{}, err
+	}
+	if err := transaction.Commit(ctx); err != nil {
+		return Commission{}, err
+	}
+	return confirmed, nil
+}
+
+func commissionQueryParams(establishmentID, professionalID, offeringID string) (db.GetProfessionalServiceCommissionParams, error) {
+	establishmentUUID, err := parseUUID(establishmentID)
+	if err != nil {
+		return db.GetProfessionalServiceCommissionParams{}, err
 	}
 	professionalUUID, err := parseUUID(professionalID)
 	if err != nil {
-		return Commission{}, err
+		return db.GetProfessionalServiceCommissionParams{}, err
 	}
 	offeringUUID, err := parseUUID(offeringID)
 	if err != nil {
-		return Commission{}, err
+		return db.GetProfessionalServiceCommissionParams{}, err
 	}
-	return readCommission(ctx, store.queries, db.GetProfessionalServiceCommissionParams{
+	return db.GetProfessionalServiceCommissionParams{
 		EstablishmentID: establishmentUUID, ProfessionalID: professionalUUID, ServiceID: offeringUUID,
-	})
+	}, nil
 }
 
 func readCommission(ctx context.Context, queries *db.Queries, params db.GetProfessionalServiceCommissionParams) (Commission, error) {

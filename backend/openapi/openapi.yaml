@@ -2021,6 +2021,45 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+    put:
+      operationId: putProfessionalServiceCommission
+      summary: Define a comissão específica ou restaura a herança
+      description: Exclusivo ao proprietário com direito de escrita, origem confiável e CSRF. Corpo limitado a 8 KiB. Exige associação ativa e aceita commission null para seguir a regra padrão.
+      tags: [professionals]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfessionalServiceCommissionRequest"
+      responses:
+        "200":
+          description: Configuração de comissão confirmada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfessionalServiceCommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Associação ausente, removida ou de outro estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals/{professional_id}/weekly-schedule:
     parameters:
       - name: professional_id
@@ -3031,6 +3070,16 @@ components:
           type: integer
           format: int64
           minimum: 0
+    ProfessionalServiceCommissionRequest:
+      type: object
+      additionalProperties: false
+      required: [commission]
+      properties:
+        commission:
+          description: Regra própria completa ou null para seguir a comissão padrão.
+          anyOf:
+            - $ref: "#/components/schemas/CommissionRule"
+            - type: "null"
     ProfessionalServiceCommissionResponse:
       type: object
       required: [commission, default_commission, can_write]

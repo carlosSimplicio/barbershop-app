@@ -67,7 +67,7 @@ func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, 
 	if err := requireWrite(ctx, entitlements.NewPostgresStore(transaction)); err != nil {
 		return CommissionRule{}, err
 	}
-	rate, amount := commissionColumns(rule)
+	rate, amount := CommissionColumns(&rule)
 	confirmedRate, confirmedAmount := current.CommissionRateBasisPoints, current.CommissionAmountCents
 	if rate != confirmedRate || amount != confirmedAmount {
 		updated, err := queries.SetProfessionalCommission(ctx, db.SetProfessionalCommissionParams{
@@ -96,7 +96,10 @@ func commissionIDs(establishmentID, professionalID string) (pgtype.UUID, pgtype.
 	return pgtype.UUID{Bytes: tenant, Valid: true}, pgtype.UUID{Bytes: professional, Valid: true}, nil
 }
 
-func commissionColumns(rule CommissionRule) (pgtype.Int4, pgtype.Int8) {
+func CommissionColumns(rule *CommissionRule) (pgtype.Int4, pgtype.Int8) {
+	if rule == nil {
+		return pgtype.Int4{}, pgtype.Int8{}
+	}
 	if rule.RateBasisPoints != nil {
 		return pgtype.Int4{Int32: int32(*rule.RateBasisPoints), Valid: true}, pgtype.Int8{}
 	}
