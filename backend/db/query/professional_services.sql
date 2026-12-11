@@ -65,3 +65,16 @@ WHERE establishment_id = sqlc.arg(establishment_id)
   AND active
   AND (commission_rate_basis_points, commission_amount_cents)
       IS DISTINCT FROM (sqlc.narg(commission_rate_basis_points), sqlc.narg(commission_amount_cents));
+
+-- name: GetCompletionCommissionRules :one
+-- A removed association keeps its rule for appointments booked before the removal.
+SELECT ps.commission_rate_basis_points, ps.commission_amount_cents,
+    p.commission_rate_basis_points AS default_rate_basis_points,
+    p.commission_amount_cents AS default_amount_cents
+FROM professionals AS p
+LEFT JOIN professional_services AS ps
+  ON ps.establishment_id = p.establishment_id
+  AND ps.professional_id = p.user_id
+  AND ps.service_id = sqlc.arg(service_id)
+WHERE p.establishment_id = sqlc.arg(establishment_id)
+  AND p.user_id = sqlc.arg(professional_id);

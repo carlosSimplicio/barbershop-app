@@ -227,7 +227,11 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 	case errors.Is(err, errReschedulingVersionChanged):
 		writeError(httpContext, http.StatusConflict, "appointment_changed", "Consulte a versão atual do agendamento e tente novamente.")
 	case errors.Is(err, errAgendaAppointmentNotStarted):
-		writeError(httpContext, http.StatusConflict, "appointment_not_started", "Aguarde o horário de início para registrar o não comparecimento.")
+		writeError(httpContext, http.StatusConflict, "appointment_not_started", "Aguarde o horário de início do agendamento.")
+	case errors.Is(err, errAgendaPaymentRequired):
+		writeAgendaFieldError(httpContext, "payment_method", "invalid_payment_method", "Selecione uma forma de pagamento disponível.")
+	case errors.Is(err, errAgendaPaymentNotAllowed):
+		writeAgendaFieldError(httpContext, "payment_method", "invalid_payment_method", "Atendimentos gratuitos não possuem forma de pagamento.")
 	case errors.Is(err, ErrSlotUnavailable):
 		writeError(httpContext, http.StatusConflict, "slot_unavailable", "O horário original não está disponível para restauração.")
 	default:

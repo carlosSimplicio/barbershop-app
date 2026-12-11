@@ -137,6 +137,10 @@ func (handler *Handler) PostOperationalNoShow(httpContext *gin.Context, appointm
 	handler.agenda.PostNoShow(httpContext, appointmentID)
 }
 
+func (handler *Handler) PostOperationalCompletion(httpContext *gin.Context, appointmentID uuid.UUID) {
+	handler.agenda.PostCompletion(httpContext, appointmentID)
+}
+
 func (handler *Handler) PostOperationalStateCorrection(httpContext *gin.Context, appointmentID uuid.UUID) {
 	handler.agenda.PostStateCorrection(httpContext, appointmentID)
 }

@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getServiceRecordPaymentMethod = `-- name: GetServiceRecordPaymentMethod :one
+SELECT payment_method
+FROM service_records
+WHERE establishment_id = $1 AND appointment_id = $2
+`
+
+type GetServiceRecordPaymentMethodParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
+}
+
+func (q *Queries) GetServiceRecordPaymentMethod(ctx context.Context, arg GetServiceRecordPaymentMethodParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getServiceRecordPaymentMethod, arg.EstablishmentID, arg.AppointmentID)
+	var payment_method pgtype.Text
+	err := row.Scan(&payment_method)
+	return payment_method, err
+}
+
 const insertAppointmentServiceRecord = `-- name: InsertAppointmentServiceRecord :execrows
 INSERT INTO service_records (
     establishment_id, appointment_id, professional_id, service_id, charged_amount_cents, payment_method,

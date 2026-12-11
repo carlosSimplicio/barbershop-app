@@ -12,3 +12,8 @@ FROM appointments AS appointment
 WHERE appointment.establishment_id = sqlc.arg(establishment_id)
   AND appointment.id = sqlc.arg(appointment_id)
   AND appointment.state = 'completed';
+
+-- name: GetServiceRecordPaymentMethod :one
+SELECT payment_method
+FROM service_records
+WHERE establishment_id = sqlc.arg(establishment_id) AND appointment_id = sqlc.arg(appointment_id);

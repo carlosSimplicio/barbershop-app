@@ -736,7 +736,7 @@ type OperationalAgendaCompletion struct {
 	// CompletedAt Instante UTC da conclusão.
 	CompletedAt time.Time `json:"completed_at"`
 
-	// PaymentMethod Forma de pagamento registrada, sem processamento do valor.
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
 	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
 }
 
@@ -774,7 +774,7 @@ type OperationalAgendaHistoryResponse struct {
 // OperationalAgendaHistoryState defines model for OperationalAgendaHistoryState.
 type OperationalAgendaHistoryState string
 
-// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor.
+// OperationalAgendaPaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
 type OperationalAgendaPaymentMethod string
 
 // OperationalAgendaReschedulingHistory defines model for OperationalAgendaReschedulingHistory.
@@ -847,6 +847,15 @@ type OperationalBookingConfirmation struct {
 type OperationalCancellationInput struct {
 	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
 	Reason string `json:"reason"`
+
+	// Version Versão exibida da reserva.
+	Version string `json:"version"`
+}
+
+// OperationalCompletionInput A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor.
+type OperationalCompletionInput struct {
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
 
 	// Version Versão exibida da reserva.
 	Version string `json:"version"`
@@ -1502,6 +1511,9 @@ type PostOperationalAppointmentJSONRequestBody = PublicAppointmentInput
 // PostOperationalCancellationJSONRequestBody defines body for PostOperationalCancellation for application/json ContentType.
 type PostOperationalCancellationJSONRequestBody = OperationalCancellationInput
 
+// PostOperationalCompletionJSONRequestBody defines body for PostOperationalCompletion for application/json ContentType.
+type PostOperationalCompletionJSONRequestBody = OperationalCompletionInput
+
 // PostOperationalNoShowJSONRequestBody defines body for PostOperationalNoShow for application/json ContentType.
 type PostOperationalNoShowJSONRequestBody = OperationalNoShowInput
 
@@ -1860,6 +1872,9 @@ type ServerInterface interface {
 	// PostOperationalCancellation Cancela um agendamento pelo painel com justificativa
 	// (POST /appointments/{appointment_id}/cancellation)
 	PostOperationalCancellation(c *gin.Context, appointmentId openapi_types.UUID)
+	// PostOperationalCompletion Conclui um atendimento e registra pagamento, receita e comissão
+	// (POST /appointments/{appointment_id}/completion)
+	PostOperationalCompletion(c *gin.Context, appointmentId openapi_types.UUID)
 	// GetOperationalAppointmentHistory Consulta o histórico de alterações de um agendamento no painel
 	// (GET /appointments/{appointment_id}/history)
 	GetOperationalAppointmentHistory(c *gin.Context, appointmentId openapi_types.UUID, params GetOperationalAppointmentHistoryParams)
@@ -2232,6 +2247,31 @@ func (siw *ServerInterfaceWrapper) PostOperationalCancellation(c *gin.Context) {
 	}
 
 	siw.Handler.PostOperationalCancellation(c, appointmentId)
+}
+
+// PostOperationalCompletion operation middleware
+func (siw *ServerInterfaceWrapper) PostOperationalCompletion(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "appointment_id" -------------
+	var appointmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "appointment_id", c.Param("appointment_id"), &appointmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostOperationalCompletion(c, appointmentId)
 }
 
 // GetOperationalAppointmentHistory operation middleware
@@ -3559,6 +3599,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/appointments", wrapper.GetAppointments)
 	router.POST(options.BaseURL+"/appointments", wrapper.PostOperationalAppointment)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/cancellation", wrapper.PostOperationalCancellation)
+	router.POST(options.BaseURL+"/appointments/:appointment_id/completion", wrapper.PostOperationalCompletion)
 	router.GET(options.BaseURL+"/appointments/:appointment_id/history", wrapper.GetOperationalAppointmentHistory)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/no-show", wrapper.PostOperationalNoShow)
 	router.POST(options.BaseURL+"/appointments/:appointment_id/reschedule", wrapper.PostOperationalRescheduling)

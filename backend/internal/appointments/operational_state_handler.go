@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"slices"
 	"unicode/utf8"
 
 	"barbershop-app/backend/internal/auth"
@@ -25,7 +26,7 @@ func (handler *AgendaHandler) PostCancellation(httpContext *gin.Context, id uuid
 		writeAppointmentRequestError(httpContext, err)
 		return
 	}
-	reason := readAgendaStateReason(fields["reason"])
+	reason := readAgendaStateText(fields["reason"])
 	if reason == "" {
 		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa do cancelamento.")
 		return
@@ -63,6 +64,35 @@ func (handler *AgendaHandler) PostNoShow(httpContext *gin.Context, id uuid.UUID)
 	writeOperationalBooking(httpContext, http.StatusOK, result)
 }
 
+func (handler *AgendaHandler) PostCompletion(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, reference, err := readAgendaStateFields(httpContext, id, 1, "payment_method")
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	var method string
+	if raw, informed := fields["payment_method"]; informed {
+		// Only an omitted field means that no payment method was informed.
+		if method = readAgendaStateText(raw); !slices.Contains(paymentMethods, method) {
+			writeAgendaError(httpContext, errAgendaPaymentRequired)
+			return
+		}
+	}
+	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
+		Reference: reference, State: "completed", PaymentMethod: method,
+	})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
 func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id uuid.UUID) {
 	httpContext.Header("Cache-Control", "no-store")
 	principal, ok := auth.RequirePrincipal(httpContext)
@@ -79,7 +109,7 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 		writeAgendaFieldError(httpContext, "target_state", "invalid_state", "Selecione um estado disponível para correção.")
 		return
 	}
-	reason, err := NormalizeCancellationReason(readAgendaStateReason(fields["reason"]))
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
 	if err != nil {
 		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da correção.")
 		return
@@ -94,16 +124,16 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 	writeOperationalBooking(httpContext, http.StatusOK, result)
 }
 
-func readAgendaStateReason(raw json.RawMessage) string {
-	var reason string
+func readAgendaStateText(raw json.RawMessage) string {
+	var text string
 	// The decoder replaces malformed UTF-8 rather than returning an error.
-	if !utf8.Valid(raw) || json.Unmarshal(raw, &reason) != nil {
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &text) != nil {
 		return ""
 	}
-	return reason
+	return text
 }
 
-func readAgendaStateFields(httpContext *gin.Context, id uuid.UUID, fieldCount int) (map[string]json.RawMessage, agendaAppointmentReference, error) {
+func readAgendaStateFields(httpContext *gin.Context, id uuid.UUID, fieldCount int, optionalFields ...string) (map[string]json.RawMessage, agendaAppointmentReference, error) {
 	mediaType, _, err := mime.ParseMediaType(httpContext.GetHeader("Content-Type"))
 	if err != nil || mediaType != "application/json" || httpContext.Request.URL.RawQuery != "" || id == uuid.Nil {
 		return nil, agendaAppointmentReference{}, errInvalidAppointmentRequest
@@ -111,6 +141,11 @@ func readAgendaStateFields(httpContext *gin.Context, id uuid.UUID, fieldCount in
 	var fields map[string]json.RawMessage
 	if err := httpserver.DecodeJSONRequest(httpContext, &fields, maxAppointmentBodyBytes); err != nil {
 		return nil, agendaAppointmentReference{}, err
+	}
+	for _, field := range optionalFields {
+		if _, informed := fields[field]; informed {
+			fieldCount++
+		}
 	}
 	version, valid := parseAppointmentVersion(fields["version"])
 	if !valid || len(fields) != fieldCount {
