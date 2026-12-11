@@ -138,6 +138,37 @@ func readAgendaReceipt(fields map[string]json.RawMessage) (string, *int64, error
 	return method, charged, nil
 }
 
+func (handler *AgendaHandler) PostCompletionCorrection(httpContext *gin.Context, id uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, reference, err := readAgendaStateFields(httpContext, id, 3, "payment_method")
+	if err != nil {
+		writeAppointmentRequestError(httpContext, err)
+		return
+	}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
+	if err != nil {
+		writeAgendaFieldError(httpContext, "reason", "invalid_reason", "Informe a justificativa da correção.")
+		return
+	}
+	result, err := handler.service.correctCompletion(httpContext.Request.Context(), principal, agendaCompletionCorrection{
+		Reference: reference, ChargedAmountCents: charged, PaymentMethod: method, Reason: reason,
+	})
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	writeOperationalBooking(httpContext, http.StatusOK, result)
+}
+
 func readAgendaStateText(raw json.RawMessage) string {
 	var text string
 	// The decoder replaces malformed UTF-8 rather than returning an error.

@@ -71,6 +71,7 @@ type agendaStore interface {
 	createAgendaAppointment(context.Context, agendaBookingScope, CreateInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	rescheduleAgendaAppointment(context.Context, agendaBookingScope, ReschedulingInput, []byte, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 	changeAgendaState(context.Context, agendaBookingScope, agendaStateChange, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
+	correctAgendaCompletion(context.Context, agendaBookingScope, agendaCompletionCorrection, func() time.Time, agendaWriteCheck) (agendaBookingConfirmation, error)
 }
 
 type AgendaService struct {

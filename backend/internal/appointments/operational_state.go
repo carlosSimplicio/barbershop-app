@@ -43,34 +43,48 @@ func (service *AgendaService) changeState(ctx context.Context, principal auth.Pr
 	if err := validateChargedAmount(input.ChargedAmountCents); err != nil {
 		return agendaBookingConfirmation{}, err
 	}
-	tenant, _, err := resolveAgendaScope(principal, uuid.NullUUID{})
+	scope, err := agendaWriteScope(principal)
 	if err != nil {
 		return agendaBookingConfirmation{}, err
-	}
-	actor, err := uuid.Parse(principal.UserID)
-	if err != nil {
-		return agendaBookingConfirmation{}, errAgendaForbidden
-	}
-	scope := agendaBookingScope{
-		Tenant: tenant, Actor: actor, RestrictProfessional: principal.Role == "professional", CredentialVersion: principal.CredentialVersion,
 	}
 	return service.store.changeAgendaState(ctx, scope, input, service.now, service.access.RequireWriteWithStore)
 }
 
+func agendaWriteScope(principal auth.Principal) (agendaBookingScope, error) {
+	tenant, _, err := resolveAgendaScope(principal, uuid.NullUUID{})
+	if err != nil {
+		return agendaBookingScope{}, err
+	}
+	actor, err := uuid.Parse(principal.UserID)
+	if err != nil {
+		return agendaBookingScope{}, errAgendaForbidden
+	}
+	return agendaBookingScope{
+		Tenant: tenant, Actor: actor, RestrictProfessional: principal.Role == "professional", CredentialVersion: principal.CredentialVersion,
+	}, nil
+}
+
 func (store *PostgresStore) changeAgendaState(ctx context.Context, scope agendaBookingScope, input agendaStateChange, now func() time.Time, requireWrite agendaWriteCheck) (agendaBookingConfirmation, error) {
+	return store.writeAgendaAppointment(ctx, scope, input.Reference.ID, requireWrite, func(queries *db.Queries, tenant, actor pgtype.UUID, target lockedAgendaWriteTarget) error {
+		return applyAgendaStateChange(ctx, queries, tenant, actor, target, input, now)
+	})
+}
+
+// writeAgendaAppointment runs apply under the agenda lock order and rechecks write access before committing.
+func (store *PostgresStore) writeAgendaAppointment(ctx context.Context, scope agendaBookingScope, id uuid.UUID, requireWrite agendaWriteCheck, apply func(*db.Queries, pgtype.UUID, pgtype.UUID, lockedAgendaWriteTarget) error) (agendaBookingConfirmation, error) {
 	var result agendaBookingConfirmation
 	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		accessStore := entitlements.NewPostgresStore(tx)
 		tenant, actor := dbUUID(scope.Tenant), dbUUID(scope.Actor)
-		target, err := lockAgendaWriteTarget(ctx, queries, scope, tenant, pgtype.UUID{}, input.Reference.ID)
+		target, err := lockAgendaWriteTarget(ctx, queries, scope, tenant, pgtype.UUID{}, id)
 		if err != nil {
 			return err
 		}
 		if err := requireWrite(ctx, scope.Tenant.String(), accessStore); err != nil {
 			return err
 		}
-		if err := applyAgendaStateChange(ctx, queries, tenant, actor, target, input, now); err != nil {
+		if err := apply(queries, tenant, actor, target); err != nil {
 			return err
 		}
 		if err := requireWrite(ctx, scope.Tenant.String(), accessStore); err != nil {
