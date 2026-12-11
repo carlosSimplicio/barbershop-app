@@ -31,7 +31,7 @@ import {
   receiptRequest,
 } from "@/lib/appointments/agenda-receipt";
 import { professionalWalkInDays } from "@/lib/appointments/walk-in-days";
-import { formatMoneyInput } from "@/lib/catalog/money";
+import { formatMoneyInput, formatOfferingPrice } from "@/lib/catalog/money";
 import {
   bookingLocalDate,
   isBookingPhoneComplete,
@@ -269,7 +269,7 @@ export function AgendaWalkInModal({
       });
       setFailure({
         title: "O preço do serviço mudou.",
-        detail: "Confira o valor antes de registrar.",
+        detail: `O preço atual do serviço é ${formatOfferingPrice(currentPrice)}. Confira o valor cobrado antes de registrar.`,
         warning: true,
       });
       return;

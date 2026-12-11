@@ -314,6 +314,36 @@ test("repete a mesma tentativa após uma falha e pede confirmação do novo pre�
   expect(posts[2].operation_key).not.toBe(posts[0].operation_key);
 });
 
+test("mostra o novo preço de referência e preserva o valor cobrado editado", async () => {
+  const posts = renderAgenda({
+    replies: [
+      refused("price_changed", 409, { current_price_cents: 4500 }),
+      registered,
+    ],
+  });
+  const { modal, submit } = await openForm();
+  change(modal.getByLabelText("Serviço"), cutId);
+  change(modal.getByLabelText("Profissional"), professionalId);
+  change(modal.getByLabelText("Forma de pagamento"), "pix");
+  change(modal.getByLabelText("Valor cobrado"), "35");
+
+  fireEvent.click(submit);
+  expect(await modal.findByText("O preço do serviço mudou.")).toBeVisible();
+  expect(
+    modal.getByText(/O preço atual do serviço é R\$\s45,00/),
+  ).toBeVisible();
+  expect(modal.getByLabelText("Valor cobrado")).toHaveValue("35");
+  expect(posts).toHaveLength(1);
+
+  fireEvent.click(submit);
+  expect(await modal.findByText("Atendimento registrado")).toBeVisible();
+  expect(posts[1]).toMatchObject({
+    expected_price_cents: 4500,
+    charged_amount_cents: 3500,
+    payment_method: "pix",
+  });
+});
+
 test("mostra no horário a recusa de um instante futuro e preserva o rascunho", async () => {
   renderAgenda({
     owner: false,
