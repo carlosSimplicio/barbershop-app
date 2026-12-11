@@ -29,7 +29,10 @@ import {
   maximumTimerDelay,
 } from "@/lib/appointments/agenda-display";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
-import { bookingLocalDate } from "@/lib/establishment/public-booking";
+import {
+  bookingLocalDate,
+  isBookingDate,
+} from "@/lib/establishment/public-booking";
 
 import { AgendaAlerts } from "./agenda-alerts";
 import { AgendaBookingModal } from "./agenda-booking-modal";
@@ -40,6 +43,9 @@ import {
 } from "./agenda-professional-filter";
 import { AgendaStateModal, type AgendaStateAction } from "./agenda-state-modal";
 import styles from "./agenda-workspace.module.css";
+
+// Native date inputs emit years such as 0002 while the year is being typed.
+const minimumTypedDate = "1000-01-01";
 
 type AgendaRead =
   | { status: "error" | "unauthorized" }
@@ -97,6 +103,7 @@ export function AgendaWorkspace({
   });
   const [selection, setSelection] = useState<AgendaProfessional>();
   const [defaultDate, setDefaultDate] = useState("");
+  const [dateDraft, setDateDraft] = useState<string>();
   const [editor, setEditor] = useState<AgendaEditor>();
   const [readOnly, setReadOnly] = useState(false);
   const [alertsRevision, setAlertsRevision] = useState(0);
@@ -530,9 +537,15 @@ export function AgendaWorkspace({
           <TextField
             label="Data"
             type="date"
-            value={query.date ?? defaultDate}
+            value={dateDraft ?? query.date ?? defaultDate}
+            onBlur={() => setDateDraft(undefined)}
             onChange={(event) => {
-              const date = event.currentTarget.value || undefined;
+              const date = event.currentTarget.value;
+              if (!isBookingDate(date) || date < minimumTypedDate) {
+                setDateDraft(date);
+                return;
+              }
+              setDateDraft(undefined);
               setQuery((previous) => ({
                 ...previous,
                 date,
@@ -542,13 +555,14 @@ export function AgendaWorkspace({
           />
           <Button
             variant="secondary"
-            onClick={() =>
+            onClick={() => {
+              setDateDraft(undefined);
               setQuery((previous) => ({
                 ...previous,
                 date: undefined,
                 offset: FIRST_PAGE_OFFSET,
-              }))
-            }
+              }));
+            }}
           >
             Hoje
           </Button>

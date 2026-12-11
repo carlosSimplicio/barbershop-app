@@ -85,7 +85,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 
 ### Validação local da Agenda Operacional
 
-- Em tela estreita, navegue por teclado até “Agenda”, selecione uma data e volte ao dia atual com “Hoje”. Como proprietário, filtre por um profissional inativo com registros históricos. Como profissional com senha definitiva, abra a Agenda pela área de sessão e confira apenas os próprios horários.
+- Em tela estreita, navegue por teclado até “Agenda”, selecione uma data e volte ao dia atual com “Hoje”. Apague parte da data e digite outra: a lista deve manter o dia consultado até a nova data estar completa, e sair do campo com a data incompleta restaura o dia consultado. Como proprietário, filtre por um profissional inativo com registros históricos. Como profissional com senha definitiva, abra a Agenda pela área de sessão e confira apenas os próprios horários.
 - Verifique se o dia inicial e os horários seguem o fuso do estabelecimento, incluindo o deslocamento. Com trial expirado, confira o aviso de modo somente leitura e a consulta por data.
 - Em “Novo agendamento”, confirme serviço, profissional, data, horário, preço e duração. Simule falha temporária e confira recuperação do rascunho e repetição explícita. Altere os termos no catálogo antes de confirmar e confira a nova confirmação. Verifique o foco ao abrir e fechar a modal e o bloqueio de fechamento durante o envio.
 - Use “Reagendar” em uma reserva e mude o serviço. Como proprietário, confira também a troca de profissional. Ao mover para outro dia, confira a confirmação e a saída da lista original. Com a modal aberta, altere a reserva em outra sessão de teste e confirme a opção de atualizar a Agenda diante da versão obsoleta.

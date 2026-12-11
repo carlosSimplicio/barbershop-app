@@ -546,6 +546,40 @@ test("mostra o horário vigente se a reserva foi reagendada antes da repetição
   expect(screen.getByText("Nenhum agendamento neste dia.")).toBeInTheDocument();
 });
 
+test("preserva a data consultada enquanto a digitação está incompleta", async () => {
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => {
+      const date = route(input).searchParams.get("date") ?? "2027-10-31";
+      return json({ ...agenda(`Cliente de ${date}`), date });
+    });
+  render(<AgendaWorkspace owner={false} professionalId="active" />);
+  expect(await screen.findByText("Cliente de 2027-10-31")).toBeInTheDocument();
+  const field = screen.getByLabelText("Data");
+  fireEvent.change(field, { target: { value: "2027-11-10" } });
+  expect(await screen.findByText("Cliente de 2027-11-10")).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+
+  for (const value of ["", "0002-11-10", "0020-11-10", "0202-11-10"]) {
+    fireEvent.change(field, { target: { value } });
+    expect(field).toHaveValue(value);
+    expect(screen.getByText("Cliente de 2027-11-10")).toBeInTheDocument();
+  }
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  fireEvent.blur(field);
+  expect(field).toHaveValue("2027-11-10");
+
+  fireEvent.change(field, { target: { value: "" } });
+  fireEvent.change(field, { target: { value: "2028-11-10" } });
+  expect(await screen.findByText("Cliente de 2028-11-10")).toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+
+  fireEvent.change(field, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Hoje" }));
+  expect(await screen.findByText("Cliente de 2027-10-31")).toBeInTheDocument();
+  expect(field).toHaveValue("2027-10-31");
+});
+
 function route(input: RequestInfo | URL) {
   return new URL(String(input), "https://example.test");
 }
