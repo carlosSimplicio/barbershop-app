@@ -13,11 +13,11 @@ import {
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
 import {
   listAgendaHistory,
-  type AgendaAppointment,
+  listWalkInHistory,
   type AgendaHistoryItem,
-  type AgendaHistoryPage,
   type AgendaHistorySnapshot,
   type AgendaReceipt,
+  type WalkInHistoryItem,
 } from "@/lib/appointments/agenda-api";
 import {
   agendaStates,
@@ -25,7 +25,9 @@ import {
   describeAgendaPayment,
   isAgendaReceipt,
   isAgendaTimeZone,
+  walkInClientLabel,
 } from "@/lib/appointments/agenda-display";
+import type { AgendaRecord } from "@/lib/appointments/agenda-records";
 import { formatOfferingPrice } from "@/lib/catalog/money";
 import {
   isBookingInstant,
@@ -33,28 +35,50 @@ import {
   isRecord,
 } from "@/lib/establishment/public-booking";
 
+type HistoryItem = AgendaHistoryItem | WalkInHistoryItem;
+
+type HistoryPage = {
+  time_zone: string;
+  items: HistoryItem[];
+  limit: number;
+  offset: number;
+  has_more: boolean;
+};
+
 type AgendaHistoryModalProps = {
-  origin: AgendaAppointment;
+  record: AgendaRecord;
   triggerRef: RefObject<HTMLButtonElement | null>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onSessionRefused: (requiresPasswordChange: boolean) => void;
 };
 
+const historyTexts = {
+  appointment: {
+    title: "Histórico do agendamento",
+    label: "Alterações do agendamento",
+  },
+  "walk-in": {
+    title: "Histórico do atendimento",
+    label: "Alterações do atendimento",
+  },
+} satisfies Record<AgendaRecord["kind"], object>;
+
 const historyTitles = {
+  walk_in_registration: "Atendimento registrado",
   state_change: "Alteração de estado",
   rescheduling: "Reagendamento",
   receipt_correction: "Correção do atendimento",
   receipt_void: "Registro financeiro anulado",
-} satisfies Record<AgendaHistoryItem["kind"], string>;
+} satisfies Record<HistoryItem["kind"], string>;
 
 type HistoryRead = {
   query: { offset: number };
-  page?: AgendaHistoryPage;
+  page?: HistoryPage;
 };
 
 export function AgendaHistoryModal({
-  origin,
+  record,
   triggerRef,
   fallbackFocusRef,
   onClose,
@@ -64,11 +88,20 @@ export function AgendaHistoryModal({
   const [read, setRead] = useState<HistoryRead>();
   const current = read?.query === query ? read : undefined;
   const page = current?.page;
+  const { kind } = record;
+  const { id } = record.item;
+  const texts = historyTexts[kind];
+  const clientName =
+    record.kind === "walk-in"
+      ? walkInClientLabel(record.item)
+      : record.item.client_name;
   const format = page && agendaTimeFormatters(page.time_zone);
 
   useEffect(() => {
     const controller = new AbortController();
-    void listAgendaHistory(origin.id, query.offset, controller.signal)
+    const listHistory =
+      kind === "walk-in" ? listWalkInHistory : listAgendaHistory;
+    void listHistory(id, query.offset, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
         const requiresPassword =
@@ -81,7 +114,7 @@ export function AgendaHistoryModal({
         const data =
           response.state === "success" &&
           response.status === 200 &&
-          isAgendaHistoryPage(response.data, origin.id, query.offset)
+          isHistoryPage(response.data, kind, id, query.offset)
             ? response.data
             : undefined;
         setRead({ query, page: data });
@@ -90,20 +123,20 @@ export function AgendaHistoryModal({
         if (!controller.signal.aborted) setRead({ query });
       });
     return () => controller.abort();
-  }, [origin.id, query, onSessionRefused]);
+  }, [kind, id, query, onSessionRefused]);
 
   return (
     <Modal
       open
-      title="Histórico do agendamento"
-      description={`${origin.client_name} · ${origin.service_name}`}
+      title={texts.title}
+      description={`${clientName} · ${record.item.service_name}`}
       onClose={onClose}
       returnFocusRef={triggerRef}
       fallbackFocusRef={fallbackFocusRef}
     >
       <RecordListPanel
         title="Alterações"
-        label="Alterações do agendamento"
+        label={texts.label}
         paginationLabel="Páginas do histórico"
         view={
           page
@@ -132,7 +165,7 @@ export function AgendaHistoryModal({
 }
 
 function historyRow(
-  item: AgendaHistoryItem,
+  item: HistoryItem,
   format: ReturnType<typeof agendaTimeFormatters>,
 ) {
   const changed = new Date(item.changed_at);
@@ -148,10 +181,12 @@ function historyRow(
 }
 
 function historyDetails(
-  item: AgendaHistoryItem,
+  item: HistoryItem,
   format: ReturnType<typeof agendaTimeFormatters>,
 ) {
   switch (item.kind) {
+    case "walk_in_registration":
+      return null;
     case "state_change":
       return (
         <>
@@ -214,14 +249,15 @@ function describeSlot(
   return `${startDate} às ${format.time.format(start)} até ${endDescription} · ${slot.professional_name} · ${slot.service_name} · ${formatOfferingPrice(slot.price_cents)} · ${slot.duration_minutes} min`;
 }
 
-function isAgendaHistoryPage(
+function isHistoryPage(
   value: unknown,
-  appointmentId: string,
+  kind: AgendaRecord["kind"],
+  id: string,
   offset: number,
-): value is AgendaHistoryPage {
+): value is HistoryPage {
   return (
     isRecord(value) &&
-    value.appointment_id === appointmentId &&
+    (kind === "walk-in" ? value.walk_in_id : value.appointment_id) === id &&
     isAgendaTimeZone(value.time_zone) &&
     value.limit === DEFAULT_PAGE_SIZE &&
     value.offset === offset &&
@@ -232,7 +268,7 @@ function isAgendaHistoryPage(
   );
 }
 
-function isHistoryItem(value: unknown): value is AgendaHistoryItem {
+function isHistoryItem(value: unknown): value is HistoryItem {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -247,6 +283,7 @@ function isHistoryItem(value: unknown): value is AgendaHistoryItem {
     (name !== undefined && typeof name !== "string")
   )
     return false;
+  if (value.kind === "walk_in_registration") return true;
   if (value.kind === "rescheduling")
     return isHistorySnapshot(value.before) && isHistorySnapshot(value.after);
   if (value.kind === "receipt_correction" || value.kind === "receipt_void") {

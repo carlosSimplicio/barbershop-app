@@ -40,6 +40,8 @@ export type AgendaHistoryPage =
   components["schemas"]["OperationalAgendaHistoryResponse"];
 export type AgendaHistoryItem =
   components["schemas"]["OperationalAgendaHistoryItem"];
+export type WalkInHistoryPage = components["schemas"]["WalkInHistoryResponse"];
+export type WalkInHistoryItem = components["schemas"]["WalkInHistoryItem"];
 export type AgendaHistorySnapshot =
   components["schemas"]["OperationalAgendaReschedulingSnapshot"];
 export type AgendaBooking =
@@ -102,14 +104,28 @@ export function listAgendaHistory(
   offset: number,
   signal: AbortSignal,
 ) {
-  const params = new URLSearchParams({
+  return apiFetch<AgendaHistoryPage>(
+    `/api/v1/appointments/${encodeURIComponent(id)}/history?${historyQuery(offset)}`,
+    { signal },
+  );
+}
+
+export function listWalkInHistory(
+  id: string,
+  offset: number,
+  signal: AbortSignal,
+) {
+  return apiFetch<WalkInHistoryPage>(
+    `/api/v1/walk-ins/${encodeURIComponent(id)}/history?${historyQuery(offset)}`,
+    { signal },
+  );
+}
+
+function historyQuery(offset: number) {
+  return new URLSearchParams({
     limit: String(DEFAULT_PAGE_SIZE),
     offset: String(offset),
   });
-  return apiFetch<AgendaHistoryPage>(
-    `/api/v1/appointments/${encodeURIComponent(id)}/history?${params}`,
-    { signal },
-  );
 }
 
 export function listAgendaOptions(signal: AbortSignal) {
@@ -225,6 +241,30 @@ export function correctAgendaState(
 ) {
   return postBooking(
     `/api/v1/appointments/${encodeURIComponent(id)}/state-correction`,
+    input,
+    signal,
+  );
+}
+
+export function correctWalkIn(
+  id: string,
+  input: AgendaCompletionCorrectionInput,
+  signal: AbortSignal,
+) {
+  return postAgenda<AgendaWalkInConfirmation>(
+    `/api/v1/walk-ins/${encodeURIComponent(id)}/correction`,
+    input,
+    signal,
+  );
+}
+
+export function voidWalkIn(
+  id: string,
+  input: AgendaCompletionVoidInput,
+  signal: AbortSignal,
+) {
+  return postAgenda<AgendaWalkInConfirmation>(
+    `/api/v1/walk-ins/${encodeURIComponent(id)}/void`,
     input,
     signal,
   );

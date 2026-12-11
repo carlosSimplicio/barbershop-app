@@ -1,7 +1,12 @@
-import type { AgendaAppointment } from "@/lib/appointments/agenda-api";
+import type {
+  AgendaAppointment,
+  AgendaWalkIn,
+} from "@/lib/appointments/agenda-api";
 import type { agendaTimeFormatters } from "@/lib/appointments/agenda-display";
+import type { AgendaRecord } from "@/lib/appointments/agenda-records";
 
 import type { AgendaStateAction } from "./agenda-state-modal";
+import type { AgendaWalkInAction } from "./agenda-walk-in-change-modal";
 
 export type AgendaEditor =
   | {
@@ -16,8 +21,14 @@ export type AgendaEditor =
       timeZone: string;
       origin: AgendaAppointment;
     }
-  | { kind: "history"; origin: AgendaAppointment }
+  | { kind: "history"; record: AgendaRecord }
   | { kind: "walk-in"; openedAt: number; listedDate: string; timeZone: string }
+  | {
+      kind: "walk-in-change";
+      action: AgendaWalkInAction;
+      timeZone: string;
+      origin: AgendaWalkIn;
+    }
   | { kind: "alerts" };
 
 export type AgendaRowProps = {

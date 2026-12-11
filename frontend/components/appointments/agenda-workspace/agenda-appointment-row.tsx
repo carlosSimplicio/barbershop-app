@@ -70,7 +70,10 @@ export function AgendaAppointmentRow({
             aria-label={`Histórico de ${item.client_name}, ${formatters.time.format(start)}`}
             disabled={disabled}
             onClick={(event) =>
-              onEdit(event.currentTarget, { kind: "history", origin: item })
+              onEdit(event.currentTarget, {
+                kind: "history",
+                record: { kind: "appointment", item },
+              })
             }
           >
             Histórico

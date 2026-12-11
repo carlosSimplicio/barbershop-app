@@ -46,6 +46,7 @@ import {
   type AgendaProfessional,
 } from "./agenda-professional-filter";
 import { AgendaStateModal } from "./agenda-state-modal";
+import { AgendaWalkInChangeModal } from "./agenda-walk-in-change-modal";
 import { AgendaWalkInModal } from "./agenda-walk-in-modal";
 import { AgendaWalkInRow } from "./agenda-walk-in-row";
 import styles from "./agenda-workspace.module.css";
@@ -453,6 +454,15 @@ export function AgendaWorkspace({
           }
         />
       ) : null}
+      {editor?.kind === "walk-in-change" ? (
+        <AgendaWalkInChangeModal
+          {...dialogProps}
+          action={editor.action}
+          origin={editor.origin}
+          timeZone={editor.timeZone}
+          onConfirmed={(item) => acceptChange({ kind: "walk-in", item })}
+        />
+      ) : null}
       {editor?.kind === "state" ? (
         <AgendaStateModal
           {...dialogProps}
@@ -467,7 +477,7 @@ export function AgendaWorkspace({
         />
       ) : null}
       {editor?.kind === "history" ? (
-        <AgendaHistoryModal {...dialogProps} origin={editor.origin} />
+        <AgendaHistoryModal {...dialogProps} record={editor.record} />
       ) : null}
       {owner ? (
         <AgendaAlerts
