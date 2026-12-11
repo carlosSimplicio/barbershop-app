@@ -4,12 +4,23 @@ import type { components } from "@/types/generated/api";
 
 type AgendaResponse = components["schemas"]["OperationalAgendaResponse"];
 
-export type AgendaAppointment =
+type AgendaAppointmentResponse =
   components["schemas"]["OperationalAgendaAppointment"];
-// During a backend rollout, older responses can still lack the clock sample.
-export type AgendaPage = Omit<AgendaResponse, "as_of"> & {
-  as_of?: AgendaResponse["as_of"];
+
+// During a backend rollout, older responses can still lack the registered price.
+export type AgendaAppointment = Omit<
+  AgendaAppointmentResponse,
+  "price_cents"
+> & {
+  price_cents?: AgendaAppointmentResponse["price_cents"];
 };
+// During a backend rollout, older responses can still lack the clock sample.
+export type AgendaPage = Omit<AgendaResponse, "as_of" | "appointments"> & {
+  as_of?: AgendaResponse["as_of"];
+  appointments: AgendaAppointment[];
+};
+export type AgendaPaymentMethod =
+  components["schemas"]["OperationalAgendaPaymentMethod"];
 export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];
 export type AgendaAlertsPage =
   components["schemas"]["OperationalAgendaAlertsResponse"];
@@ -28,6 +39,8 @@ export type AgendaReschedulingInput =
 export type AgendaCancellationInput =
   components["schemas"]["OperationalCancellationInput"];
 export type AgendaNoShowInput = components["schemas"]["OperationalNoShowInput"];
+export type AgendaCompletionInput =
+  components["schemas"]["OperationalCompletionInput"];
 export type AgendaStateCorrectionInput =
   components["schemas"]["OperationalStateCorrectionInput"];
 export type AgendaAvailability =
@@ -153,6 +166,18 @@ export function markAgendaNoShow(
   );
 }
 
+export function completeAgendaBooking(
+  id: string,
+  input: AgendaCompletionInput,
+  signal: AbortSignal,
+) {
+  return postBooking(
+    `/api/v1/appointments/${encodeURIComponent(id)}/completion`,
+    input,
+    signal,
+  );
+}
+
 export function correctAgendaState(
   id: string,
   input: AgendaStateCorrectionInput,
@@ -172,6 +197,7 @@ function postBooking(
     | AgendaReschedulingInput
     | AgendaCancellationInput
     | AgendaNoShowInput
+    | AgendaCompletionInput
     | AgendaStateCorrectionInput,
   signal: AbortSignal,
 ) {

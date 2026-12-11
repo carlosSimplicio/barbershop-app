@@ -389,6 +389,7 @@ export function AgendaWorkspace({
     if (!formatters || !page) return null;
     const start = new Date(item.starts_at);
     const end = new Date(item.ends_at);
+    const started = clock !== undefined && start.getTime() <= clock;
     const crossesDate =
       formatters.civilDate.format(start) !== formatters.civilDate.format(end);
     return (
@@ -452,7 +453,26 @@ export function AgendaWorkspace({
                 >
                   Cancelar
                 </Button>
-                {clock !== undefined && start.getTime() <= clock ? (
+                {started && item.price_cents !== undefined ? (
+                  <Button
+                    variant="secondary"
+                    aria-haspopup="dialog"
+                    aria-label={`Concluir atendimento de ${item.client_name}, ${formatters.time.format(start)}`}
+                    disabled={!!editor}
+                    onClick={(event) => {
+                      bookingTrigger.current = event.currentTarget;
+                      setEditor({
+                        kind: "state",
+                        action: "completion",
+                        timeZone: page.time_zone,
+                        origin: item,
+                      });
+                    }}
+                  >
+                    Concluir
+                  </Button>
+                ) : null}
+                {started ? (
                   <Button
                     variant="secondary"
                     aria-haspopup="dialog"

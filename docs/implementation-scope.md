@@ -448,7 +448,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Usar o horário do servidor como referência para liberar “Não compareceu” na Agenda.
 - [x] Permitir ao profissional marcar `no_show` nos próprios agendamentos `scheduled` a partir do início previsto.
 - [x] Permitir ao proprietário marcar `no_show` nos agendamentos `scheduled` do estabelecimento a partir do início previsto.
-- [ ] Permitir concluir atendimentos na fase 7, com escopo profissional ou do estabelecimento conforme o papel.
+- [x] Permitir concluir atendimentos, com escopo profissional ou do estabelecimento conforme o papel.
 - [x] Impedir cliente e profissional de reverter estados finais.
 - [x] Permitir somente ao proprietário corrigir cancelamentos e faltas, com justificativa e auditoria.
 - [ ] Entregar na fase 7 as correções que envolvem a conclusão e seus efeitos financeiros.
@@ -460,18 +460,18 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 15. Pagamentos dos atendimentos
 
-- [ ] Registrar uma única forma de recebimento por atendimento com valor positivo: `pix`, `card` ou `cash`.
-- [ ] Não exigir forma de pagamento para atendimento gratuito.
-- [ ] Solicitar forma de pagamento somente na conclusão do atendimento.
-- [ ] Permitir ao profissional informar a forma de pagamento ao concluir o próprio atendimento, sem alterar valor.
+- [x] Registrar uma única forma de recebimento por atendimento com valor positivo: `pix`, `card` ou `cash`.
+- [x] Não exigir forma de pagamento para atendimento gratuito.
+- [x] Solicitar forma de pagamento somente na conclusão do atendimento.
+- [x] Permitir ao profissional informar a forma de pagamento ao concluir o próprio atendimento, sem alterar valor.
 - [ ] Permitir somente ao proprietário corrigir valor ou forma de pagamento após conclusão, com justificativa e auditoria.
 - [ ] Não processar pagamento, confirmar liquidação nem integrar adquirente para serviços do cliente final.
 - [ ] Nunca coletar número do cartão, código de segurança ou outro dado de pagamento sensível.
 
 ## 16. Atendimentos e receitas
 
-- [ ] Ao concluir atendimento com valor positivo, gerar receita e comissão atomicamente.
-- [ ] Para atendimento gratuito, registrar receita e comissão zero sem forma de pagamento.
+- [x] Ao concluir atendimento com valor positivo, gerar receita e comissão atomicamente.
+- [x] Para atendimento gratuito, registrar receita e comissão zero sem forma de pagamento.
 - [ ] Reconhecer receita pelo regime de caixa somente em atendimento concluído e válido.
 - [ ] Permitir somente ao proprietário ajustar o valor antes ou depois da conclusão.
 - [ ] Ao corrigir valor concluído, recalcular comissão com a regra registrada na conclusão.
@@ -491,11 +491,11 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Suportar regra específica por profissional e serviço, com precedência sobre a padrão.
 - [x] Validar percentual entre 0% e 100%.
 - [x] Validar valor fixo em centavos inteiros a partir de zero na configuração.
-- [ ] Limitar a comissão fixa ao valor efetivamente cobrado pelo atendimento no lançamento.
-- [ ] Calcular percentual sobre o valor efetivamente cobrado.
-- [ ] Arredondar para centavos pela regra de metade para cima.
-- [ ] Criar snapshot do tipo, regra e valor de comissão aplicados na conclusão.
-- [ ] Preservar histórico diante de mudanças futuras na configuração.
+- [x] Limitar a comissão fixa ao valor efetivamente cobrado pelo atendimento no lançamento.
+- [x] Calcular percentual sobre o valor efetivamente cobrado.
+- [x] Arredondar para centavos pela regra de metade para cima.
+- [x] Criar snapshot do tipo, regra e valor de comissão aplicados na conclusão.
+- [x] Preservar histórico diante de mudanças futuras na configuração.
 - [ ] Exibir comissões calculadas sem implementar pagamento, liquidação, fechamento ou saldo devedor.
 
 ## 18. Despesas

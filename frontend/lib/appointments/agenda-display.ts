@@ -8,7 +8,12 @@ import {
   isBookingSlot,
   isRecord,
 } from "@/lib/establishment/public-booking";
-import type { AgendaAppointment, AgendaPage, AgendaQuery } from "./agenda-api";
+import type {
+  AgendaAppointment,
+  AgendaPage,
+  AgendaPaymentMethod,
+  AgendaQuery,
+} from "./agenda-api";
 
 export const agendaStates = {
   scheduled: "Agendado",
@@ -16,6 +21,12 @@ export const agendaStates = {
   canceled: "Cancelado",
   no_show: "Não compareceu",
 } satisfies Record<AgendaAppointment["state"], string>;
+
+export const agendaPaymentMethods = {
+  pix: "Pix",
+  card: "Cartão",
+  cash: "Dinheiro",
+} satisfies Record<AgendaPaymentMethod, string>;
 
 export const maximumTimerDelay = 2 ** 31 - 1;
 
@@ -78,7 +89,20 @@ export function isAgendaAppointment(
     ].every((field) => typeof field === "string" && field.length > 0) &&
     typeof value.state === "string" &&
     Object.hasOwn(agendaStates, value.state) &&
+    (value.price_cents === undefined || isAgendaAmount(value.price_cents)) &&
     isBookingSlot(value)
+  );
+}
+
+function isAgendaAmount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function isAgendaPaymentMethod(
+  value: unknown,
+): value is AgendaPaymentMethod {
+  return (
+    typeof value === "string" && Object.hasOwn(agendaPaymentMethods, value)
   );
 }
 
