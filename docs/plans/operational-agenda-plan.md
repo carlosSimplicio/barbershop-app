@@ -13,7 +13,7 @@ Todas as mutações autenticadas exigem sessão apta, origem confiável, CSRF e 
 - **Requisitos de entrega**
   - A data filtra pelo início do agendamento no dia civil do estabelecimento. Ao omitir a data, a API retorna o dia atual nesse fuso. A lista é ordenada por início e ID e inclui os quatro estados.
   - O proprietário consulta todos os profissionais do estabelecimento ou um profissional filtrado, inclusive inativo. O profissional consulta apenas os próprios registros.
-  - O backend deriva o estabelecimento e a identidade da sessão e recusa a troca de senha obrigatória ainda pendente. A resposta inclui o fuso e `can_write`; trial expirado mantém a leitura.
+  - O backend deriva o estabelecimento e a identidade da sessão e recusa a troca de senha obrigatória ainda pendente. A resposta inclui o fuso, `as_of` e `can_write`; trial expirado mantém a leitura.
   - A lista traz os dados necessários à agenda, como nome do cliente, profissional, serviço, intervalo, estado e referência da versão. Nomes e telefones ficam fora de URLs e logs.
 - **Verificação** — Integração HTTP com os dois papéis, outro estabelecimento, senha pendente, trial expirado, paginação e limites de data em fusos distintos.
 
@@ -135,7 +135,7 @@ Todas as mutações autenticadas exigem sessão apta, origem confiável, CSRF e 
 - **Requisitos de entrega**
   - A operação aceita uma reserva `scheduled` a partir do início previsto, inclusive no instante exato, dentro do escopo do papel.
   - A transição grava ator e instante atomicamente, mantém a reserva consultável e não gera receita ou comissão.
-  - O painel oferece a ação somente para a reserva elegível com direito de escrita e usa o retorno da API para apresentar o estado final.
+  - O painel usa a referência de tempo da API para oferecer a ação somente para a reserva elegível com direito de escrita, mesmo quando o relógio do dispositivo diverge. A interface apresenta o estado final retornado pela API.
 - **Verificação** — Testes unitários para a fronteira temporal, integração HTTP para papéis e transições concorrentes e Vitest para disponibilidade da ação e estado confirmado.
 - **Dependências** — 2 e 9.
 
@@ -198,9 +198,9 @@ Todas as mutações autenticadas exigem sessão apta, origem confiável, CSRF e 
 - **Base documental** — `docs/product.md`, “Serviços e profissionais inativos”; `docs/implementation-scope.md`, seção 14. Atualizar a documentação e marcar a entrega do alerta de inatividade.
 - **Requisitos de entrega**
   - A leitura paginada identifica reservas futuras `scheduled` do estabelecimento ligadas a serviço ou profissional inativo. Uma reserva impactada pelos dois aparece uma vez, com as duas causas.
-  - A agenda permite localizar a reserva afetada e preserva a consulta do alerta em modo somente leitura. O alerta desaparece quando a causa é resolvida ou a reserva deixa de atender ao critério.
+  - “Abrir dia” carrega a página da reserva na data e no profissional correspondentes, inclusive em modo somente leitura. O alerta desaparece quando a causa é resolvida ou a reserva deixa de atender ao critério.
   - A ação de desativação preserva os agendamentos e gera apenas comunicação interna ao proprietário.
-- **Verificação** — Integração HTTP para os dois tipos de impacto, mudança de estado e isolamento; Vitest para a listagem de alertas, navegação até a data e leitura com acesso expirado.
+- **Verificação** — Integração HTTP para os dois tipos de impacto, mudança de estado e isolamento; Vitest para a listagem de alertas, abertura direta em uma página posterior e leitura com acesso expirado.
 - **Dependências** — 2, 13 e 14.
 
 ## Verificação conjunta

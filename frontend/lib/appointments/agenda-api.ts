@@ -2,9 +2,14 @@ import { apiFetch } from "@/lib/api/client";
 import { DEFAULT_PAGE_SIZE } from "@/lib/api/pagination";
 import type { components } from "@/types/generated/api";
 
+type AgendaResponse = components["schemas"]["OperationalAgendaResponse"];
+
 export type AgendaAppointment =
   components["schemas"]["OperationalAgendaAppointment"];
-export type AgendaPage = components["schemas"]["OperationalAgendaResponse"];
+// During a backend rollout, older responses can still lack the clock sample.
+export type AgendaPage = Omit<AgendaResponse, "as_of"> & {
+  as_of?: AgendaResponse["as_of"];
+};
 export type AgendaAlert = components["schemas"]["OperationalAgendaAlert"];
 export type AgendaAlertsPage =
   components["schemas"]["OperationalAgendaAlertsResponse"];
@@ -37,14 +42,17 @@ export type AgendaTarget = {
 export type AgendaQuery = {
   date?: string;
   professionalId?: string;
-  offset: number;
-};
+} & (
+  | { offset: number; appointmentId?: never }
+  | { appointmentId: string; offset?: never }
+);
 
 export function listAgenda(query: AgendaQuery, signal: AbortSignal) {
   const params = new URLSearchParams({
     limit: String(DEFAULT_PAGE_SIZE),
-    offset: String(query.offset),
   });
+  if (query.offset !== undefined) params.set("offset", String(query.offset));
+  else params.set("appointment_id", query.appointmentId);
   if (query.date) params.set("date", query.date);
   if (query.professionalId) params.set("professional_id", query.professionalId);
   return apiFetch<AgendaPage>(`/api/v1/appointments?${params}`, { signal });

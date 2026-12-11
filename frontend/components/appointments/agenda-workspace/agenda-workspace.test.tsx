@@ -144,6 +144,38 @@ test("remove o conteúdo da sessão anterior e oferece nova tentativa após erro
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
 });
 
+test("exibe reservas e o estado vazio quando o backend anterior não envia a referência de horário", async () => {
+  const page = agenda("Cliente da agenda");
+  const appointment = { ...page.appointments[0], state: "scheduled" };
+  const priorResponse = { ...page, as_of: undefined, can_write: true };
+  const emptyDate = "2027-11-01";
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(appointment.ends_at));
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      json({ ...priorResponse, appointments: [appointment] }),
+    )
+    .mockResolvedValueOnce(
+      json({ ...priorResponse, date: emptyDate, appointments: [] }),
+    );
+  render(<AgendaWorkspace owner={false} professionalId="active" />);
+
+  expect(await screen.findByText(appointment.client_name)).toBeVisible();
+  expect(screen.getByRole("button", { name: /Reagendar/ })).toBeEnabled();
+  expect(
+    screen.queryByRole("button", { name: /Não compareceu/ }),
+  ).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Data"), {
+    target: { value: emptyDate },
+  });
+  expect(
+    await screen.findByText("Nenhum agendamento neste dia."),
+  ).toBeVisible();
+  expect(
+    screen.queryByText("Não foi possível consultar a agenda"),
+  ).not.toBeInTheDocument();
+});
+
 test("mantém a data exibida ao paginar mesmo depois da meia-noite", async () => {
   const fetcher = vi
     .spyOn(globalThis, "fetch")
@@ -644,6 +676,7 @@ function agenda(client = "Cliente", professional = "active") {
   return {
     date: "2027-10-31",
     time_zone: "Atlantic/Azores",
+    as_of: "2027-10-31T00:00:00Z",
     limit: 20,
     offset: 0,
     has_more: false,

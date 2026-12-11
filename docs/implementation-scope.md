@@ -445,6 +445,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir criação, cancelamento e reagendamento interno, respeitando jornada, bloqueios e conflitos.
 - [x] Exigir justificativa para cancelamento feito por proprietário ou profissional e auditar autor e data.
 - [x] Exibir estados `scheduled`, `completed`, `canceled` e `no_show` traduzidos.
+- [x] Usar o horário do servidor como referência para liberar “Não compareceu” na Agenda.
 - [x] Permitir ao profissional marcar `no_show` nos próprios agendamentos `scheduled` a partir do início previsto.
 - [x] Permitir ao proprietário marcar `no_show` nos agendamentos `scheduled` do estabelecimento a partir do início previsto.
 - [ ] Permitir concluir atendimentos na fase 7, com escopo profissional ou do estabelecimento conforme o papel.
@@ -455,7 +456,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Preservar e consultar o histórico de estados, horários, atores, datas e justificativas na Agenda.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um profissional.
 - [x] Mostrar a contagem de agendamentos futuros antes de desativar um serviço.
-- [x] Alertar o proprietário sobre agendamentos futuros ligados a serviço ou profissional desativado.
+- [x] Alertar o proprietário sobre agendamentos futuros ligados a serviço ou profissional desativado e abrir a página da reserva selecionada.
 
 ## 15. Pagamentos dos atendimentos
 

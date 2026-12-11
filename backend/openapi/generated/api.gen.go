@@ -700,6 +700,9 @@ type OperationalAgendaReschedulingSnapshot struct {
 type OperationalAgendaResponse struct {
 	Appointments []OperationalAgendaAppointment `json:"appointments"`
 
+	// AsOf Instante UTC do servidor usado como referência da consulta e do início dos agendamentos.
+	AsOf time.Time `json:"as_of"`
+
 	// CanWrite Indica o direito de escrita atual do estabelecimento.
 	CanWrite bool `json:"can_write"`
 
@@ -1280,8 +1283,11 @@ type GetAppointmentsParams struct {
 
 	// ProfessionalId Identificador do profissional. O profissional só pode consultar os próprios agendamentos.
 	ProfessionalId *openapi_types.UUID `form:"professional_id,omitempty" json:"professional_id,omitempty"`
-	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset         *int                `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// AppointmentId Localiza a página que contém o agendamento na data e no escopo solicitados. Envie em vez de offset. Se o agendamento não estiver nessa lista, retorna a primeira página.
+	AppointmentId *openapi_types.UUID `form:"appointment_id,omitempty" json:"appointment_id,omitempty"`
+	Limit         *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset        *int                `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetOperationalAgendaAlertsParams defines parameters for GetOperationalAgendaAlerts.
@@ -1835,6 +1841,14 @@ func (siw *ServerInterfaceWrapper) GetAppointments(c *gin.Context) {
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
 	if err != nil {
 		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "appointment_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "appointment_id", c.Request.URL.Query(), &params.AppointmentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter appointment_id: %w", err), http.StatusBadRequest)
 		return
 	}
 

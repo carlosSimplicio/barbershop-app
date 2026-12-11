@@ -1,5 +1,13 @@
-import { DEFAULT_PAGE_SIZE } from "@/lib/api/pagination";
-import { isBookingSlot, isRecord } from "@/lib/establishment/public-booking";
+import {
+  DEFAULT_PAGE_SIZE,
+  FIRST_PAGE_OFFSET,
+  MAX_PAGE_OFFSET,
+} from "@/lib/api/pagination";
+import {
+  isBookingInstant,
+  isBookingSlot,
+  isRecord,
+} from "@/lib/establishment/public-booking";
 import type { AgendaAppointment, AgendaPage, AgendaQuery } from "./agenda-api";
 
 export const agendaStates = {
@@ -17,8 +25,12 @@ export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
     !Number.isFinite(Date.parse(`${page.date}T00:00:00Z`)) ||
     (query.date && page.date !== query.date) ||
     !isAgendaTimeZone(page.time_zone) ||
+    (page.as_of !== undefined && !isBookingInstant(page.as_of)) ||
     page.limit !== DEFAULT_PAGE_SIZE ||
-    page.offset !== query.offset ||
+    !Number.isInteger(page.offset) ||
+    page.offset < FIRST_PAGE_OFFSET ||
+    page.offset > MAX_PAGE_OFFSET ||
+    (query.offset !== undefined && page.offset !== query.offset) ||
     typeof page.has_more !== "boolean" ||
     typeof page.can_write !== "boolean" ||
     !Array.isArray(page.appointments) ||
@@ -26,10 +38,17 @@ export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
   )
     return false;
 
-  return page.appointments.every(
-    (item) =>
-      isAgendaAppointment(item) &&
-      (!query.professionalId || item.professional_id === query.professionalId),
+  return (
+    page.appointments.every(
+      (item) =>
+        isAgendaAppointment(item) &&
+        (!query.professionalId ||
+          item.professional_id === query.professionalId),
+    ) &&
+    (query.appointmentId === undefined ||
+      page.offset === FIRST_PAGE_OFFSET ||
+      (page.offset % page.limit === 0 &&
+        page.appointments.some((item) => item.id === query.appointmentId)))
   );
 }
 

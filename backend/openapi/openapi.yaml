@@ -1165,6 +1165,12 @@ paths:
             type: string
             format: uuid
           description: Identificador do profissional. O profissional só pode consultar os próprios agendamentos.
+        - name: appointment_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Localiza a página que contém o agendamento na data e no escopo solicitados. Envie em vez de offset. Se o agendamento não estiver nessa lista, retorna a primeira página.
         - name: limit
           in: query
           schema:
@@ -3595,7 +3601,7 @@ components:
     OperationalAgendaResponse:
       type: object
       additionalProperties: false
-      required: [date, time_zone, appointments, limit, offset, has_more, can_write]
+      required: [date, time_zone, as_of, appointments, limit, offset, has_more, can_write]
       properties:
         date:
           type: string
@@ -3604,6 +3610,10 @@ components:
         time_zone:
           type: string
           description: Identificador IANA do fuso do estabelecimento.
+        as_of:
+          type: string
+          format: date-time
+          description: Instante UTC do servidor usado como referência da consulta e do início dos agendamentos.
         appointments:
           type: array
           maxItems: 100

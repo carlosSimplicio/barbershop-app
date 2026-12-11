@@ -1465,6 +1465,11 @@ export interface components {
             date: string;
             /** @description Identificador IANA do fuso do estabelecimento. */
             time_zone: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do servidor usado como referência da consulta e do início dos agendamentos.
+             */
+            as_of: string;
             appointments: components["schemas"]["OperationalAgendaAppointment"][];
             limit: number;
             offset: number;
@@ -2893,6 +2898,8 @@ export interface operations {
                 date?: string;
                 /** @description Identificador do profissional. O profissional só pode consultar os próprios agendamentos. */
                 professional_id?: string;
+                /** @description Localiza a página que contém o agendamento na data e no escopo solicitados. Envie em vez de offset. Se o agendamento não estiver nessa lista, retorna a primeira página. */
+                appointment_id?: string;
                 limit?: number;
                 offset?: number;
             };

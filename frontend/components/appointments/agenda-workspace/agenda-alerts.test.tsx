@@ -45,7 +45,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("mostra as duas causas em um alerta e abre o dia da reserva em modo somente leitura", async () => {
+test("mostra as duas causas e abre diretamente a segunda página da reserva em modo somente leitura", async () => {
+  const preceding = Array.from({ length: pagination.limit }, (_, index) => ({
+    ...appointment,
+    id: `earlier-${index}`,
+    client_name: `Outra pessoa ${index + 1}`,
+    state: "canceled",
+  }));
   const fetcher = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input) => {
@@ -62,12 +68,20 @@ test("mostra as duas causas em um alerta e abre o dia da reserva em modo somente
         return Response.json({ ...pagination, items: [], can_write: false });
       }
       const selectedDate = url.searchParams.get("date") ?? date;
+      const located = url.searchParams.get("appointment_id") === appointment.id;
       return Response.json({
         time_zone: timeZone,
         date: selectedDate,
+        as_of: asOf,
         ...pagination,
+        offset: located ? pagination.limit : pagination.offset,
+        has_more: selectedDate === targetDate && !located,
         can_write: false,
-        appointments: selectedDate === targetDate ? [appointment] : [],
+        appointments: located
+          ? [appointment]
+          : selectedDate === targetDate
+            ? preceding
+            : [],
       });
     });
   render(<AgendaWorkspace owner />);
@@ -89,6 +103,12 @@ test("mostra as duas causas em um alerta e abre o dia da reserva em modo somente
       .closest("section")!,
   );
   expect(await agenda.findByText(appointment.client_name)).toBeVisible();
+  await waitFor(() =>
+    expect(
+      agenda.getByRole("button", { name: /Histórico de Cliente fictício/ }),
+    ).toHaveFocus(),
+  );
+  expect(agenda.getByText("Página 2")).toBeVisible();
   expect(screen.getByLabelText("Data")).toHaveValue(targetDate);
   expect(screen.getByLabelText("Profissional")).toHaveValue(
     appointment.professional_id,
@@ -102,10 +122,16 @@ test("mostra as duas causas em um alerta e abre o dia da reserva em modo somente
       return (
         url.pathname === "/api/v1/appointments" &&
         url.searchParams.get("date") === targetDate &&
-        url.searchParams.get("professional_id") === appointment.professional_id
+        url.searchParams.get("professional_id") ===
+          appointment.professional_id &&
+        url.searchParams.get("appointment_id") === appointment.id &&
+        !url.searchParams.has("offset")
       );
     }),
   ).toBe(true);
+  fireEvent.click(agenda.getByRole("button", { name: "Anterior" }));
+  expect(await agenda.findByText(preceding[0].client_name)).toBeVisible();
+  expect(agenda.getByText("Página 1")).toBeVisible();
 });
 
 test("atualiza os alertas após o cancelamento confirmado na Agenda", async () => {
@@ -136,6 +162,7 @@ test("atualiza os alertas após o cancelamento confirmado na Agenda", async () =
     return Response.json({
       time_zone: timeZone,
       date: targetDate,
+      as_of: asOf,
       ...pagination,
       can_write: true,
       appointments: [appointment],
@@ -187,6 +214,7 @@ test("revalida os alertas ao recuperar o foco e consulta novamente na abertura",
     return Response.json({
       time_zone: timeZone,
       date: targetDate,
+      as_of: asOf,
       ...pagination,
       can_write: false,
       appointments: [appointment],
@@ -236,6 +264,7 @@ test("consulta novamente no início da reserva mesmo quando o relógio do navega
     return Response.json({
       time_zone: timeZone,
       date: targetDate,
+      as_of: asOf,
       ...pagination,
       can_write: false,
       appointments: [appointment],
@@ -274,6 +303,7 @@ test("preserva o foco e a ação do alerta enquanto a lista é atualizada em seg
     return Response.json({
       time_zone: timeZone,
       date: url.searchParams.get("date") ?? date,
+      as_of: asOf,
       ...pagination,
       can_write: false,
       appointments: [],

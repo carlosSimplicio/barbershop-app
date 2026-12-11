@@ -22,13 +22,14 @@ func (store *PostgresStore) readAgenda(ctx context.Context, tenant uuid.UUID, qu
 		if err != nil {
 			return fmt.Errorf("read operational agenda time zone: %w", err)
 		}
+		asOf := now().UTC()
 		var date time.Time
 		if query.Date == nil {
 			location, err := time.LoadLocation(zone)
 			if err != nil {
 				return fmt.Errorf("load operational agenda time zone: %w", err)
 			}
-			year, month, day := now().In(location).Date()
+			year, month, day := asOf.In(location).Date()
 			date = time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 		} else {
 			date = *query.Date
@@ -40,17 +41,21 @@ func (store *PostgresStore) readAgenda(ctx context.Context, tenant uuid.UUID, qu
 		rows, err := queries.ListOperationalAgenda(ctx, db.ListOperationalAgendaParams{
 			EstablishmentID: dbUUID(tenant),
 			ProfessionalID:  pgtype.UUID{Bytes: query.ProfessionalID.UUID, Valid: query.ProfessionalID.Valid},
+			AppointmentID:   pgtype.UUID{Bytes: query.AppointmentID.UUID, Valid: query.AppointmentID.Valid},
 			LocalDate:       pgtype.Date{Time: date, Valid: true},
 			TimeZone:        zone,
-			PageSize:        int32(query.Limit + 1),
+			PageLimit:       int32(query.Limit),
 			PageOffset:      int32(query.Offset),
 		})
 		if err != nil {
 			return fmt.Errorf("list operational agenda: %w", err)
 		}
 		page = agendaPage{
-			Date: date, TimeZone: zone, CanWrite: accessErr == nil, HasMore: len(rows) > query.Limit,
+			Date: date, TimeZone: zone, AsOf: asOf, Offset: query.Offset, CanWrite: accessErr == nil, HasMore: len(rows) > query.Limit,
 			Appointments: make([]agendaAppointment, 0, min(len(rows), query.Limit)),
+		}
+		if len(rows) > 0 {
+			page.Offset = int(rows[0].PageOffset)
 		}
 		for _, row := range rows[:min(len(rows), query.Limit)] {
 			page.Appointments = append(page.Appointments, agendaAppointment{

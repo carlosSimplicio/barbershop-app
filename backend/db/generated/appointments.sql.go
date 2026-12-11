@@ -499,22 +499,38 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 }
 
 const listOperationalAgenda = `-- name: ListOperationalAgenda :many
-SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
-       professional.name AS professional_name, service.name AS service_name,
-       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version
-FROM (
+WITH day_appointments AS NOT MATERIALIZED (
     SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
            appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
     FROM appointments AS appointment
-    WHERE appointment.establishment_id = $1
-      AND ($2::uuid IS NULL OR appointment.professional_id = $2)
+    WHERE appointment.establishment_id = $2
+      AND ($3::uuid IS NULL OR appointment.professional_id = $3)
       -- Bound the index scan in UTC, then check the civil date so both occurrences of a repeated midnight are included.
-      AND appointment.starts_at >= (($3::date - 1)::timestamp AT TIME ZONE 'UTC')
-      AND appointment.starts_at < (($3::date + 2)::timestamp AT TIME ZONE 'UTC')
-      AND (appointment.starts_at AT TIME ZONE $4::text)::date = $3::date
-    ORDER BY appointment.starts_at, appointment.id
-    LIMIT $6 OFFSET $5
+      AND appointment.starts_at >= (($4::date - 1)::timestamp AT TIME ZONE 'UTC')
+      AND appointment.starts_at < (($4::date + 2)::timestamp AT TIME ZONE 'UTC')
+      AND (appointment.starts_at AT TIME ZONE $5::text)::date = $4::date
+), requested_page AS MATERIALIZED (
+    -- Locate within the same filtered order used by the daily list, including tied starts.
+    SELECT COALESCE((
+        SELECT ((SELECT count(*)
+                 FROM day_appointments AS preceding
+                 WHERE (preceding.starts_at, preceding.id) < (target.starts_at, target.id))
+                / $1::integer * $1::integer)::integer
+        FROM day_appointments AS target
+        WHERE target.id = $6::uuid
+    ), $7::integer)::integer AS page_offset
+)
+SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name,
+       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
+       requested_page.page_offset
+FROM (
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version
+    FROM day_appointments
+    ORDER BY starts_at, id
+    LIMIT ($1::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
 ) AS reservation
+CROSS JOIN requested_page
 JOIN clients AS client
   ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
 JOIN services AS service
@@ -525,12 +541,13 @@ ORDER BY reservation.starts_at, reservation.id
 `
 
 type ListOperationalAgendaParams struct {
+	PageLimit       int32       `json:"page_limit"`
 	EstablishmentID pgtype.UUID `json:"establishment_id"`
 	ProfessionalID  pgtype.UUID `json:"professional_id"`
 	LocalDate       pgtype.Date `json:"local_date"`
 	TimeZone        string      `json:"time_zone"`
+	AppointmentID   pgtype.UUID `json:"appointment_id"`
 	PageOffset      int32       `json:"page_offset"`
-	PageSize        int32       `json:"page_size"`
 }
 
 type ListOperationalAgendaRow struct {
@@ -544,16 +561,18 @@ type ListOperationalAgendaRow struct {
 	EndsAt           pgtype.Timestamptz `json:"ends_at"`
 	State            string             `json:"state"`
 	ScheduleVersion  int64              `json:"schedule_version"`
+	PageOffset       int32              `json:"page_offset"`
 }
 
 func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperationalAgendaParams) ([]ListOperationalAgendaRow, error) {
 	rows, err := q.db.Query(ctx, listOperationalAgenda,
+		arg.PageLimit,
 		arg.EstablishmentID,
 		arg.ProfessionalID,
 		arg.LocalDate,
 		arg.TimeZone,
+		arg.AppointmentID,
 		arg.PageOffset,
-		arg.PageSize,
 	)
 	if err != nil {
 		return nil, err
@@ -573,6 +592,7 @@ func (q *Queries) ListOperationalAgenda(ctx context.Context, arg ListOperational
 			&i.EndsAt,
 			&i.State,
 			&i.ScheduleVersion,
+			&i.PageOffset,
 		); err != nil {
 			return nil, err
 		}

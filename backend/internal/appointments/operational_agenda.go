@@ -23,6 +23,7 @@ var (
 type AgendaQuery struct {
 	Date           *time.Time
 	ProfessionalID uuid.NullUUID
+	AppointmentID  uuid.NullUUID
 	Limit          int
 	Offset         int
 }
@@ -43,6 +44,8 @@ type agendaAppointment struct {
 type agendaPage struct {
 	Date         time.Time
 	TimeZone     string
+	AsOf         time.Time
+	Offset       int
 	Appointments []agendaAppointment
 	HasMore      bool
 	CanWrite     bool

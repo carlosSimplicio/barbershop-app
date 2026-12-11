@@ -205,10 +205,7 @@ WHERE id = sqlc.arg(user_id) AND establishment_id = sqlc.arg(establishment_id) A
 FOR SHARE;
 
 -- name: ListOperationalAgenda :many
-SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
-       professional.name AS professional_name, service.name AS service_name,
-       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version
-FROM (
+WITH day_appointments AS NOT MATERIALIZED (
     SELECT appointment.id, appointment.establishment_id, appointment.professional_id, appointment.service_id,
            appointment.client_id, appointment.starts_at, appointment.ends_at, appointment.state, appointment.schedule_version
     FROM appointments AS appointment
@@ -218,9 +215,28 @@ FROM (
       AND appointment.starts_at >= ((sqlc.arg(local_date)::date - 1)::timestamp AT TIME ZONE 'UTC')
       AND appointment.starts_at < ((sqlc.arg(local_date)::date + 2)::timestamp AT TIME ZONE 'UTC')
       AND (appointment.starts_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(local_date)::date
-    ORDER BY appointment.starts_at, appointment.id
-    LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)
+), requested_page AS MATERIALIZED (
+    -- Locate within the same filtered order used by the daily list, including tied starts.
+    SELECT COALESCE((
+        SELECT ((SELECT count(*)
+                 FROM day_appointments AS preceding
+                 WHERE (preceding.starts_at, preceding.id) < (target.starts_at, target.id))
+                / sqlc.arg(page_limit)::integer * sqlc.arg(page_limit)::integer)::integer
+        FROM day_appointments AS target
+        WHERE target.id = sqlc.narg(appointment_id)::uuid
+    ), sqlc.arg(page_offset)::integer)::integer AS page_offset
+)
+SELECT reservation.id, reservation.professional_id, reservation.service_id, client.name AS client_name,
+       professional.name AS professional_name, service.name AS service_name,
+       reservation.starts_at, reservation.ends_at, reservation.state, reservation.schedule_version,
+       requested_page.page_offset
+FROM (
+    SELECT id, establishment_id, professional_id, service_id, client_id, starts_at, ends_at, state, schedule_version
+    FROM day_appointments
+    ORDER BY starts_at, id
+    LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET (SELECT page_offset FROM requested_page)
 ) AS reservation
+CROSS JOIN requested_page
 JOIN clients AS client
   ON (client.id, client.establishment_id) = (reservation.client_id, reservation.establishment_id)
 JOIN services AS service

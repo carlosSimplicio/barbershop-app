@@ -42,6 +42,13 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 	if parameters.Limit != nil {
 		query.Limit = *parameters.Limit
 	}
+	if parameters.AppointmentId != nil {
+		if parameters.Offset != nil {
+			writeAgendaFieldError(httpContext, "offset", "conflicting_parameters", "Informe o agendamento ou o deslocamento.")
+			return
+		}
+		query.AppointmentID = uuid.NullUUID{UUID: *parameters.AppointmentId, Valid: true}
+	}
 	if parameters.Offset != nil {
 		query.Offset = *parameters.Offset
 	}
@@ -55,8 +62,8 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 		items = append(items, agendaAppointmentResponse(item))
 	}
 	httpContext.JSON(http.StatusOK, api.OperationalAgendaResponse{
-		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, Appointments: items,
-		Limit: query.Limit, Offset: query.Offset, HasMore: page.HasMore, CanWrite: page.CanWrite,
+		Date: openapiTypes.Date{Time: page.Date}, TimeZone: page.TimeZone, AsOf: page.AsOf, Appointments: items,
+		Limit: query.Limit, Offset: page.Offset, HasMore: page.HasMore, CanWrite: page.CanWrite,
 	})
 }
 

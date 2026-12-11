@@ -27,6 +27,7 @@ const appointment = {
 const agenda = {
   date,
   time_zone: timeZone,
+  as_of: `${date}T11:59:59Z`,
   appointments: [appointment],
   has_more: false,
   limit: 20,
@@ -98,7 +99,7 @@ test("exige justificativa e mantém a reserva na Agenda depois do cancelamento c
 
 test("libera o não comparecimento quando chega o início e aplica o estado confirmado", async () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date(`${date}T11:59:59Z`));
+  vi.setSystemTime(new Date(`${date}T13:00:00Z`));
   const fetcher = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(json(agenda))
@@ -135,9 +136,8 @@ test("libera o não comparecimento quando chega o início e aplica o estado conf
 });
 
 test("mantém a reserva iniciada consultável sem liberar o registro de falta em modo somente leitura", async () => {
-  vi.spyOn(Date, "now").mockReturnValue(Date.parse(appointment.ends_at));
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-    json({ ...agenda, can_write: false }),
+    json({ ...agenda, as_of: appointment.ends_at, can_write: false }),
   );
   render(<AgendaWorkspace owner={false} professionalId="professional" />);
   expect(await screen.findByText(appointment.client_name)).toBeVisible();
@@ -146,16 +146,17 @@ test("mantém a reserva iniciada consultável sem liberar o registro de falta em
   ).not.toBeInTheDocument();
 });
 
-test("reavalia a hora de início quando a janela volta ao foco", async () => {
+test("reavalia o início pelo tempo decorrido ao retomar a janela com o relógio atrasado", async () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date(`${date}T11:55:00Z`));
+  vi.setSystemTime(new Date(`${date}T10:00:00Z`));
   vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(agenda));
+  const elapsed = vi.spyOn(performance, "now").mockReturnValue(0);
   await act(async () => {
     render(<AgendaWorkspace owner={false} professionalId="professional" />);
   });
   const action = { name: /Não compareceu.*Cliente fictício/ };
   expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
-  vi.setSystemTime(new Date(`${date}T12:05:00Z`));
+  elapsed.mockReturnValue(1000);
   fireEvent.focus(window);
   expect(screen.getByRole("button", action)).toBeEnabled();
 });

@@ -49,7 +49,11 @@ const minimumTypedDate = "1000-01-01";
 
 type AgendaRead =
   | { status: "error" | "unauthorized" }
-  | { status: "success"; page: AgendaPage };
+  | {
+      status: "success";
+      page: AgendaPage;
+      clockSample?: { serverTime: number; receivedAt: number };
+    };
 
 type AgendaWorkspaceProps = {
   owner: boolean;
@@ -107,15 +111,21 @@ export function AgendaWorkspace({
   const [editor, setEditor] = useState<AgendaEditor>();
   const [readOnly, setReadOnly] = useState(false);
   const [alertsRevision, setAlertsRevision] = useState(0);
-  const [clock, setClock] = useState(Date.now);
+  const [observedAt, setObservedAt] = useState(0);
   const bookingTrigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
+  const locatedAppointmentAction = useRef<HTMLButtonElement>(null);
   const [read, setRead] = useState<{
     query: AgendaQuery;
     result: AgendaRead;
   }>();
   const current = read?.query === query ? read.result : undefined;
   const page = current?.status === "success" ? current.page : undefined;
+  const clockSample =
+    current?.status === "success" ? current.clockSample : undefined;
+  const clock = clockSample
+    ? clockSample.serverTime + Math.max(0, observedAt - clockSample.receivedAt)
+    : undefined;
   const canWrite = !!page?.can_write && !readOnly;
   const onSessionRefused = useCallback(
     (requiresPasswordChange: boolean) => {
@@ -127,33 +137,37 @@ export function AgendaWorkspace({
     },
     [query, reload, router],
   );
-  const nextScheduledStart = canWrite
-    ? page?.appointments.reduce((next, appointment) => {
-        const start = Date.parse(appointment.starts_at);
-        return appointment.state === "scheduled" && start > clock
-          ? Math.min(next, start)
-          : next;
-      }, Infinity)
-    : undefined;
+  const nextScheduledStart =
+    canWrite && clock !== undefined
+      ? page?.appointments.reduce((next, appointment) => {
+          const start = Date.parse(appointment.starts_at);
+          return appointment.state === "scheduled" && start > clock
+            ? Math.min(next, start)
+            : next;
+        }, Infinity)
+      : undefined;
 
   useEffect(() => {
     if (
+      !clockSample ||
       nextScheduledStart === undefined ||
       !Number.isFinite(nextScheduledStart)
     )
       return;
+    const elapsed = performance.now() - clockSample.receivedAt;
+    const remaining = nextScheduledStart - clockSample.serverTime - elapsed;
     const delay = Math.min(
       maximumTimerDelay,
-      Math.max(0, nextScheduledStart - Date.now()),
+      Math.max(0, Math.ceil(remaining)),
     );
-    const timeout = setTimeout(() => setClock(Date.now()), delay);
+    const timeout = setTimeout(() => setObservedAt(performance.now()), delay);
     return () => clearTimeout(timeout);
-  }, [clock, nextScheduledStart]);
+  }, [clock, clockSample, nextScheduledStart]);
 
   useEffect(() => {
-    if (!canWrite) return;
+    if (!canWrite || !clockSample) return;
     function updateClock() {
-      setClock(Date.now());
+      setObservedAt(performance.now());
     }
     function updateVisibleClock() {
       if (document.visibilityState === "visible") updateClock();
@@ -164,7 +178,7 @@ export function AgendaWorkspace({
       window.removeEventListener("focus", updateClock);
       document.removeEventListener("visibilitychange", updateVisibleClock);
     };
-  }, [canWrite]);
+  }, [canWrite, clockSample]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -197,18 +211,20 @@ export function AgendaWorkspace({
           return;
         }
         if (
+          query.offset !== undefined &&
           query.offset > FIRST_PAGE_OFFSET &&
           response.data.appointments.length === 0
         ) {
+          const offset = Math.max(
+            FIRST_PAGE_OFFSET,
+            query.offset - response.data.limit,
+          );
           setQuery((previous) =>
             previous === query
               ? {
-                  ...previous,
+                  professionalId: query.professionalId,
                   date: response.data.date,
-                  offset: Math.max(
-                    FIRST_PAGE_OFFSET,
-                    previous.offset - response.data.limit,
-                  ),
+                  offset,
                 }
               : previous,
           );
@@ -216,7 +232,18 @@ export function AgendaWorkspace({
         }
         if (!query.date) setDefaultDate(response.data.date);
         if (response.data.can_write) setReadOnly(false);
-        setRead({ query, result: { status: "success", page: response.data } });
+        const { as_of: asOf } = response.data;
+        setRead({
+          query,
+          result: {
+            status: "success",
+            page: response.data,
+            // Advance the server sample using elapsed time, independently of the device clock.
+            clockSample: asOf
+              ? { serverTime: Date.parse(asOf), receivedAt: performance.now() }
+              : undefined,
+          },
+        });
       })
       .catch(() => {
         if (!controller.signal.aborted)
@@ -224,6 +251,16 @@ export function AgendaWorkspace({
       });
     return () => controller.abort();
   }, [query, professionalId, reload, router]);
+
+  useEffect(() => {
+    if (
+      page &&
+      query.appointmentId &&
+      document.activeElement === list.current
+    ) {
+      locatedAppointmentAction.current?.focus();
+    }
+  }, [page, query.appointmentId]);
 
   if (current?.status === "unauthorized") return null;
 
@@ -249,13 +286,14 @@ export function AgendaWorkspace({
     setQuery({
       date: bookingLocalDate(new Date(appointment.starts_at), timeZone),
       professionalId: appointment.professional_id,
-      offset: FIRST_PAGE_OFFSET,
+      appointmentId: appointment.id,
     });
   }
 
   function acceptBooking(booking: AgendaBooking) {
     refreshAlerts();
-    if (!page) return;
+    if (current?.status !== "success") return;
+    const { page } = current;
     const belongsToPage =
       page.date ===
         bookingLocalDate(
@@ -270,7 +308,7 @@ export function AgendaWorkspace({
     if (!belongsToPage && !alreadyListed) return;
 
     if (page.offset !== FIRST_PAGE_OFFSET || (alreadyListed && page.has_more)) {
-      setQuery((previous) => ({ ...previous, date: page.date }));
+      selectAgendaPage(page.offset);
       return;
     }
     const retained = page.appointments.filter(
@@ -286,7 +324,7 @@ export function AgendaWorkspace({
     setRead({
       query,
       result: {
-        status: "success",
+        ...current,
         page: {
           ...page,
           appointments: ordered.slice(0, page.limit),
@@ -298,10 +336,16 @@ export function AgendaWorkspace({
 
   function refreshAgenda() {
     refreshAlerts();
-    setQuery((previous) => ({
-      ...previous,
-      date: previous.date ?? page?.date,
-    }));
+    if (page) selectAgendaPage(page.offset);
+    else setQuery((previous) => ({ ...previous }));
+  }
+
+  function selectAgendaPage(offset: number) {
+    setQuery({
+      date: query.date ?? page?.date,
+      professionalId: query.professionalId,
+      offset,
+    });
   }
 
   function acceptStateChange(appointment: AgendaAppointment) {
@@ -316,7 +360,7 @@ export function AgendaWorkspace({
       return {
         query,
         result: {
-          status: "success",
+          ...currentRead.result,
           page: {
             ...currentPage,
             appointments: currentPage.appointments.map((item) =>
@@ -353,6 +397,11 @@ export function AgendaWorkspace({
         actions={
           <div className={styles.rowActions}>
             <Button
+              ref={
+                item.id === query.appointmentId
+                  ? locatedAppointmentAction
+                  : undefined
+              }
               variant="secondary"
               aria-haspopup="dialog"
               aria-label={`Histórico de ${item.client_name}, ${formatters.time.format(start)}`}
@@ -403,7 +452,7 @@ export function AgendaWorkspace({
                 >
                   Cancelar
                 </Button>
-                {start.getTime() <= clock ? (
+                {clock !== undefined && start.getTime() <= clock ? (
                   <Button
                     variant="secondary"
                     aria-haspopup="dialog"
@@ -547,22 +596,21 @@ export function AgendaWorkspace({
                 return;
               }
               setDateDraft(undefined);
-              setQuery((previous) => ({
-                ...previous,
+              setQuery({
+                professionalId: query.professionalId,
                 date,
                 offset: FIRST_PAGE_OFFSET,
-              }));
+              });
             }}
           />
           <Button
             variant="secondary"
             onClick={() => {
               setDateDraft(undefined);
-              setQuery((previous) => ({
-                ...previous,
-                date: undefined,
+              setQuery({
+                professionalId: query.professionalId,
                 offset: FIRST_PAGE_OFFSET,
-              }));
+              });
             }}
           >
             Hoje
@@ -573,12 +621,11 @@ export function AgendaWorkspace({
             selected={selection}
             onSelect={(professional) => {
               setSelection(professional);
-              setQuery((previous) => ({
-                ...previous,
-                date: previous.date ?? page?.date,
+              setQuery({
+                date: query.date ?? page?.date,
                 professionalId: professional?.id,
                 offset: FIRST_PAGE_OFFSET,
-              }));
+              });
             }}
           />
         ) : null}
@@ -587,6 +634,13 @@ export function AgendaWorkspace({
         <Feedback title="Modo somente leitura" variant="warning">
           Você pode consultar os agendamentos. O acesso do estabelecimento está
           expirado.
+        </Feedback>
+      ) : null}
+      {page &&
+      query.appointmentId &&
+      !page.appointments.some((item) => item.id === query.appointmentId) ? (
+        <Feedback title="Agendamento fora desta lista" variant="warning">
+          Confira a data e o profissional selecionados.
         </Feedback>
       ) : null}
       <RecordListPanel
@@ -609,13 +663,7 @@ export function AgendaWorkspace({
         getKey={(item) => item.id}
         renderItem={appointmentRow}
         onRefresh={refreshAgenda}
-        onPageChange={(offset) =>
-          setQuery((previous) => ({
-            ...previous,
-            date: previous.date ?? page?.date,
-            offset,
-          }))
-        }
+        onPageChange={selectAgendaPage}
       />
     </OwnerPanelPage>
   );

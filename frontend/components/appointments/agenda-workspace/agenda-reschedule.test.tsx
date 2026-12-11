@@ -274,6 +274,7 @@ function error(code: string, status: number) {
 function agenda(appointments: (typeof appointment)[]) {
   return {
     date,
+    as_of: `${date}T00:00:00Z`,
     time_zone: timeZone,
     appointments,
     limit: 20,
