@@ -1,6 +1,9 @@
 package professionals
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCommissionRuleValidatesUnitsAndLimits(t *testing.T) {
 	negative, zero, rate, maxRate, excessiveRate := int64(-1), int64(0), int64(1250), int64(10_000), int64(10_001)
@@ -31,6 +34,43 @@ func TestCommissionRuleValidatesUnitsAndLimits(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := test.rule.Valid(); got != test.valid {
 				t.Fatalf("Valid() = %t, want %t", got, test.valid)
+			}
+		})
+	}
+}
+
+func TestCommissionForChargedAmount(t *testing.T) {
+	percentage := func(rate int64) CommissionRule {
+		return CommissionRule{Type: CommissionPercentage, RateBasisPoints: &rate}
+	}
+	fixed := func(amount int64) CommissionRule {
+		return CommissionRule{Type: CommissionFixed, AmountCents: &amount}
+	}
+	for _, test := range []struct {
+		name    string
+		rule    CommissionRule
+		charged int32
+		want    int32
+	}{
+		{"below half a cent rounds down", percentage(4_999), 1, 0},
+		{"exactly half a cent rounds up", percentage(5_000), 1, 1},
+		{"above half a cent rounds up", percentage(5_001), 1, 1},
+		{"half cent above a whole amount rounds up", percentage(1_250), 1_020, 128},
+		{"exact percentage", percentage(1_250), 4_000, 500},
+		{"zero percent", percentage(0), 4_000, 0},
+		{"one hundred percent", percentage(MaxCommissionRateBasisPoints), 4_000, 4_000},
+		{"percentage of a free service", percentage(MaxCommissionRateBasisPoints), 0, 0},
+		{"fixed below the charged amount", fixed(2_500), 4_000, 2_500},
+		{"fixed equal to the charged amount", fixed(4_000), 4_000, 4_000},
+		{"fixed above the charged amount", fixed(4_001), 4_000, 4_000},
+		{"zero fixed amount", fixed(0), 4_000, 0},
+		{"fixed amount on a free service", fixed(2_500), 0, 0},
+		{"largest percentage and amount", percentage(MaxCommissionRateBasisPoints), math.MaxInt32, math.MaxInt32},
+		{"largest fixed amount", fixed(MaxCommissionAmountCents), math.MaxInt32, math.MaxInt32},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := test.rule.CommissionFor(test.charged); got != test.want {
+				t.Fatalf("CommissionFor(%d) = %d, want %d", test.charged, got, test.want)
 			}
 		})
 	}
