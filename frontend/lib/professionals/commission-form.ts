@@ -1,5 +1,9 @@
 import { formatOfferingPrice } from "@/lib/catalog/money";
-import type { CommissionRule, DefaultCommission } from "./commission-api";
+import type {
+  CommissionRule,
+  DefaultCommission,
+  ServiceCommission,
+} from "./commission-api";
 
 type CommissionType = CommissionRule["type"];
 export type CommissionDraft = { type: CommissionType; value: string };
@@ -83,4 +87,22 @@ export function isDefaultCommission(
   return (
     typeof record.can_write === "boolean" && isCommissionRule(record.commission)
   );
+}
+
+export function isServiceCommission(
+  value: unknown,
+): value is ServiceCommission {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Partial<ServiceCommission>;
+  return (
+    typeof record.can_write === "boolean" &&
+    (record.commission === null || isCommissionRule(record.commission)) &&
+    isCommissionRule(record.default_commission)
+  );
+}
+
+export function formatCommissionRule(rule: CommissionRule) {
+  return rule.type === "percentage"
+    ? `${formatDecimal(rule.rate_basis_points)}%`
+    : formatOfferingPrice(rule.amount_cents);
 }

@@ -338,7 +338,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Definir um único vínculo pela API idempotente, com CSRF, escrita central, inativos, chave JSON exata, preservação do par e datas de transição ordenadas sob concorrência, sem nova versão da linha em repetições do estado.
 - [x] Consultar os vínculos por profissional em modal própria no painel, com paginação, cancelamento, preservação do rascunho e foco.
 - [x] Associar explicitamente serviços oferecidos por cada profissional pelo painel, salvando um vínculo por ação, inclusive inativos, com direitos compartilhados e nova tentativa explícita.
-- [ ] Permitir comissão específica por associação profissional-serviço sem alterar preço ou duração do serviço.
+- [x] Permitir comissão específica por associação profissional-serviço sem alterar preço ou duração do serviço.
 - [ ] Exibir quantidade de agendamentos futuros afetados antes da desativação.
 - [x] Preservar perfil, identidade, e-mail e hash existentes após desativação, sem exclusão física.
 - [x] Preservar vínculos profissional-serviço após desativação/reativação de seus cadastros.
@@ -487,10 +487,11 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 17. Comissões
 
-- [ ] Suportar comissão padrão percentual ou fixa por profissional.
-- [ ] Suportar regra específica por profissional e serviço, com precedência sobre a padrão.
-- [ ] Validar percentual entre 0% e 100%.
-- [ ] Validar valor fixo não negativo e não superior ao valor do atendimento.
+- [x] Suportar comissão padrão percentual ou fixa por profissional.
+- [x] Suportar regra específica por profissional e serviço, com precedência sobre a padrão.
+- [x] Validar percentual entre 0% e 100%.
+- [x] Validar valor fixo em centavos inteiros a partir de zero na configuração.
+- [ ] Limitar a comissão fixa ao valor efetivamente cobrado pelo atendimento no lançamento.
 - [ ] Calcular percentual sobre o valor efetivamente cobrado.
 - [ ] Arredondar para centavos pela regra de metade para cima.
 - [ ] Criar snapshot do tipo, regra e valor de comissão aplicados na conclusão.
