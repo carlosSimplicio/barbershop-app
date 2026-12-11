@@ -30,6 +30,7 @@ export const agendaPaymentMethods = {
 } satisfies Record<AgendaPaymentMethod, string>;
 
 export const maximumTimerDelay = 2 ** 31 - 1;
+const maximumAgendaAmountCents = 2 ** 31 - 1;
 
 export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
   if (
@@ -90,9 +91,23 @@ export function isAgendaAppointment(
     ].every((field) => typeof field === "string" && field.length > 0) &&
     typeof value.state === "string" &&
     Object.hasOwn(agendaStates, value.state) &&
-    (value.price_cents === undefined || isAgendaAmount(value.price_cents)) &&
-    (value.completion === undefined || isAgendaCompletion(value.completion)) &&
+    hasValidAgendaFinancialDetails(value) &&
     isBookingSlot(value)
+  );
+}
+
+function hasValidAgendaFinancialDetails({
+  price_cents: priceCents,
+  state,
+  completion,
+}: Record<string, unknown>): boolean {
+  // Older agenda responses omit both the price and the financial record.
+  if (priceCents === undefined) return completion === undefined;
+  if (!isAgendaAmount(priceCents)) return false;
+  if (state !== "completed") return completion === undefined;
+  return (
+    isAgendaCompletion(completion) &&
+    completion.charged_amount_cents === priceCents
   );
 }
 
@@ -101,14 +116,21 @@ function isAgendaCompletion(value: unknown): value is AgendaCompletion {
     isRecord(value) &&
     isAgendaAmount(value.charged_amount_cents) &&
     isAgendaAmount(value.commission_amount_cents) &&
-    (value.payment_method === undefined ||
-      isAgendaPaymentMethod(value.payment_method)) &&
+    value.commission_amount_cents <= value.charged_amount_cents &&
+    (value.charged_amount_cents > 0
+      ? isAgendaPaymentMethod(value.payment_method)
+      : value.payment_method === undefined) &&
     isBookingInstant(value.completed_at)
   );
 }
 
 function isAgendaAmount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= maximumAgendaAmountCents
+  );
 }
 
 export function isAgendaPaymentMethod(

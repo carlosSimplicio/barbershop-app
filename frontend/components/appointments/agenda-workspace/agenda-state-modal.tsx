@@ -208,17 +208,21 @@ export function AgendaStateModal({
         setOutcome("stale");
         return;
       }
+      const appointment =
+        result.state === "success" ? result.data?.appointment : undefined;
       if (
-        result.state === "success" &&
         result.status === 200 &&
-        isAgendaAppointment(result.data?.appointment) &&
-        result.data.appointment.id === origin.id &&
-        result.data.appointment.state ===
-          (correction ? target : details.expectedState)
+        isAgendaAppointment(appointment) &&
+        appointment.id === origin.id &&
+        appointment.state === (correction ? target : details.expectedState) &&
+        (action !== "completion" ||
+          (appointment.completion &&
+            appointment.completion.charged_amount_cents === priceCents &&
+            appointment.completion.payment_method === payment))
       ) {
         setOutcome("confirmed");
         setReason("");
-        onConfirmed(result.data.appointment);
+        onConfirmed(appointment);
         return;
       }
       setOutcome("error");
