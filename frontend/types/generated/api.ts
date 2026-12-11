@@ -598,7 +598,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Corrige um cancelamento ou falta pelo proprietário */
+        /** Corrige o estado final de um agendamento pelo proprietário */
         post: operations["postOperationalStateCorrection"];
         delete?: never;
         options?: never;
@@ -1556,11 +1556,14 @@ export interface components {
             /** Format: int32 */
             duration_minutes: number;
         };
+        /** @description Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro. */
         OperationalStateCorrectionInput: {
             /** @description Versão exibida da reserva. */
             version: string;
             /** @enum {string} */
-            target_state: "scheduled" | "canceled" | "no_show";
+            target_state: "scheduled" | "completed" | "canceled" | "no_show";
+            charged_amount_cents?: components["schemas"]["OperationalChargedAmount"];
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
             /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
             reason: string;
         };

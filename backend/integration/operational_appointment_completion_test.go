@@ -115,8 +115,8 @@ func TestOperationalCompletionRecordsPaymentRevenueAndCommissionTogether(t *test
 	assertScheduleError(t, professional.request(t, http.MethodPost, path, completionInput("1", "pix")), http.StatusConflict, "appointment_changed")
 
 	correction := operationalCorrectionPath(fixture.appointmentID)
-	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, correction, correctionInput("1", "canceled")), http.StatusConflict, "appointment_changed")
-	assertStatus(t, fixture.owner.request(t, http.MethodPost, correction, correctionInput("1", "completed")), http.StatusBadRequest)
+	assertScheduleError(t, professional.request(t, http.MethodPost, correction, correctionInput("1", "canceled")), http.StatusForbidden, "forbidden")
+	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, correction, correctionInput("1", "scheduled")), http.StatusConflict, "slot_unavailable")
 	assertBlockImpactAppointment(t, fixture.appointmentID, "completed", 1)
 	assertServiceRecordCount(t, fixture.appointmentID, 1)
 

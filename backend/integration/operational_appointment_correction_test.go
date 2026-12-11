@@ -74,7 +74,7 @@ func TestOperationalCorrectionEnforcesStateTimeAndReason(t *testing.T) {
 	path := operationalCorrectionPath(fixture.appointmentID)
 	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, path, correctionInput("0", "canceled")), http.StatusConflict, "appointment_changed")
 	assertStatus(t, fixture.cancel(t), http.StatusNoContent)
-	assertStatus(t, fixture.owner.request(t, http.MethodPost, path, correctionInput("0", "completed")), http.StatusBadRequest)
+	assertScheduleError(t, fixture.owner.request(t, http.MethodPost, path, completedCorrectionInput("0", "pix")), http.StatusConflict, "appointment_not_started")
 	blankReason := correctionInput("0", "no_show")
 	blankReason["reason"] = "   "
 	assertStatus(t, fixture.owner.request(t, http.MethodPost, path, blankReason), http.StatusBadRequest)
@@ -139,6 +139,14 @@ func TestOperationalCorrectionAndNewBookingCompeteForTheOriginalInterval(t *test
 
 func operationalCorrectionPath(id uuid.UUID) string {
 	return operationalBookingPath + "/" + id.String() + "/state-correction"
+}
+
+func completedCorrectionInput(version, method string) map[string]string {
+	input := correctionInput(version, "completed")
+	if method != "" {
+		input["payment_method"] = method
+	}
+	return input
 }
 
 func correctionInput(version, target string) map[string]string {

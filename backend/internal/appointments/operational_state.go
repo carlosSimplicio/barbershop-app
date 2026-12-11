@@ -24,6 +24,8 @@ type agendaStateChange struct {
 	Correction         bool
 }
 
+var agendaCorrectionTargets = []string{"scheduled", "completed", "canceled", "no_show"}
+
 var errAgendaAppointmentNotStarted = errors.New("appointment has not started")
 
 func (service *AgendaService) cancel(ctx context.Context, principal auth.Principal, reference agendaAppointmentReference, justification string) (agendaBookingConfirmation, error) {
@@ -131,6 +133,17 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		return errReschedulingVersionChanged
 	}
 	if reservation.State == change.State {
+		if change.State != "completed" {
+			return nil
+		}
+		// Only the dedicated correction may change an existing receipt.
+		matches, err := completionMatchesReceipt(ctx, queries, tenant, reservation.ID, charged, change.PaymentMethod)
+		if err != nil {
+			return err
+		}
+		if !matches {
+			return errReschedulingVersionChanged
+		}
 		return nil
 	}
 	at := now()
@@ -164,6 +177,12 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 	if written != 1 {
 		return errReschedulingVersionChanged
 	}
+	if reservation.State == "completed" {
+		// The record may already have been voided on its own, which keeps the original void details.
+		if _, err := voidCurrentServiceRecord(ctx, queries, tenant, actor, reservation.ID, reason.String, at); err != nil {
+			return err
+		}
+	}
 	if change.State == "completed" {
 		return recordAgendaCompletion(ctx, queries, tenant, actor, reservation, charged, change.PaymentMethod, at)
 	}
@@ -175,14 +194,14 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 
 func canChangeFrom(state string, correction bool) bool {
 	if correction {
-		return state == "canceled" || state == "no_show"
+		return state == "canceled" || state == "no_show" || state == "completed"
 	}
 	return state == "scheduled"
 }
 
 func validateAgendaRestoration(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, target lockedAgendaWriteTarget, at time.Time) error {
 	reservation := target.reservation
-	if !reservation.StartsAt.Time.After(at) || !target.destination.Active {
+	if reservation.State == "completed" || !reservation.StartsAt.Time.After(at) || !target.destination.Active {
 		return ErrSlotUnavailable
 	}
 	_, err := queries.LockPublicBookingPair(ctx, db.LockPublicBookingPairParams{

@@ -1740,7 +1740,7 @@ paths:
   /appointments/{appointment_id}/state-correction:
     post:
       operationId: postOperationalStateCorrection
-      summary: Corrige um cancelamento ou falta pelo proprietário
+      summary: Corrige o estado final de um agendamento pelo proprietário
       tags: [appointments]
       security:
         - accessCookie: []
@@ -3923,13 +3923,18 @@ components:
       type: object
       additionalProperties: false
       required: [version, target_state, reason]
+      description: Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro.
       properties:
         version:
           type: string
           description: Versão exibida da reserva.
         target_state:
           type: string
-          enum: [scheduled, canceled, no_show]
+          enum: [scheduled, completed, canceled, no_show]
+        charged_amount_cents:
+          $ref: "#/components/schemas/OperationalChargedAmount"
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
         reason:
           type: string
           minLength: 1

@@ -10,6 +10,7 @@ import (
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/professionals"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -93,10 +94,14 @@ func recordAgendaCompletion(ctx context.Context, queries *db.Queries, tenant, ac
 	return nil
 }
 
+// completionMatchesReceipt is false when the appointment has no current record.
 func completionMatchesReceipt(ctx context.Context, queries *db.Queries, tenant, appointment pgtype.UUID, charged int32, method string) (bool, error) {
 	recorded, err := queries.GetCurrentServiceRecord(ctx, db.GetCurrentServiceRecordParams{
 		EstablishmentID: tenant, AppointmentID: appointment,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("read recorded completion: %w", err)
 	}

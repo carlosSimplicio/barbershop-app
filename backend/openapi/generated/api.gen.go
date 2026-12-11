@@ -230,6 +230,7 @@ func (e OperationalAgendaStateHistoryKind) Valid() bool {
 // Defines values for OperationalStateCorrectionInputTargetState.
 const (
 	OperationalStateCorrectionInputTargetStateCanceled  OperationalStateCorrectionInputTargetState = "canceled"
+	OperationalStateCorrectionInputTargetStateCompleted OperationalStateCorrectionInputTargetState = "completed"
 	OperationalStateCorrectionInputTargetStateNoShow    OperationalStateCorrectionInputTargetState = "no_show"
 	OperationalStateCorrectionInputTargetStateScheduled OperationalStateCorrectionInputTargetState = "scheduled"
 )
@@ -238,6 +239,8 @@ const (
 func (e OperationalStateCorrectionInputTargetState) Valid() bool {
 	switch e {
 	case OperationalStateCorrectionInputTargetStateCanceled:
+		return true
+	case OperationalStateCorrectionInputTargetStateCompleted:
 		return true
 	case OperationalStateCorrectionInputTargetStateNoShow:
 		return true
@@ -914,8 +917,14 @@ type OperationalReschedulingInput struct {
 	Version        string             `json:"version"`
 }
 
-// OperationalStateCorrectionInput defines model for OperationalStateCorrectionInput.
+// OperationalStateCorrectionInput Valor e forma de pagamento são aceitos somente para o destino completed, com as regras da conclusão. Retirar a reserva de completed anula seu registro financeiro.
 type OperationalStateCorrectionInput struct {
+	// ChargedAmountCents Valor cobrado em centavos, informado somente pelo proprietário. O profissional recebe 403. O preço registrado na reserva não muda.
+	ChargedAmountCents *OperationalChargedAmount `json:"charged_amount_cents,omitempty"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+
 	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
 	Reason      string                                     `json:"reason"`
 	TargetState OperationalStateCorrectionInputTargetState `json:"target_state"`
@@ -1929,7 +1938,7 @@ type ServerInterface interface {
 	// PostOperationalRescheduling Reagenda uma reserva pelo painel
 	// (POST /appointments/{appointment_id}/reschedule)
 	PostOperationalRescheduling(c *gin.Context, appointmentId openapi_types.UUID)
-	// PostOperationalStateCorrection Corrige um cancelamento ou falta pelo proprietário
+	// PostOperationalStateCorrection Corrige o estado final de um agendamento pelo proprietário
 	// (POST /appointments/{appointment_id}/state-correction)
 	PostOperationalStateCorrection(c *gin.Context, appointmentId openapi_types.UUID)
 	// PostAuthEmailConfirmation Solicita confirmação do e-mail do proprietário

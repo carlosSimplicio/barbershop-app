@@ -96,14 +96,23 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 	if !ok {
 		return
 	}
-	fields, reference, err := readAgendaStateFields(httpContext, id, 3)
+	fields, reference, err := readAgendaStateFields(httpContext, id, 3, "payment_method", "charged_amount_cents")
 	if err != nil {
 		writeAppointmentRequestError(httpContext, err)
 		return
 	}
 	var state string
-	if json.Unmarshal(fields["target_state"], &state) != nil || (state != "scheduled" && state != "canceled" && state != "no_show") {
+	if json.Unmarshal(fields["target_state"], &state) != nil || !slices.Contains(agendaCorrectionTargets, state) {
 		writeAgendaFieldError(httpContext, "target_state", "invalid_state", "Selecione um estado disponível para correção.")
+		return
+	}
+	method, charged, err := readAgendaReceipt(fields)
+	if err != nil {
+		writeAgendaError(httpContext, err)
+		return
+	}
+	if state != "completed" && (method != "" || charged != nil) {
+		writeAppointmentRequestError(httpContext, errInvalidAppointmentRequest)
 		return
 	}
 	reason, err := NormalizeCancellationReason(readAgendaStateText(fields["reason"]))
@@ -113,6 +122,7 @@ func (handler *AgendaHandler) PostStateCorrection(httpContext *gin.Context, id u
 	}
 	result, err := handler.service.changeState(httpContext.Request.Context(), principal, agendaStateChange{
 		Reference: reference, State: state, Reason: &reason, Correction: true,
+		PaymentMethod: method, ChargedAmountCents: charged,
 	})
 	if err != nil {
 		writeAgendaError(httpContext, err)
