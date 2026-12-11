@@ -8,7 +8,13 @@ import {
   isBookingSlot,
   isRecord,
 } from "@/lib/establishment/public-booking";
-import type { AgendaAppointment, AgendaPage, AgendaQuery } from "./agenda-api";
+import type {
+  AgendaAppointment,
+  AgendaCompletion,
+  AgendaPage,
+  AgendaPaymentMethod,
+  AgendaQuery,
+} from "./agenda-api";
 
 export const agendaStates = {
   scheduled: "Agendado",
@@ -17,7 +23,14 @@ export const agendaStates = {
   no_show: "Não compareceu",
 } satisfies Record<AgendaAppointment["state"], string>;
 
+export const agendaPaymentMethods = {
+  pix: "Pix",
+  card: "Cartão",
+  cash: "Dinheiro",
+} satisfies Record<AgendaPaymentMethod, string>;
+
 export const maximumTimerDelay = 2 ** 31 - 1;
+const maximumAgendaAmountCents = 2 ** 31 - 1;
 
 export function isAgendaPage(page: AgendaPage, query: AgendaQuery): boolean {
   if (
@@ -78,7 +91,53 @@ export function isAgendaAppointment(
     ].every((field) => typeof field === "string" && field.length > 0) &&
     typeof value.state === "string" &&
     Object.hasOwn(agendaStates, value.state) &&
+    hasValidAgendaFinancialDetails(value) &&
     isBookingSlot(value)
+  );
+}
+
+function hasValidAgendaFinancialDetails({
+  price_cents: priceCents,
+  state,
+  completion,
+}: Record<string, unknown>): boolean {
+  // Older agenda responses omit both the price and the financial record.
+  if (priceCents === undefined) return completion === undefined;
+  if (!isAgendaAmount(priceCents)) return false;
+  if (state !== "completed") return completion === undefined;
+  return (
+    isAgendaCompletion(completion) &&
+    completion.charged_amount_cents === priceCents
+  );
+}
+
+function isAgendaCompletion(value: unknown): value is AgendaCompletion {
+  return (
+    isRecord(value) &&
+    isAgendaAmount(value.charged_amount_cents) &&
+    isAgendaAmount(value.commission_amount_cents) &&
+    value.commission_amount_cents <= value.charged_amount_cents &&
+    (value.charged_amount_cents > 0
+      ? isAgendaPaymentMethod(value.payment_method)
+      : value.payment_method === undefined) &&
+    isBookingInstant(value.completed_at)
+  );
+}
+
+function isAgendaAmount(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= maximumAgendaAmountCents
+  );
+}
+
+export function isAgendaPaymentMethod(
+  value: unknown,
+): value is AgendaPaymentMethod {
+  return (
+    typeof value === "string" && Object.hasOwn(agendaPaymentMethods, value)
   );
 }
 

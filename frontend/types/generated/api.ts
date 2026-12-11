@@ -521,6 +521,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{appointment_id}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Conclui um atendimento e registra pagamento, receita e comissão */
+        post: operations["postOperationalCompletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/{appointment_id}/no-show": {
         parameters: {
             query?: never;
@@ -1517,6 +1534,12 @@ export interface components {
             /** @description Versão exibida da reserva. */
             version: string;
         };
+        /** @description A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor. */
+        OperationalCompletionInput: {
+            /** @description Versão exibida da reserva. */
+            version: string;
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+        };
         OperationalCancellationInput: {
             /** @description Versão exibida da reserva. */
             version: string;
@@ -1591,6 +1614,36 @@ export interface components {
             state: "scheduled" | "completed" | "canceled" | "no_show";
             /** @description Versão opaca da reserva exibida. */
             version: string;
+            /**
+             * Format: int32
+             * @description Preço em centavos registrado na reserva.
+             */
+            price_cents: number;
+            completion?: components["schemas"]["OperationalAgendaCompletion"];
+        };
+        /**
+         * @description Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+         * @enum {string}
+         */
+        OperationalAgendaPaymentMethod: "pix" | "card" | "cash";
+        /** @description Dados financeiros do atendimento, presentes somente em reservas concluídas. */
+        OperationalAgendaCompletion: {
+            /**
+             * Format: int32
+             * @description Valor cobrado em centavos.
+             */
+            charged_amount_cents: number;
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /**
+             * Format: int32
+             * @description Comissão calculada em centavos com a regra vigente na conclusão.
+             */
+            commission_amount_cents: number;
+            /**
+             * Format: date-time
+             * @description Instante UTC da conclusão.
+             */
+            completed_at: string;
         };
         PublicAppointmentLookupResponse: {
             /** @description Identificador IANA do fuso do estabelecimento. */
@@ -3270,6 +3323,64 @@ export interface operations {
                 };
             };
             /** @description A reserva mudou ou já está em estado final. Código appointment_changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postOperationalCompletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalCompletionInput"];
+            };
+        };
+        responses: {
+            /** @description Atendimento concluído ou recuperado pela mesma tentativa */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalBookingConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Reserva ausente ou fora do escopo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A reserva mudou, já está em estado final (appointment_changed) ou ainda não iniciou (appointment_not_started). */
             409: {
                 headers: {
                     [name: string]: unknown;

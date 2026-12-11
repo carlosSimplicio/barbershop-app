@@ -23,6 +23,7 @@ const appointment = {
   ends_at: `${date}T12:30:00Z`,
   state: "scheduled",
   version: "1",
+  price_cents: 1200,
 };
 const agenda = {
   date,
@@ -133,6 +134,320 @@ test("libera o não comparecimento quando chega o início e aplica o estado conf
   fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
   expect(screen.getByText("Não compareceu")).toBeVisible();
   expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
+});
+
+const startedAgenda = { ...agenda, as_of: appointment.starts_at };
+const completeAction = { name: /Concluir atendimento de Cliente fictício/ };
+
+async function openCompletion() {
+  fireEvent.click(await screen.findByRole("button", completeAction));
+  return within(screen.getByRole("dialog", { name: "Concluir atendimento" }));
+}
+
+function completedBooking(
+  priceCents: number,
+  payment?: { payment_method: string },
+) {
+  return {
+    appointment: {
+      ...appointment,
+      price_cents: priceCents,
+      state: "completed",
+      version: "2",
+      completion: {
+        charged_amount_cents: priceCents,
+        ...payment,
+        commission_amount_cents: 0,
+        completed_at: `${date}T12:00:00Z`,
+      },
+    },
+    time_zone: timeZone,
+    terms: { price_cents: priceCents, duration_minutes: 30 },
+  };
+}
+
+function refusal(code: string) {
+  return { code, message: "Recusa.", request_id: "test" };
+}
+
+test("conclui um atendimento pago e preserva a forma escolhida após uma falha", async () => {
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(startedAgenda))
+    .mockResolvedValueOnce(json(refusal("internal_error"), 503))
+    .mockResolvedValueOnce(
+      json(completedBooking(1200, { payment_method: "card" })),
+    );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  const modal = await openCompletion();
+  expect(modal.getByText(/R\$\s12,00/)).toBeVisible();
+  const submit = modal.getByRole("button", { name: "Confirmar" });
+  const payment = modal.getByLabelText("Forma de pagamento");
+  expect(payment).toHaveValue("");
+  expect(submit).toBeDisabled();
+  fireEvent.change(payment, { target: { value: "card" } });
+  fireEvent.click(submit);
+  expect(
+    await modal.findByText("Não foi possível concluir o atendimento."),
+  ).toBeVisible();
+  expect(payment).toHaveValue("card");
+  fireEvent.click(submit);
+  expect(await modal.findByText("Atendimento concluído")).toBeVisible();
+  const attempts = fetcher.mock.calls.filter(([url]) =>
+    String(url).endsWith("/appointment/completion"),
+  );
+  expect(attempts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+    { version: "1", payment_method: "card" },
+    { version: "1", payment_method: "card" },
+  ]);
+  fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
+  expect(screen.getByText("Concluído")).toBeVisible();
+  expect(screen.getByText(/R\$\s12,00 · Cartão/)).toBeVisible();
+  expect(screen.getByText(/Comissão: R\$\s0,00/)).toBeVisible();
+  expect(screen.queryByRole("button", completeAction)).not.toBeInTheDocument();
+});
+
+test("conclui um atendimento gratuito sem pedir forma de pagamento", async () => {
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      json({
+        ...startedAgenda,
+        appointments: [{ ...appointment, price_cents: 0 }],
+      }),
+    )
+    .mockResolvedValueOnce(json(completedBooking(0)));
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  const modal = await openCompletion();
+  expect(modal.getByText(/Atendimento gratuito/)).toBeVisible();
+  expect(modal.queryByLabelText("Forma de pagamento")).not.toBeInTheDocument();
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  expect(await modal.findByText("Atendimento concluído")).toBeVisible();
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "/api/v1/appointments/appointment/completion",
+    expect.objectContaining({ method: "POST", body: '{"version":"1"}' }),
+  );
+});
+
+test.each([
+  { scenario: "sem registro financeiro", priceCents: 1200 },
+  { scenario: "com outro valor", priceCents: 1300, paymentMethod: "pix" },
+  {
+    scenario: "com outra forma de pagamento",
+    priceCents: 1200,
+    paymentMethod: "card",
+  },
+])(
+  "recusa uma confirmação de conclusão $scenario",
+  async ({ priceCents, paymentMethod }) => {
+    const booking = completedBooking(
+      priceCents,
+      paymentMethod ? { payment_method: paymentMethod } : undefined,
+    );
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json(startedAgenda))
+      .mockResolvedValueOnce(
+        json({
+          ...booking,
+          appointment: {
+            ...booking.appointment,
+            completion: paymentMethod
+              ? booking.appointment.completion
+              : undefined,
+          },
+        }),
+      );
+    render(<AgendaWorkspace owner={false} professionalId="professional" />);
+    const modal = await openCompletion();
+    const payment = modal.getByLabelText("Forma de pagamento");
+    fireEvent.change(payment, { target: { value: "pix" } });
+    fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+    expect(
+      await modal.findByText("Não foi possível concluir o atendimento."),
+    ).toBeVisible();
+    expect(payment).toHaveValue("pix");
+    expect(screen.getByText("Agendado")).toBeVisible();
+  },
+);
+
+test("libera a conclusão somente a partir do início", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(agenda));
+  await act(async () => {
+    render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  });
+  expect(screen.getByText(appointment.client_name)).toBeVisible();
+  expect(screen.queryByRole("button", completeAction)).not.toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByRole("button", completeAction)).toBeEnabled();
+});
+
+test("orienta a atualizar a Agenda quando a reserva muda antes da conclusão", async () => {
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(startedAgenda))
+    .mockResolvedValueOnce(json(refusal("appointment_changed"), 409))
+    .mockResolvedValueOnce(
+      json({
+        ...startedAgenda,
+        appointments: [{ ...appointment, state: "canceled", version: "2" }],
+      }),
+    );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  const modal = await openCompletion();
+  fireEvent.change(modal.getByLabelText("Forma de pagamento"), {
+    target: { value: "pix" },
+  });
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  expect(await modal.findByText("O agendamento mudou.")).toBeVisible();
+  expect(modal.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  fireEvent.click(modal.getByRole("button", { name: "Atualizar agenda" }));
+  expect(await screen.findByText("Cancelado")).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+test("bloqueia a conclusão quando o acesso expira durante o envio", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(startedAgenda))
+    .mockResolvedValueOnce(json(refusal("read_only"), 403));
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  const modal = await openCompletion();
+  fireEvent.change(modal.getByLabelText("Forma de pagamento"), {
+    target: { value: "cash" },
+  });
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  expect(await modal.findByText("Modo somente leitura")).toBeVisible();
+  expect(modal.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  fireEvent.click(modal.getByRole("button", { name: "Voltar" }));
+  expect(screen.queryByRole("button", completeAction)).not.toBeInTheDocument();
+});
+
+test("mantém a lista e não oferece conclusão quando a API anterior omite o preço", async () => {
+  const legacy: Partial<typeof appointment> = { ...appointment };
+  delete legacy.price_cents;
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({
+      ...startedAgenda,
+      appointments: [
+        legacy,
+        { ...legacy, id: "legacy-completed", state: "completed" },
+      ],
+    }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(
+    await screen.findByRole("button", { name: /Não compareceu/ }),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", completeAction)).not.toBeInTheDocument();
+  expect(screen.getByText("Concluído")).toBeVisible();
+});
+
+const completedAppointment = {
+  ...appointment,
+  price_cents: 4590,
+  state: "completed",
+  version: "2",
+  completion: {
+    charged_amount_cents: 4590,
+    payment_method: "cash",
+    commission_amount_cents: 1148,
+    completed_at: `${date}T12:30:00Z`,
+  },
+};
+
+test.each([
+  { role: "proprietário", owner: true, canWrite: true },
+  { role: "profissional", owner: false, canWrite: true },
+  {
+    role: "profissional em modo somente leitura",
+    owner: false,
+    canWrite: false,
+  },
+])(
+  "mostra valor, pagamento e comissão da reserva concluída ao $role",
+  async ({ owner, canWrite }) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).startsWith("/api/v1/appointments?")
+        ? json({
+            ...startedAgenda,
+            can_write: canWrite,
+            appointments: [
+              completedAppointment,
+              { ...appointment, id: "scheduled", client_name: "Outro cliente" },
+            ],
+          })
+        : json(refusal("internal_error"), 503),
+    );
+    render(
+      <AgendaWorkspace
+        owner={owner}
+        professionalId={owner ? undefined : "professional"}
+      />,
+    );
+    expect(await screen.findByText(/R\$\s45,90 · Dinheiro/)).toBeVisible();
+    expect(screen.getByText(/Comissão: R\$\s11,48/)).toBeVisible();
+    // Only the completed reservation shows financial data.
+    expect(screen.getAllByText(/R\$/)).toHaveLength(2);
+    expect(
+      screen
+        .getAllByRole("button", { name: /Cliente fictício/ })
+        .map((button) => button.textContent),
+    ).toEqual(["Histórico"]);
+  },
+);
+
+test("mostra valores zerados sem forma de pagamento no atendimento gratuito", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({
+      ...startedAgenda,
+      appointments: [completedBooking(0).appointment],
+    }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(await screen.findByText(/^Valor: R\$\s0,00$/)).toBeVisible();
+  expect(screen.getByText(/^Comissão: R\$\s0,00$/)).toBeVisible();
+  expect(screen.queryByText(/Pix|Cartão|Dinheiro/)).not.toBeInTheDocument();
+});
+
+test.each([
+  { charged_amount_cents: 10.5 },
+  { charged_amount_cents: 4500 },
+  { commission_amount_cents: -1 },
+  { commission_amount_cents: 4591 },
+  { payment_method: undefined },
+  { payment_method: "check" },
+  { completed_at: "ontem" },
+])("recusa dados financeiros fora do contrato: %o", async (invalid) => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({
+      ...startedAgenda,
+      appointments: [
+        {
+          ...completedAppointment,
+          completion: { ...completedAppointment.completion, ...invalid },
+        },
+      ],
+    }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(
+    await screen.findByRole("button", { name: "Tentar novamente" }),
+  ).toBeVisible();
+  expect(screen.queryByText("Cliente fictício")).not.toBeInTheDocument();
+});
+
+test.each([
+  { ...completedAppointment, state: "scheduled" },
+  { ...completedAppointment, completion: undefined },
+  completedBooking(0, { payment_method: "pix" }).appointment,
+])("recusa reserva com conclusão inconsistente: %o", async (item) => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    json({ ...startedAgenda, appointments: [item] }),
+  );
+  render(<AgendaWorkspace owner={false} professionalId="professional" />);
+  expect(
+    await screen.findByRole("button", { name: "Tentar novamente" }),
+  ).toBeVisible();
 });
 
 test("mantém a reserva iniciada consultável sem liberar o registro de falta em modo somente leitura", async () => {

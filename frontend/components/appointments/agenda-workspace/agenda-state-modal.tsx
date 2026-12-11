@@ -14,20 +14,26 @@ import {
 import { useMutationRequest } from "@/lib/api/use-mutation-request/use-mutation-request";
 import {
   cancelAgendaBooking,
+  completeAgendaBooking,
   correctAgendaState,
   markAgendaNoShow,
   type AgendaAppointment,
+  type AgendaPaymentMethod,
   type AgendaStateCorrectionInput,
 } from "@/lib/appointments/agenda-api";
 import {
+  agendaPaymentMethods,
   agendaStates,
   agendaTimeFormatters,
   isAgendaAppointment,
+  isAgendaPaymentMethod,
 } from "@/lib/appointments/agenda-display";
+import { formatOfferingPrice } from "@/lib/catalog/money";
 
 import styles from "./agenda-workspace.module.css";
 
-export type AgendaStateAction = "cancellation" | "no-show" | "state-correction";
+export type AgendaStateAction =
+  "cancellation" | "no-show" | "completion" | "state-correction";
 
 type AgendaCorrectionTarget = AgendaStateCorrectionInput["target_state"];
 
@@ -71,6 +77,14 @@ const stateActions = {
     pending: "Registrando…",
     expectedState: "no_show",
   },
+  completion: {
+    title: "Concluir atendimento",
+    success: "Atendimento concluído",
+    error: "Não foi possível concluir o atendimento.",
+    stale: "Carregue a versão atual para concluir.",
+    pending: "Concluindo…",
+    expectedState: "completed",
+  },
   "state-correction": {
     title: "Corrigir estado do agendamento",
     success: "Estado corrigido",
@@ -96,16 +110,21 @@ export function AgendaStateModal({
 }: AgendaStateModalProps) {
   const [reason, setReason] = useState("");
   const [target, setTarget] = useState<AgendaCorrectionTarget>();
+  const [payment, setPayment] = useState<AgendaPaymentMethod>();
   const [outcome, setOutcome] = useState<StateChangeResult>();
   const { begin, submitting, isPending } = useMutationRequest();
   const details = stateActions[action];
   const correction = action === "state-correction";
-  const requiresReason = action !== "no-show";
+  const requiresReason = action === "cancellation" || correction;
+  const priceCents = action === "completion" ? origin.price_cents : undefined;
+  const requiresPayment = priceCents !== undefined && priceCents > 0;
+  const fieldsDisabled = submitting || !canWrite || outcome === "stale";
   const canConfirm =
     canWrite &&
     !submitting &&
     outcome !== "stale" &&
     (!correction || !!target) &&
+    (!requiresPayment || !!payment) &&
     (!requiresReason || (reason.trim().length > 0 && !reason.includes("\0")));
   const format = agendaTimeFormatters(timeZone);
   const start = new Date(origin.starts_at);
@@ -133,6 +152,15 @@ export function AgendaStateModal({
           break;
         case "no-show":
           operation = markAgendaNoShow(origin.id, { version }, request.signal);
+          break;
+        case "completion":
+          operation = completeAgendaBooking(
+            origin.id,
+            requiresPayment
+              ? { version, payment_method: payment }
+              : { version },
+            request.signal,
+          );
           break;
         case "state-correction":
           if (!target) return;
@@ -180,17 +208,21 @@ export function AgendaStateModal({
         setOutcome("stale");
         return;
       }
+      const appointment =
+        result.state === "success" ? result.data?.appointment : undefined;
       if (
-        result.state === "success" &&
         result.status === 200 &&
-        isAgendaAppointment(result.data?.appointment) &&
-        result.data.appointment.id === origin.id &&
-        result.data.appointment.state ===
-          (correction ? target : details.expectedState)
+        isAgendaAppointment(appointment) &&
+        appointment.id === origin.id &&
+        appointment.state === (correction ? target : details.expectedState) &&
+        (action !== "completion" ||
+          (appointment.completion &&
+            appointment.completion.charged_amount_cents === priceCents &&
+            appointment.completion.payment_method === payment))
       ) {
         setOutcome("confirmed");
         setReason("");
-        onConfirmed(result.data.appointment);
+        onConfirmed(appointment);
         return;
       }
       setOutcome("error");
@@ -231,7 +263,7 @@ export function AgendaStateModal({
             <SelectField
               label="Novo estado"
               value={target ?? ""}
-              disabled={submitting || !canWrite || outcome === "stale"}
+              disabled={fieldsDisabled}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setTarget(
@@ -253,11 +285,37 @@ export function AgendaStateModal({
                 ))}
             </SelectField>
           ) : null}
+          {priceCents !== undefined ? (
+            <p>
+              {requiresPayment ? "Valor: " : "Atendimento gratuito: "}
+              {formatOfferingPrice(priceCents)}
+            </p>
+          ) : null}
+          {requiresPayment ? (
+            <SelectField
+              label="Forma de pagamento"
+              value={payment ?? ""}
+              disabled={fieldsDisabled}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setPayment(isAgendaPaymentMethod(value) ? value : undefined);
+                setOutcome(undefined);
+              }}
+              required
+            >
+              <option value="">Selecione</option>
+              {Object.entries(agendaPaymentMethods).map(([method, label]) => (
+                <option key={method} value={method}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
           {requiresReason ? (
             <TextareaField
               label="Justificativa"
               value={reason}
-              disabled={submitting || !canWrite || outcome === "stale"}
+              disabled={fieldsDisabled}
               onChange={(event) => setReason(event.currentTarget.value)}
               required
             />

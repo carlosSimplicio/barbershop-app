@@ -68,12 +68,24 @@ func (handler *AgendaHandler) GetAppointments(httpContext *gin.Context, paramete
 }
 
 func agendaAppointmentResponse(item agendaAppointment) api.OperationalAgendaAppointment {
-	return api.OperationalAgendaAppointment{
+	response := api.OperationalAgendaAppointment{
 		Id: item.ID, ProfessionalId: item.ProfessionalID, ServiceId: item.ServiceID,
 		ProfessionalName: item.ProfessionalName, ServiceName: item.ServiceName, ClientName: item.ClientName,
 		StartsAt: item.StartsAt, EndsAt: item.EndsAt, State: api.OperationalAgendaAppointmentState(item.State),
-		Version: strconv.FormatInt(item.Version, 10),
+		Version: strconv.FormatInt(item.Version, 10), PriceCents: item.PriceCents,
 	}
+	if item.Completion != nil {
+		response.Completion = &api.OperationalAgendaCompletion{
+			ChargedAmountCents:    item.Completion.ChargedAmountCents,
+			CommissionAmountCents: item.Completion.CommissionAmountCents,
+			CompletedAt:           item.Completion.CompletedAt,
+		}
+		if item.Completion.PaymentMethod != "" {
+			method := api.OperationalAgendaPaymentMethod(item.Completion.PaymentMethod)
+			response.Completion.PaymentMethod = &method
+		}
+	}
+	return response
 }
 
 func (handler *AgendaHandler) PostAppointment(httpContext *gin.Context) {
@@ -215,7 +227,11 @@ func writeAgendaError(httpContext *gin.Context, err error) {
 	case errors.Is(err, errReschedulingVersionChanged):
 		writeError(httpContext, http.StatusConflict, "appointment_changed", "Consulte a versão atual do agendamento e tente novamente.")
 	case errors.Is(err, errAgendaAppointmentNotStarted):
-		writeError(httpContext, http.StatusConflict, "appointment_not_started", "Aguarde o horário de início para registrar o não comparecimento.")
+		writeError(httpContext, http.StatusConflict, "appointment_not_started", "Aguarde o horário de início do agendamento.")
+	case errors.Is(err, errAgendaPaymentRequired):
+		writeAgendaFieldError(httpContext, "payment_method", "invalid_payment_method", "Selecione uma forma de pagamento disponível.")
+	case errors.Is(err, errAgendaPaymentNotAllowed):
+		writeAgendaFieldError(httpContext, "payment_method", "invalid_payment_method", "Atendimentos gratuitos não possuem forma de pagamento.")
 	case errors.Is(err, ErrSlotUnavailable):
 		writeError(httpContext, http.StatusConflict, "slot_unavailable", "O horário original não está disponível para restauração.")
 	default:

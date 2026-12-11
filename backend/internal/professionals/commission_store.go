@@ -52,6 +52,13 @@ func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, 
 	}
 	defer transaction.Rollback(ctx)
 	queries := db.New(transaction)
+	// Keep the rule stable from the appointment's recorded completion time until commit.
+	if _, err := queries.LockProfessionalUser(ctx, db.LockProfessionalUserParams{ID: professional, EstablishmentID: tenant}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return CommissionRule{}, ErrNotFound
+		}
+		return CommissionRule{}, err
+	}
 	current, err := queries.LockProfessionalCommission(ctx, db.LockProfessionalCommissionParams{
 		UserID: professional, EstablishmentID: tenant,
 	})

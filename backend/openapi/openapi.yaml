@@ -1505,6 +1505,64 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /appointments/{appointment_id}/completion:
+    post:
+      operationId: postOperationalCompletion
+      summary: Conclui um atendimento e registra pagamento, receita e comissão
+      tags: [appointments]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: appointment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalCompletionInput"
+      responses:
+        "200":
+          description: Atendimento concluído ou recuperado pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalBookingConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Reserva ausente ou fora do escopo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A reserva mudou, já está em estado final (appointment_changed) ou ainda não iniciou (appointment_not_started).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /appointments/{appointment_id}/no-show:
     post:
       operationId: postOperationalNoShow
@@ -3768,6 +3826,17 @@ components:
         version:
           type: string
           description: Versão exibida da reserva.
+    OperationalCompletionInput:
+      type: object
+      additionalProperties: false
+      required: [version]
+      description: A conclusão usa o preço registrado na reserva. O corpo não aceita outro valor.
+      properties:
+        version:
+          type: string
+          description: Versão exibida da reserva.
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
     OperationalCancellationInput:
       type: object
       additionalProperties: false
@@ -3860,7 +3929,7 @@ components:
     OperationalAgendaAppointment:
       type: object
       additionalProperties: false
-      required: [id, professional_id, service_id, professional_name, service_name, client_name, starts_at, ends_at, state, version]
+      required: [id, professional_id, service_id, professional_name, service_name, client_name, starts_at, ends_at, state, version, price_cents]
       properties:
         id:
           type: string
@@ -3891,6 +3960,39 @@ components:
         version:
           type: string
           description: Versão opaca da reserva exibida.
+        price_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Preço em centavos registrado na reserva.
+        completion:
+          $ref: "#/components/schemas/OperationalAgendaCompletion"
+    OperationalAgendaPaymentMethod:
+      type: string
+      enum: [pix, card, cash]
+      description: Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o preço é maior que zero e recusada em atendimento gratuito.
+    OperationalAgendaCompletion:
+      type: object
+      additionalProperties: false
+      required: [charged_amount_cents, commission_amount_cents, completed_at]
+      description: Dados financeiros do atendimento, presentes somente em reservas concluídas.
+      properties:
+        charged_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Valor cobrado em centavos.
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        commission_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Comissão calculada em centavos com a regra vigente na conclusão.
+        completed_at:
+          type: string
+          format: date-time
+          description: Instante UTC da conclusão.
     PublicAppointmentLookupResponse:
       type: object
       additionalProperties: false

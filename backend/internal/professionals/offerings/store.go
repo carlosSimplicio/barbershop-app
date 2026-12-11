@@ -131,6 +131,13 @@ func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, 
 	defer transaction.Rollback(ctx)
 	queries := store.queries.WithTx(transaction)
 
+	// Appointment completion holds this lock from before it captures the completion time.
+	if _, err := queries.LockProfessionalUser(ctx, db.LockProfessionalUserParams{ID: input.ProfessionalID, EstablishmentID: input.EstablishmentID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Commission{}, ErrNotFound
+		}
+		return Commission{}, err
+	}
 	// The same row is locked by association transitions. PostgreSQL rechecks
 	// active after a concurrent update before confirming the lock.
 	if _, err := queries.LockProfessionalServiceCommission(ctx, db.LockProfessionalServiceCommissionParams(input)); err != nil {

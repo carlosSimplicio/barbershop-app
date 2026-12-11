@@ -16,10 +16,11 @@ import (
 )
 
 type agendaStateChange struct {
-	Reference  agendaAppointmentReference
-	State      string
-	Reason     *string
-	Correction bool
+	Reference     agendaAppointmentReference
+	State         string
+	Reason        *string
+	PaymentMethod string
+	Correction    bool
 }
 
 var errAgendaAppointmentNotStarted = errors.New("appointment has not started")
@@ -94,7 +95,16 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		if err == nil && canChangeFrom(previous.PreviousState, change.Correction) && previous.ChangedBy == actor && previous.Reason == reason &&
 			previous.NewState == change.State && reservation.State == change.State &&
 			previous.NewScheduleVersion.Valid && previous.NewScheduleVersion.Int64 == reservation.ScheduleVersion {
-			return nil
+			if change.State != "completed" {
+				return nil
+			}
+			matches, err := completionMatchesPayment(ctx, queries, tenant, reservation.ID, change.PaymentMethod)
+			if err != nil {
+				return err
+			}
+			if matches {
+				return nil
+			}
 		}
 		return errReschedulingVersionChanged
 	}
@@ -105,8 +115,13 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 		return nil
 	}
 	at := now()
-	if change.State == "no_show" {
-		if err := validateNoShowTime(reservation.StartsAt.Time, at); err != nil {
+	if change.State == "no_show" || change.State == "completed" {
+		if err := validateAppointmentStarted(reservation.StartsAt.Time, at); err != nil {
+			return err
+		}
+	}
+	if change.State == "completed" {
+		if err := validateCompletionPayment(reservation.PriceCents, change.PaymentMethod); err != nil {
 			return err
 		}
 	}
@@ -129,6 +144,9 @@ func applyAgendaStateChange(ctx context.Context, queries *db.Queries, tenant, ac
 	}
 	if written != 1 {
 		return errReschedulingVersionChanged
+	}
+	if change.State == "completed" {
+		return recordAgendaCompletion(ctx, queries, tenant, actor, reservation, change.PaymentMethod, at)
 	}
 	if change.State == "scheduled" && !reservation.StartsAt.Time.After(now()) {
 		return ErrSlotUnavailable
@@ -172,7 +190,7 @@ func validateAgendaRestoration(ctx context.Context, queries *db.Queries, tenant 
 	return nil
 }
 
-func validateNoShowTime(start, at time.Time) error {
+func validateAppointmentStarted(start, at time.Time) error {
 	if at.Before(start) {
 		return errAgendaAppointmentNotStarted
 	}

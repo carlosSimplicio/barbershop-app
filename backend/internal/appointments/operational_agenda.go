@@ -39,6 +39,15 @@ type agendaAppointment struct {
 	EndsAt           time.Time
 	State            string
 	Version          int64
+	PriceCents       int32
+	Completion       *agendaCompletion
+}
+
+type agendaCompletion struct {
+	ChargedAmountCents    int32
+	PaymentMethod         string // Empty when the service was free.
+	CommissionAmountCents int32
+	CompletedAt           time.Time
 }
 
 type agendaPage struct {

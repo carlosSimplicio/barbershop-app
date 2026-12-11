@@ -23,12 +23,14 @@ import {
   type AgendaQuery,
 } from "@/lib/appointments/agenda-api";
 import {
+  agendaPaymentMethods,
   agendaStates,
   agendaTimeFormatters,
   isAgendaPage,
   maximumTimerDelay,
 } from "@/lib/appointments/agenda-display";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
+import { formatOfferingPrice } from "@/lib/catalog/money";
 import {
   bookingLocalDate,
   isBookingDate,
@@ -389,6 +391,8 @@ export function AgendaWorkspace({
     if (!formatters || !page) return null;
     const start = new Date(item.starts_at);
     const end = new Date(item.ends_at);
+    const { completion } = item;
+    const started = clock !== undefined && start.getTime() <= clock;
     const crossesDate =
       formatters.civilDate.format(start) !== formatters.civilDate.format(end);
     return (
@@ -452,7 +456,26 @@ export function AgendaWorkspace({
                 >
                   Cancelar
                 </Button>
-                {clock !== undefined && start.getTime() <= clock ? (
+                {started && item.price_cents !== undefined ? (
+                  <Button
+                    variant="secondary"
+                    aria-haspopup="dialog"
+                    aria-label={`Concluir atendimento de ${item.client_name}, ${formatters.time.format(start)}`}
+                    disabled={!!editor}
+                    onClick={(event) => {
+                      bookingTrigger.current = event.currentTarget;
+                      setEditor({
+                        kind: "state",
+                        action: "completion",
+                        timeZone: page.time_zone,
+                        origin: item,
+                      });
+                    }}
+                  >
+                    Concluir
+                  </Button>
+                ) : null}
+                {started ? (
                   <Button
                     variant="secondary"
                     aria-haspopup="dialog"
@@ -510,6 +533,20 @@ export function AgendaWorkspace({
             {formatters.time.format(end)}
           </time>
         </span>
+        {completion ? (
+          <>
+            <span>
+              Valor: {formatOfferingPrice(completion.charged_amount_cents)}
+              {completion.payment_method
+                ? ` · ${agendaPaymentMethods[completion.payment_method]}`
+                : ""}
+            </span>
+            <span>
+              Comissão:{" "}
+              {formatOfferingPrice(completion.commission_amount_cents)}
+            </span>
+          </>
+        ) : null}
       </RecordSummary>
     );
   }

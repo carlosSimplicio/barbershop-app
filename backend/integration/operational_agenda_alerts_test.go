@@ -100,6 +100,7 @@ type agendaAlertResult struct {
 	Appointment struct {
 		ID    string `json:"id"`
 		State string `json:"state"`
+		Price int32  `json:"price_cents"`
 	} `json:"appointment"`
 	ServiceInactive      bool `json:"service_inactive"`
 	ProfessionalInactive bool `json:"professional_inactive"`
@@ -107,7 +108,7 @@ type agendaAlertResult struct {
 
 func assertAgendaAlert(t *testing.T, result agendaAlertResult, id string, serviceInactive, professionalInactive bool) {
 	t.Helper()
-	if result.Appointment.ID != id || result.Appointment.State != "scheduled" ||
+	if result.Appointment.ID != id || result.Appointment.State != "scheduled" || result.Appointment.Price != 1000 ||
 		result.ServiceInactive != serviceInactive || result.ProfessionalInactive != professionalInactive {
 		t.Fatalf("unexpected alert for %s: %+v", id, result)
 	}

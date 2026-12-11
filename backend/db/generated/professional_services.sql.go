@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getCompletionCommissionRules = `-- name: GetCompletionCommissionRules :one
+SELECT ps.commission_rate_basis_points, ps.commission_amount_cents,
+    p.commission_rate_basis_points AS default_rate_basis_points,
+    p.commission_amount_cents AS default_amount_cents
+FROM professionals AS p
+LEFT JOIN professional_services AS ps
+  ON ps.establishment_id = p.establishment_id
+  AND ps.professional_id = p.user_id
+  AND ps.service_id = $1
+WHERE p.establishment_id = $2
+  AND p.user_id = $3
+`
+
+type GetCompletionCommissionRulesParams struct {
+	ServiceID       pgtype.UUID `json:"service_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+}
+
+type GetCompletionCommissionRulesRow struct {
+	CommissionRateBasisPoints pgtype.Int4 `json:"commission_rate_basis_points"`
+	CommissionAmountCents     pgtype.Int8 `json:"commission_amount_cents"`
+	DefaultRateBasisPoints    pgtype.Int4 `json:"default_rate_basis_points"`
+	DefaultAmountCents        pgtype.Int8 `json:"default_amount_cents"`
+}
+
+// A removed association keeps its rule for appointments booked before the removal.
+func (q *Queries) GetCompletionCommissionRules(ctx context.Context, arg GetCompletionCommissionRulesParams) (GetCompletionCommissionRulesRow, error) {
+	row := q.db.QueryRow(ctx, getCompletionCommissionRules, arg.ServiceID, arg.EstablishmentID, arg.ProfessionalID)
+	var i GetCompletionCommissionRulesRow
+	err := row.Scan(
+		&i.CommissionRateBasisPoints,
+		&i.CommissionAmountCents,
+		&i.DefaultRateBasisPoints,
+		&i.DefaultAmountCents,
+	)
+	return i, err
+}
+
 const getProfessionalServiceCommission = `-- name: GetProfessionalServiceCommission :one
 SELECT ps.commission_rate_basis_points, ps.commission_amount_cents,
     p.commission_rate_basis_points AS default_rate_basis_points,

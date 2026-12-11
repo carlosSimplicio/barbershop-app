@@ -183,6 +183,8 @@ func readAgendaBooking(ctx context.Context, queries *db.Queries, tenant, profess
 			ID: row.ID.Bytes, ProfessionalID: row.ProfessionalID.Bytes, ServiceID: row.ServiceID.Bytes,
 			ProfessionalName: row.ProfessionalName, ServiceName: row.ServiceName, ClientName: row.ClientName,
 			StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.ScheduleVersion,
+			PriceCents: row.PriceCents,
+			Completion: agendaCompletionFromColumns(row.ChargedAmountCents, row.PaymentMethod, row.CommissionAmountCents, row.CompletedAt),
 		},
 		TimeZone: zone, Terms: BookingTerms{PriceCents: row.PriceCents, DurationMinutes: row.DurationMinutes},
 	}, nil

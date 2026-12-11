@@ -28,3 +28,13 @@ func (rule CommissionRule) Valid() bool {
 		return false
 	}
 }
+
+// CommissionFor returns the commission in cents that a valid rule produces for the amount actually charged.
+func (rule CommissionRule) CommissionFor(chargedAmountCents int32) int32 {
+	charged := int64(chargedAmountCents)
+	if rule.Type == CommissionFixed {
+		return int32(min(*rule.AmountCents, charged))
+	}
+	// Adding half of the divisor before the integer division rounds half a cent up.
+	return int32((charged**rule.RateBasisPoints + MaxCommissionRateBasisPoints/2) / MaxCommissionRateBasisPoints)
+}
