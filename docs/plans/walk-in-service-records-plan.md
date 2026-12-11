@@ -101,7 +101,7 @@ Esta entrega continua a fase 7. Ficam para as próximas entregas: visão finance
   - A linha mostra nome do cliente ou “Cliente não identificado”, “Sem agendamento”, “Concluído”, horário, valor, pagamento e comissão. Um registro anulado usa a mesma apresentação das reservas.
   - Depois do registro, a lista do dia consultado é atualizada. Se a data for outra, a confirmação informa o dia registrado.
   - Título, mensagens de lista vazia e carregamento deixam de mencionar somente agendamentos.
-  - A chave da tentativa fica em memória e muda com os dados. Falha temporária, `read_only`, `401` e `password_change_required` seguem o tratamento das demais ações.
+  - A chave da tentativa fica em memória e muda com os dados. Depois de uma falha sem resultado conhecido, rascunho e chave sobrevivem ao fechamento da modal, que atualiza a Agenda. Falha temporária, `read_only`, `401` e `password_change_required` seguem o tratamento das demais ações.
   - A ausência de `walk_ins` em uma resposta da versão anterior da API equivale a lista vazia e mantém a ação “Registrar atendimento” indisponível.
 - **Verificação:** Vitest para os dois papéis, gratuito e pago, cliente ausente, parcial e completo, troca de serviço com e sem valor editado, preço alterado, falha com nova tentativa, ordem intercalada e modo somente leitura.
 - **Dependências:** 2 e 3.

@@ -50,6 +50,7 @@ import { AgendaWalkInChangeModal } from "./agenda-walk-in-change-modal";
 import {
   AgendaWalkInModal,
   type AgendaClockSample,
+  type AgendaWalkInDraft,
 } from "./agenda-walk-in-modal";
 import { AgendaWalkInRow } from "./agenda-walk-in-row";
 import styles from "./agenda-workspace.module.css";
@@ -105,6 +106,8 @@ export function AgendaWorkspace({
   const [editor, setEditor] = useState<AgendaEditor>();
   const [readOnly, setReadOnly] = useState(false);
   const [alertsRevision, setAlertsRevision] = useState(0);
+  // Outlives the modal, so reopening it can repeat an attempt with an unknown outcome.
+  const [walkInDraft, setWalkInDraft] = useState<AgendaWalkInDraft>();
   const [observedAt, setObservedAt] = useState(0);
   const bookingTrigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
@@ -448,6 +451,8 @@ export function AgendaWorkspace({
           {...dialogProps}
           openedAt={editor.openedAt}
           clock={editor.clock}
+          pendingDraft={walkInDraft}
+          onPending={setWalkInDraft}
           listedDate={editor.listedDate}
           initialTimeZone={editor.timeZone}
           professionalId={professionalId}

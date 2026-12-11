@@ -412,6 +412,57 @@ test("profissional escolhe o dia novamente quando a meia-noite passa com a modal
   ]);
 });
 
+test("mantém a tentativa incerta ao fechar a modal e atualiza a Agenda", async () => {
+  const posts = renderAgenda({
+    owner: false,
+    replies: [refused("internal_error", 503), registered],
+  });
+  const agendaReads = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) =>
+        String(url).startsWith("/api/v1/appointments?"),
+      ).length;
+  let { modal, submit } = await openForm();
+  change(modal.getByLabelText("Serviço"), cutId);
+  change(modal.getByLabelText("Forma de pagamento"), "pix");
+  change(modal.getByLabelText("Dia"), "2027-01-03");
+  change(modal.getByLabelText("Horário"), "19:05");
+  change(modal.getByLabelText("Nome do cliente"), "Cliente fictício");
+  change(modal.getByLabelText("Telefone"), "1100000000");
+  fireEvent.click(submit);
+  expect(
+    await modal.findByText("Não foi possível registrar o atendimento."),
+  ).toBeVisible();
+  const reads = agendaReads();
+  fireEvent.click(modal.getByRole("button", { name: "Cancelar" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Registrar atendimento" }),
+  ).not.toBeInTheDocument();
+  await waitFor(() => expect(agendaReads()).toBe(reads + 1));
+
+  ({ modal, submit } = await openForm());
+  expect(
+    modal.getByText("A última tentativa pode ter sido registrada."),
+  ).toBeVisible();
+  expect(modal.getByLabelText("Serviço")).toHaveValue(cutId);
+  expect(modal.getByLabelText("Dia")).toHaveValue("2027-01-03");
+  expect(modal.getByLabelText("Horário")).toHaveValue("19:05");
+  expect(modal.getByLabelText("Nome do cliente")).toHaveValue(
+    "Cliente fictício",
+  );
+  fireEvent.click(submit);
+  expect(await modal.findByText("Atendimento registrado")).toBeVisible();
+  expect(posts[1]).toEqual(posts[0]);
+
+  fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
+  ({ modal } = await openForm());
+  expect(
+    modal.queryByText("A última tentativa pode ter sido registrada."),
+  ).not.toBeInTheDocument();
+  expect(modal.getByLabelText("Serviço")).toHaveValue("");
+});
+
 test("recarrega as opções quando o serviço deixa de estar disponível", async () => {
   renderAgenda({ owner: false, replies: [refused("not_found", 404)] });
   const { modal, submit } = await openForm();

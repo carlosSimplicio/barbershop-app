@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 
 import {
@@ -54,6 +54,20 @@ import { useAgendaOptions } from "./use-agenda-options";
 /** Server time read with the agenda, and the monotonic time at which it arrived. */
 export type AgendaClockSample = { serverTime: number; receivedAt: number };
 
+/** A draft whose last attempt may have been registered, with the key that recovers it. */
+export type AgendaWalkInDraft = {
+  target: AgendaOffering;
+  day?: string;
+  time: LocalTime;
+  amount?: string;
+  payment?: AgendaPaymentMethod;
+  name: string;
+  phone: string;
+  attempt: WalkInAttempt;
+};
+
+type WalkInAttempt = { input: string; key: string };
+
 type AgendaWalkInModalProps = {
   /** Server instant, in milliseconds, at which the modal was opened. */
   openedAt: number;
@@ -62,10 +76,14 @@ type AgendaWalkInModalProps = {
   initialTimeZone: string;
   /** Present for a professional, who registers only for themself, today or yesterday. */
   professionalId?: string;
+  /** Restores a draft whose outcome is unknown, so a repetition reuses its key. */
+  pendingDraft?: AgendaWalkInDraft;
   canWrite: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
   onClose: () => void;
+  onRefreshAgenda: () => void;
+  onPending: (draft: AgendaWalkInDraft | undefined) => void;
   onConfirmed: (confirmation: AgendaWalkInConfirmation) => void;
   onReadOnly: () => void;
   onSessionRefused: (requiresPasswordChange: boolean) => void;
@@ -79,6 +97,12 @@ const temporaryFailure: WalkInFailure = {
     "Tente novamente. Repetir com os mesmos dados não duplica o registro.",
 };
 const reviewDetail = "Confira os dados antes de registrar.";
+const pendingFailure: WalkInFailure = {
+  title: "A última tentativa pode ter sido registrada.",
+  detail:
+    "Confira a Agenda antes de registrar. Repetir com os mesmos dados não duplica o registro.",
+  warning: true,
+};
 // Keeps the professional's choice of day in step with the establishment's midnight.
 const dayRefreshIntervalMs = 60_000;
 
@@ -88,38 +112,47 @@ export function AgendaWalkInModal({
   listedDate,
   initialTimeZone,
   professionalId,
+  pendingDraft,
   canWrite,
   triggerRef,
   fallbackFocusRef,
   onClose,
+  onRefreshAgenda,
+  onPending,
   onConfirmed,
   onReadOnly,
   onSessionRefused,
 }: AgendaWalkInModalProps) {
   const { options, setOptions, reloadOptions } =
     useAgendaOptions(onSessionRefused);
-  const [target, setTarget] = useState<AgendaOffering>({
-    serviceId: "",
-    professionalId: professionalId ?? "",
-  });
+  const [target, setTarget] = useState<AgendaOffering>(
+    pendingDraft?.target ?? {
+      serviceId: "",
+      professionalId: professionalId ?? "",
+    },
+  );
   // Server instant that defines today; it advances while the modal stays open.
   const [dayReference, setDayReference] = useState(openedAt);
   // A civil date, so a draft started before midnight keeps the day that was chosen.
-  const [dayDraft, setDayDraft] = useState(() =>
-    professionalId
-      ? bookingLocalDate(new Date(openedAt), initialTimeZone)
-      : undefined,
+  const [dayDraft, setDayDraft] = useState(
+    () =>
+      pendingDraft?.day ??
+      (professionalId
+        ? bookingLocalDate(new Date(openedAt), initialTimeZone)
+        : undefined),
   );
-  const [timeDraft, setTimeDraft] = useState<LocalTime>();
+  const [timeDraft, setTimeDraft] = useState(pendingDraft?.time);
   // Undefined until edited, so the amount follows the price of the chosen service.
-  const [amountDraft, setAmountDraft] = useState<string>();
-  const [payment, setPayment] = useState<AgendaPaymentMethod>();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [failure, setFailure] = useState<WalkInFailure>();
+  const [amountDraft, setAmountDraft] = useState(pendingDraft?.amount);
+  const [payment, setPayment] = useState(pendingDraft?.payment);
+  const [name, setName] = useState(pendingDraft?.name ?? "");
+  const [phone, setPhone] = useState(pendingDraft?.phone ?? "");
+  const [failure, setFailure] = useState<WalkInFailure | undefined>(
+    pendingDraft && pendingFailure,
+  );
   const [timeError, setTimeError] = useState<string>();
   const [confirmed, setConfirmed] = useState<AgendaWalkInConfirmation>();
-  const attempt = useRef<{ input: string; key: string } | undefined>(undefined);
+  const [attempt, setAttempt] = useState(pendingDraft?.attempt);
   const { begin, submitting, isPending } = useMutationRequest();
 
   const timeZone = options?.time_zone ?? initialTimeZone;
@@ -182,7 +215,10 @@ export function AgendaWalkInModal({
     (!days || day);
 
   function close() {
-    if (!isPending()) onClose();
+    if (isPending()) return;
+    // A record that may exist only appears in the list after a new read.
+    if (failure === temporaryFailure) onRefreshAgenda();
+    else onClose();
   }
 
   function reloadChangedOptions(title: string) {
@@ -191,7 +227,11 @@ export function AgendaWalkInModal({
     setFailure({ title, detail: reviewDetail, warning: true });
   }
 
-  function refuse(status: number | undefined, error: ApiError) {
+  function refuse(
+    status: number | undefined,
+    error: ApiError,
+    current: WalkInAttempt,
+  ) {
     const occurrence = error.fields?.find(
       ({ field }) => field === "occurred_at",
     );
@@ -242,7 +282,22 @@ export function AgendaWalkInModal({
       reloadChangedOptions("O serviço não está mais disponível.");
       return;
     }
+    failUncertainly(current);
+  }
+
+  /** Keeps the draft above the modal, since the record may exist without a response. */
+  function failUncertainly(current: WalkInAttempt) {
     setFailure(temporaryFailure);
+    onPending({
+      target,
+      day,
+      time,
+      amount: amountDraft,
+      payment,
+      name,
+      phone,
+      attempt: current,
+    });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -250,23 +305,26 @@ export function AgendaWalkInModal({
     if (!canConfirm || !service || !receipt || !time.timestamp) return;
     const request = begin();
     if (!request) return;
+    const input = {
+      professional_id: target.professionalId,
+      service_id: target.serviceId,
+      occurred_at: time.timestamp,
+      time_zone: timeZone,
+      expected_price_cents: service.price_cents,
+      ...receiptRequest(receipt, service.price_cents),
+      ...(anonymous ? {} : { client: { name: clientName, phone } }),
+    };
+    const fingerprint = JSON.stringify(input);
+    const current =
+      attempt?.input === fingerprint
+        ? attempt
+        : { input: fingerprint, key: crypto.randomUUID() };
+    setAttempt(current);
     try {
       setFailure(undefined);
       setTimeError(undefined);
-      const input = {
-        professional_id: target.professionalId,
-        service_id: target.serviceId,
-        occurred_at: time.timestamp,
-        time_zone: timeZone,
-        expected_price_cents: service.price_cents,
-        ...receiptRequest(receipt, service.price_cents),
-        ...(anonymous ? {} : { client: { name: clientName, phone } }),
-      };
-      const fingerprint = JSON.stringify(input);
-      if (attempt.current?.input !== fingerprint)
-        attempt.current = { input: fingerprint, key: crypto.randomUUID() };
       const result = await registerWalkIn(
-        { ...input, operation_key: attempt.current.key },
+        { ...input, operation_key: current.key },
         request.signal,
       );
       if (request.signal.aborted) return;
@@ -279,7 +337,7 @@ export function AgendaWalkInModal({
         return;
       }
       if (result.state === "error") {
-        refuse(result.status, result.error);
+        refuse(result.status, result.error, current);
         return;
       }
       const confirmation = result.state === "success" ? result.data : undefined;
@@ -295,14 +353,15 @@ export function AgendaWalkInModal({
       ) {
         setName("");
         setPhone("");
-        attempt.current = undefined;
+        setAttempt(undefined);
         setConfirmed(confirmation);
+        onPending(undefined);
         onConfirmed(confirmation);
         return;
       }
-      setFailure(temporaryFailure);
+      failUncertainly(current);
     } catch {
-      if (!request.signal.aborted) setFailure(temporaryFailure);
+      if (!request.signal.aborted) failUncertainly(current);
     } finally {
       request.finish();
     }
