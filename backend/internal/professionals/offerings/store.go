@@ -6,6 +6,8 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/catalog"
+	"barbershop-app/backend/internal/entitlements"
+	"barbershop-app/backend/internal/professionals"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -107,4 +109,85 @@ func (store *PostgresStore) Set(ctx context.Context, establishmentID, profession
 		return Offering{}, err
 	}
 	return Offering{Offering: catalog.Offering{ID: offeringID, Name: row.Name, PriceCents: int64(row.PriceCents), DurationMinutes: int64(row.DurationMinutes), Active: row.Active}, Associated: active}, nil
+}
+
+func (store *PostgresStore) GetCommission(ctx context.Context, establishmentID, professionalID, offeringID string) (Commission, error) {
+	input, err := commissionQueryParams(establishmentID, professionalID, offeringID)
+	if err != nil {
+		return Commission{}, err
+	}
+	return readCommission(ctx, store.queries, input)
+}
+
+func (store *PostgresStore) SetCommission(ctx context.Context, establishmentID, professionalID, offeringID string, rule *professionals.CommissionRule, requireWrite func(context.Context, entitlements.Store) error) (Commission, error) {
+	input, err := commissionQueryParams(establishmentID, professionalID, offeringID)
+	if err != nil {
+		return Commission{}, err
+	}
+	transaction, err := store.pool.Begin(ctx)
+	if err != nil {
+		return Commission{}, err
+	}
+	defer transaction.Rollback(ctx)
+	queries := store.queries.WithTx(transaction)
+
+	// The same row is locked by association transitions. PostgreSQL rechecks
+	// active after a concurrent update before confirming the lock.
+	if _, err := queries.LockProfessionalServiceCommission(ctx, db.LockProfessionalServiceCommissionParams(input)); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Commission{}, ErrNotFound
+		}
+		return Commission{}, err
+	}
+	if err := requireWrite(ctx, entitlements.NewPostgresStore(transaction)); err != nil {
+		return Commission{}, err
+	}
+	rate, amount := professionals.CommissionColumns(rule)
+	if err := queries.SetProfessionalServiceCommission(ctx, db.SetProfessionalServiceCommissionParams{
+		EstablishmentID: input.EstablishmentID, ProfessionalID: input.ProfessionalID, ServiceID: input.ServiceID,
+		CommissionRateBasisPoints: rate, CommissionAmountCents: amount,
+	}); err != nil {
+		return Commission{}, err
+	}
+	confirmed, err := readCommission(ctx, queries, input)
+	if err != nil {
+		return Commission{}, err
+	}
+	if err := transaction.Commit(ctx); err != nil {
+		return Commission{}, err
+	}
+	return confirmed, nil
+}
+
+func commissionQueryParams(establishmentID, professionalID, offeringID string) (db.GetProfessionalServiceCommissionParams, error) {
+	establishmentUUID, err := parseUUID(establishmentID)
+	if err != nil {
+		return db.GetProfessionalServiceCommissionParams{}, err
+	}
+	professionalUUID, err := parseUUID(professionalID)
+	if err != nil {
+		return db.GetProfessionalServiceCommissionParams{}, err
+	}
+	offeringUUID, err := parseUUID(offeringID)
+	if err != nil {
+		return db.GetProfessionalServiceCommissionParams{}, err
+	}
+	return db.GetProfessionalServiceCommissionParams{
+		EstablishmentID: establishmentUUID, ProfessionalID: professionalUUID, ServiceID: offeringUUID,
+	}, nil
+}
+
+func readCommission(ctx context.Context, queries *db.Queries, params db.GetProfessionalServiceCommissionParams) (Commission, error) {
+	row, err := queries.GetProfessionalServiceCommission(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Commission{}, ErrNotFound
+	}
+	if err != nil {
+		return Commission{}, err
+	}
+	// The inner join and profile constraint guarantee a populated default rule.
+	return Commission{
+		Commission:        professionals.CommissionRuleFromColumns(row.CommissionRateBasisPoints, row.CommissionAmountCents),
+		DefaultCommission: *professionals.CommissionRuleFromColumns(row.DefaultRateBasisPoints, row.DefaultAmountCents),
+	}, nil
 }

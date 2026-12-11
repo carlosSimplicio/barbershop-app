@@ -59,6 +59,21 @@ func (e EstablishmentLogoMetadataContentType) Valid() bool {
 	}
 }
 
+// Defines values for FixedCommissionRuleType.
+const (
+	Fixed FixedCommissionRuleType = "fixed"
+)
+
+// Valid indicates whether the value is a known member of the FixedCommissionRuleType enum.
+func (e FixedCommissionRuleType) Valid() bool {
+	switch e {
+	case Fixed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthResponseStatus.
 const (
 	Ok HealthResponseStatus = "ok"
@@ -206,6 +221,21 @@ func (e OperationalStateCorrectionInputTargetState) Valid() bool {
 	case OperationalStateCorrectionInputTargetStateNoShow:
 		return true
 	case OperationalStateCorrectionInputTargetStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PercentageCommissionRuleType.
+const (
+	Percentage PercentageCommissionRuleType = "percentage"
+)
+
+// Valid indicates whether the value is a known member of the PercentageCommissionRuleType enum.
+func (e PercentageCommissionRuleType) Valid() bool {
+	switch e {
+	case Percentage:
 		return true
 	default:
 		return false
@@ -398,6 +428,11 @@ type ChangePasswordRequest struct {
 	NewPassword string `json:"new_password"`
 }
 
+// CommissionRule Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+type CommissionRule struct {
+	union json.RawMessage
+}
+
 // CreateProfessionalRequest defines model for CreateProfessionalRequest.
 type CreateProfessionalRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -458,6 +493,20 @@ type CreateServiceRequest struct {
 // DeactivationImpactResponse defines model for DeactivationImpactResponse.
 type DeactivationImpactResponse struct {
 	AffectedCount int64 `json:"affected_count"`
+}
+
+// DefaultCommissionRequest defines model for DefaultCommissionRequest.
+type DefaultCommissionRequest struct {
+	// Commission Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+	Commission CommissionRule `json:"commission"`
+}
+
+// DefaultCommissionResponse defines model for DefaultCommissionResponse.
+type DefaultCommissionResponse struct {
+	CanWrite bool `json:"can_write"`
+
+	// Commission Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+	Commission CommissionRule `json:"commission"`
 }
 
 // EditProfessionalScheduleBlockRequest defines model for EditProfessionalScheduleBlockRequest.
@@ -577,6 +626,16 @@ type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
 }
+
+// FixedCommissionRule defines model for FixedCommissionRule.
+type FixedCommissionRule struct {
+	// AmountCents Valor fixo em centavos, limitado ao maior inteiro seguro em JavaScript.
+	AmountCents int64                   `json:"amount_cents"`
+	Type        FixedCommissionRuleType `json:"type"`
+}
+
+// FixedCommissionRuleType defines model for FixedCommissionRule.Type.
+type FixedCommissionRuleType string
 
 // HealthResponse defines model for HealthResponse.
 type HealthResponse struct {
@@ -793,6 +852,16 @@ type PasswordRecoveryVerifyRequest struct {
 	Token       string `json:"token"`
 }
 
+// PercentageCommissionRule defines model for PercentageCommissionRule.
+type PercentageCommissionRule struct {
+	// RateBasisPoints Percentual em pontos-base. O valor 1250 representa 12,50%.
+	RateBasisPoints int64                        `json:"rate_basis_points"`
+	Type            PercentageCommissionRuleType `json:"type"`
+}
+
+// PercentageCommissionRuleType defines model for PercentageCommissionRule.Type.
+type PercentageCommissionRuleType string
+
 // ProfessionalListResponse defines model for ProfessionalListResponse.
 type ProfessionalListResponse struct {
 	// CanWrite Direito de escrita resolvido centralmente; leitura permanece disponível sem trial ativo.
@@ -861,6 +930,23 @@ type ProfessionalScheduleBlocksResponse struct {
 
 	// TimeZone Identificador IANA do fuso do estabelecimento.
 	TimeZone string `json:"time_zone"`
+}
+
+// ProfessionalServiceCommissionRequest defines model for ProfessionalServiceCommissionRequest.
+type ProfessionalServiceCommissionRequest struct {
+	// Commission Regra própria completa ou null para seguir a comissão padrão.
+	Commission *CommissionRule `json:"commission"`
+}
+
+// ProfessionalServiceCommissionResponse defines model for ProfessionalServiceCommissionResponse.
+type ProfessionalServiceCommissionResponse struct {
+	CanWrite bool `json:"can_write"`
+
+	// Commission Regra própria. O valor null indica que o serviço segue a comissão padrão.
+	Commission *CommissionRule `json:"commission"`
+
+	// DefaultCommission Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+	DefaultCommission CommissionRule `json:"default_commission"`
 }
 
 // ProfessionalServiceRequest defines model for ProfessionalServiceRequest.
@@ -1413,6 +1499,9 @@ type PostProfessionalsJSONRequestBody = CreateProfessionalRequest
 // PatchProfessionalJSONRequestBody defines body for PatchProfessional for application/json ContentType.
 type PatchProfessionalJSONRequestBody = UpdateProfessionalRequest
 
+// PutProfessionalCommissionJSONRequestBody defines body for PutProfessionalCommission for application/json ContentType.
+type PutProfessionalCommissionJSONRequestBody = DefaultCommissionRequest
+
 // PostProfessionalReactivationJSONRequestBody defines body for PostProfessionalReactivation for application/json ContentType.
 type PostProfessionalReactivationJSONRequestBody = ReactivateProfessionalRequest
 
@@ -1424,6 +1513,9 @@ type PatchProfessionalScheduleBlockJSONRequestBody = EditProfessionalScheduleBlo
 
 // PutProfessionalServiceJSONRequestBody defines body for PutProfessionalService for application/json ContentType.
 type PutProfessionalServiceJSONRequestBody = ProfessionalServiceRequest
+
+// PutProfessionalServiceCommissionJSONRequestBody defines body for PutProfessionalServiceCommission for application/json ContentType.
+type PutProfessionalServiceCommissionJSONRequestBody = ProfessionalServiceCommissionRequest
 
 // PutProfessionalWeeklyScheduleJSONRequestBody defines body for PutProfessionalWeeklySchedule for application/json ContentType.
 type PutProfessionalWeeklyScheduleJSONRequestBody = ProfessionalWeeklyScheduleRequest
@@ -1454,6 +1546,68 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// AsPercentageCommissionRule returns the union data inside the CommissionRule as a PercentageCommissionRule
+func (t CommissionRule) AsPercentageCommissionRule() (PercentageCommissionRule, error) {
+	var body PercentageCommissionRule
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPercentageCommissionRule overwrites any union data inside the CommissionRule as the provided PercentageCommissionRule
+func (t *CommissionRule) FromPercentageCommissionRule(v PercentageCommissionRule) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePercentageCommissionRule performs a merge with any union data inside the CommissionRule, using the provided PercentageCommissionRule
+func (t *CommissionRule) MergePercentageCommissionRule(v PercentageCommissionRule) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsFixedCommissionRule returns the union data inside the CommissionRule as a FixedCommissionRule
+func (t CommissionRule) AsFixedCommissionRule() (FixedCommissionRule, error) {
+	var body FixedCommissionRule
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFixedCommissionRule overwrites any union data inside the CommissionRule as the provided FixedCommissionRule
+func (t *CommissionRule) FromFixedCommissionRule(v FixedCommissionRule) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFixedCommissionRule performs a merge with any union data inside the CommissionRule, using the provided FixedCommissionRule
+func (t *CommissionRule) MergeFixedCommissionRule(v FixedCommissionRule) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CommissionRule) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CommissionRule) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // AsOperationalAgendaStateHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaStateHistory
 func (t OperationalAgendaHistoryItem) AsOperationalAgendaStateHistory() (OperationalAgendaStateHistory, error) {
@@ -1727,6 +1881,12 @@ type ServerInterface interface {
 	// PatchProfessional Altera somente o nome do profissional ativo ou inativo
 	// (PATCH /professionals/{professional_id})
 	PatchProfessional(c *gin.Context, professionalId openapi_types.UUID)
+	// GetProfessionalCommission Consulta a comissão padrão de um profissional do estabelecimento
+	// (GET /professionals/{professional_id}/commission)
+	GetProfessionalCommission(c *gin.Context, professionalId openapi_types.UUID)
+	// PutProfessionalCommission Define a comissão padrão de um profissional do estabelecimento
+	// (PUT /professionals/{professional_id}/commission)
+	PutProfessionalCommission(c *gin.Context, professionalId openapi_types.UUID)
 	// PostProfessionalDeactivation Desativa profissional e revoga seu acesso atomicamente
 	// (POST /professionals/{professional_id}/deactivation)
 	PostProfessionalDeactivation(c *gin.Context, professionalId openapi_types.UUID)
@@ -1754,6 +1914,12 @@ type ServerInterface interface {
 	// PutProfessionalService Define um vínculo explícito de serviço para o profissional
 	// (PUT /professionals/{professional_id}/services/{service_id})
 	PutProfessionalService(c *gin.Context, professionalId openapi_types.UUID, serviceId openapi_types.UUID)
+	// GetProfessionalServiceCommission Consulta a comissão de um serviço associado ao profissional
+	// (GET /professionals/{professional_id}/services/{service_id}/commission)
+	GetProfessionalServiceCommission(c *gin.Context, professionalId openapi_types.UUID, serviceId openapi_types.UUID)
+	// PutProfessionalServiceCommission Define a comissão específica ou restaura a herança
+	// (PUT /professionals/{professional_id}/services/{service_id}/commission)
+	PutProfessionalServiceCommission(c *gin.Context, professionalId openapi_types.UUID, serviceId openapi_types.UUID)
 	// GetProfessionalWeeklySchedule Consulta a jornada semanal do profissional
 	// (GET /professionals/{professional_id}/weekly-schedule)
 	GetProfessionalWeeklySchedule(c *gin.Context, professionalId openapi_types.UUID)
@@ -2422,6 +2588,56 @@ func (siw *ServerInterfaceWrapper) PatchProfessional(c *gin.Context) {
 	siw.Handler.PatchProfessional(c, professionalId)
 }
 
+// GetProfessionalCommission operation middleware
+func (siw *ServerInterfaceWrapper) GetProfessionalCommission(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfessionalCommission(c, professionalId)
+}
+
+// PutProfessionalCommission operation middleware
+func (siw *ServerInterfaceWrapper) PutProfessionalCommission(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PutProfessionalCommission(c, professionalId)
+}
+
 // PostProfessionalDeactivation operation middleware
 func (siw *ServerInterfaceWrapper) PostProfessionalDeactivation(c *gin.Context) {
 
@@ -2726,6 +2942,74 @@ func (siw *ServerInterfaceWrapper) PutProfessionalService(c *gin.Context) {
 	}
 
 	siw.Handler.PutProfessionalService(c, professionalId, serviceId)
+}
+
+// GetProfessionalServiceCommission operation middleware
+func (siw *ServerInterfaceWrapper) GetProfessionalServiceCommission(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", c.Param("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetProfessionalServiceCommission(c, professionalId, serviceId)
+}
+
+// PutProfessionalServiceCommission operation middleware
+func (siw *ServerInterfaceWrapper) PutProfessionalServiceCommission(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "professional_id" -------------
+	var professionalId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "professional_id", c.Param("professional_id"), &professionalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", c.Param("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter service_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PutProfessionalServiceCommission(c, professionalId, serviceId)
 }
 
 // GetProfessionalWeeklySchedule operation middleware
@@ -3255,6 +3539,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)
 	router.GET(options.BaseURL+"/professionals/:professional_id", wrapper.GetProfessional)
 	router.PATCH(options.BaseURL+"/professionals/:professional_id", wrapper.PatchProfessional)
+	router.GET(options.BaseURL+"/professionals/:professional_id/commission", wrapper.GetProfessionalCommission)
+	router.PUT(options.BaseURL+"/professionals/:professional_id/commission", wrapper.PutProfessionalCommission)
 	router.POST(options.BaseURL+"/professionals/:professional_id/deactivation", wrapper.PostProfessionalDeactivation)
 	router.GET(options.BaseURL+"/professionals/:professional_id/deactivation-impact", wrapper.GetProfessionalDeactivationImpact)
 	router.POST(options.BaseURL+"/professionals/:professional_id/reactivation", wrapper.PostProfessionalReactivation)
@@ -3264,6 +3550,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/professionals/:professional_id/schedule-blocks/:block_id/cancellation", wrapper.PostProfessionalScheduleBlockCancellation)
 	router.GET(options.BaseURL+"/professionals/:professional_id/services", wrapper.GetProfessionalServices)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/services/:service_id", wrapper.PutProfessionalService)
+	router.GET(options.BaseURL+"/professionals/:professional_id/services/:service_id/commission", wrapper.GetProfessionalServiceCommission)
+	router.PUT(options.BaseURL+"/professionals/:professional_id/services/:service_id/commission", wrapper.PutProfessionalServiceCommission)
 	router.GET(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.GetProfessionalWeeklySchedule)
 	router.PUT(options.BaseURL+"/professionals/:professional_id/weekly-schedule", wrapper.PutProfessionalWeeklySchedule)
 	router.GET(options.BaseURL+"/public/establishments/:slug", wrapper.GetPublicEstablishment)

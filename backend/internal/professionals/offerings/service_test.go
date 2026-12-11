@@ -11,6 +11,7 @@ import (
 )
 
 type storeStub struct {
+	Store
 	professional           Professional
 	professionalErr        error
 	items                  []Offering
@@ -42,6 +43,10 @@ type writesStub struct {
 func (stub *writesStub) RequireWrite(_ context.Context, tenant string) error {
 	stub.tenant = tenant
 	return stub.err
+}
+
+func (stub *writesStub) RequireWriteWithStore(ctx context.Context, tenant string, _ entitlements.Store) error {
+	return stub.RequireWrite(ctx, tenant)
 }
 
 func TestListReturnsBoundedCatalogAndProfessionalWithoutRequiringWrite(t *testing.T) {

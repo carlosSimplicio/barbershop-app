@@ -237,12 +237,28 @@ func (handler *Handler) PostProfessionalReactivation(httpContext *gin.Context, p
 	handler.professionals.PostProfessionalReactivation(httpContext, professionalID)
 }
 
+func (handler *Handler) GetProfessionalCommission(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.professionals.GetProfessionalCommission(httpContext, professionalID)
+}
+
+func (handler *Handler) PutProfessionalCommission(httpContext *gin.Context, professionalID uuid.UUID) {
+	handler.professionals.PutProfessionalCommission(httpContext, professionalID)
+}
+
 func (handler *Handler) GetProfessionalServices(httpContext *gin.Context, professionalID uuid.UUID, parameters api.GetProfessionalServicesParams) {
 	handler.professionalServices.GetProfessionalServices(httpContext, professionalID, parameters)
 }
 
 func (handler *Handler) PutProfessionalService(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
 	handler.professionalServices.PutProfessionalService(httpContext, professionalID, offeringID)
+}
+
+func (handler *Handler) GetProfessionalServiceCommission(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
+	handler.professionalServices.GetProfessionalServiceCommission(httpContext, professionalID, offeringID)
+}
+
+func (handler *Handler) PutProfessionalServiceCommission(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
+	handler.professionalServices.PutProfessionalServiceCommission(httpContext, professionalID, offeringID)
 }
 
 func (handler *Handler) GetProfessionalWeeklySchedule(httpContext *gin.Context, professionalID uuid.UUID) {

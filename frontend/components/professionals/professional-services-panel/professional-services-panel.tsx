@@ -16,12 +16,15 @@ import type { Professional } from "@/lib/professionals/professionals-api";
 import {
   listProfessionalServices,
   setProfessionalService,
+  type ProfessionalService,
   type ProfessionalServicesPage,
 } from "@/lib/professionals/professional-services-api";
 import {
   classifyProfessionalServiceOperation,
   isProfessionalServicesPage,
 } from "@/lib/professionals/professional-services-result";
+
+import { CommissionPanel } from "../commission-panel/commission-panel";
 
 type Props = {
   professional: Pick<Professional, "id" | "name" | "active">;
@@ -63,6 +66,9 @@ function ProfessionalServicesRequest({
   const [version, setVersion] = useState(0);
   const unauthorized = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [commissionService, setCommissionService] =
+    useState<ProfessionalService | null>(null);
+  const commissionOrigin = useRef<HTMLButtonElement | null>(null);
   const { submitting, begin, isPending } = useMutationRequest(onBusyChange);
   useEffect(() => {
     const controller = new AbortController();
@@ -103,13 +109,13 @@ function ProfessionalServicesRequest({
     return () => controller.abort();
   }, [professional.id, offset, version, onUnauthorized]);
   function refresh() {
-    if (isPending()) return;
+    if (isPending() || commissionService) return;
     setNotice(null);
     setView({ status: "loading" });
     setVersion((value) => value + 1);
   }
   function close() {
-    if (!isPending()) onClose();
+    if (!isPending() && !commissionService) onClose();
   }
   function showFailure(attempt: Attempt) {
     setNotice({
@@ -122,6 +128,7 @@ function ProfessionalServicesRequest({
   async function mutate(attempt: Attempt) {
     if (
       isPending() ||
+      commissionService ||
       !canWrite ||
       view.status !== "success" ||
       !view.page.can_write ||
@@ -208,12 +215,15 @@ function ProfessionalServicesRequest({
     }
   }
   if (view.status === "unauthorized") return null;
+  const busy = submitting || commissionService !== null;
+  const writeAllowed =
+    canWrite && view.status === "success" && view.page.can_write;
   return (
     <Modal
       open
       title={`Serviços de ${view.status === "success" ? view.page.professional.name : professional.name}`}
       onClose={close}
-      closeDisabled={submitting}
+      closeDisabled={busy}
       returnFocusRef={returnFocusRef}
     >
       <p>
@@ -235,12 +245,7 @@ function ProfessionalServicesRequest({
             notice.retry ? (
               <ModalActions>
                 <Button
-                  disabled={
-                    !canWrite ||
-                    submitting ||
-                    view.status !== "success" ||
-                    !view.page.can_write
-                  }
+                  disabled={!writeAllowed || busy}
                   onClick={() => void mutate(notice.retry!)}
                 >
                   Tentar novamente
@@ -269,10 +274,10 @@ function ProfessionalServicesRequest({
           label="Lista de serviços do profissional"
           paginationLabel="Paginação de serviços do profissional"
           view={view}
-          busy={submitting}
+          busy={busy}
           onRefresh={refresh}
           onPageChange={(next) => {
-            if (isPending()) return;
+            if (isPending() || commissionService) return;
             setNotice(null);
             setView({ status: "loading" });
             setOffset(next);
@@ -289,14 +294,24 @@ function ProfessionalServicesRequest({
               title={item.name}
               actions={
                 <ModalActions>
+                  {item.associated ? (
+                    <Button
+                      aria-label={`Comissão de ${item.name}`}
+                      aria-haspopup="dialog"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={(event) => {
+                        if (isPending() || commissionService) return;
+                        commissionOrigin.current = event.currentTarget;
+                        setCommissionService(item);
+                      }}
+                    >
+                      Comissão
+                    </Button>
+                  ) : null}
                   <Button
                     aria-label={`${item.associated ? "Remover" : "Associar"} ${item.name}`}
-                    disabled={
-                      !canWrite ||
-                      submitting ||
-                      view.status !== "success" ||
-                      !view.page.can_write
-                    }
+                    disabled={!writeAllowed || busy}
                     onClick={() =>
                       void mutate({
                         serviceId: item.id,
@@ -322,8 +337,22 @@ function ProfessionalServicesRequest({
           )}
         />
       )}
+      {commissionService ? (
+        <CommissionPanel
+          key={commissionService.id}
+          professionalId={professional.id}
+          serviceId={commissionService.id}
+          title={`Comissão de ${commissionService.name}`}
+          canWrite={writeAllowed}
+          onBusyChange={onBusyChange}
+          onReadOnly={onReadOnly}
+          onUnauthorized={onUnauthorized}
+          onClose={() => setCommissionService(null)}
+          returnFocusRef={commissionOrigin}
+        />
+      ) : null}
       <ModalActions>
-        <Button variant="secondary" onClick={close} disabled={submitting}>
+        <Button variant="secondary" onClick={close} disabled={busy}>
           Fechar
         </Button>
       </ModalActions>

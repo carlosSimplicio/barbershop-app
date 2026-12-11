@@ -43,6 +43,9 @@ func (handler *Handler) GetProfessionalServices(httpContext *gin.Context, profes
 func writeError(httpContext *gin.Context, err error) {
 	status, code, message := http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação."
 	switch {
+	case errors.Is(err, professionals.ErrInvalidCommission):
+		professionals.WriteCommissionValidationError(httpContext)
+		return
 	case errors.Is(err, ErrInvalidRequest):
 		status, code, message = http.StatusBadRequest, "invalid_request", "Verifique os dados informados."
 	case errors.Is(err, ErrForbidden):
@@ -94,4 +97,37 @@ func (handler *Handler) PutProfessionalService(httpContext *gin.Context, profess
 		return
 	}
 	httpContext.JSON(http.StatusOK, record)
+}
+
+func (handler *Handler) GetProfessionalServiceCommission(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	result, err := handler.service.GetCommission(httpContext.Request.Context(), principal, professionalID.String(), offeringID.String())
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, result)
+}
+
+func (handler *Handler) PutProfessionalServiceCommission(httpContext *gin.Context, professionalID, offeringID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	rule, err := professionals.DecodeCommissionRequest(httpContext)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	result, err := handler.service.SetCommission(httpContext.Request.Context(), principal, professionalID.String(), offeringID.String(), rule)
+	if err != nil {
+		writeError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, result)
 }
