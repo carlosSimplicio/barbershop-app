@@ -18,6 +18,7 @@
 - Código gerado não é editado manualmente. A automação deve detectar artefatos desatualizados.
 - Geração não substitui validação em runtime, autenticação, autorização ou regras de negócio.
 - Catálogo e profissionais compartilham os padrões de paginação declarados no OpenAPI: `limit` de 1 a 100, com padrão 20, e `offset` de 0 a 2.147.483.647, com padrão 0. O backend nomeia esses valores em `internal/platform/pagination`, usando `math.MaxInt32` para o teto de offset; handlers, validações e mensagens de limite reutilizam essas constantes. Os painéis reutilizam tamanho padrão e primeiro offset de `frontend/lib/api/pagination.ts`; a composição compartilhada `RecordListPanel` aplica o teto de offset desse módulo e calcula avanço, retorno e número da página pelo `limit` da página recebida. Valores de outros contratos, como limites de agenda, permanecem no respectivo domínio.
+- O schema compartilhado `CommissionRule` usa `type: percentage` com `rate_basis_points` inteiro de 0 a 10000 (1250 representa 12,50%) ou `type: fixed` com `amount_cents` inteiro de 0 a 9007199254740991. O limite em centavos preserva a representação exata em Go, PostgreSQL e JavaScript. Cada tipo exige apenas sua unidade, inclusive quando o valor é zero. A validação de domínio é comum aos dois níveis de configuração.
 
 ### Erros
 

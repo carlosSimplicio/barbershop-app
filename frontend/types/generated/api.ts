@@ -1103,6 +1103,26 @@ export interface components {
             /** Format: int64 */
             affected_count: number;
         };
+        /** @description Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido. */
+        CommissionRule: components["schemas"]["PercentageCommissionRule"] | components["schemas"]["FixedCommissionRule"];
+        PercentageCommissionRule: {
+            /** @enum {string} */
+            type: "percentage";
+            /**
+             * Format: int64
+             * @description Percentual em pontos-base. O valor 1250 representa 12,50%.
+             */
+            rate_basis_points: number;
+        };
+        FixedCommissionRule: {
+            /** @enum {string} */
+            type: "fixed";
+            /**
+             * Format: int64
+             * @description Valor fixo em centavos, limitado ao maior inteiro seguro em JavaScript.
+             */
+            amount_cents: number;
+        };
         ProfessionalResponse: {
             /** Format: uuid */
             id: string;

@@ -59,6 +59,21 @@ func (e EstablishmentLogoMetadataContentType) Valid() bool {
 	}
 }
 
+// Defines values for FixedCommissionRuleType.
+const (
+	Fixed FixedCommissionRuleType = "fixed"
+)
+
+// Valid indicates whether the value is a known member of the FixedCommissionRuleType enum.
+func (e FixedCommissionRuleType) Valid() bool {
+	switch e {
+	case Fixed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthResponseStatus.
 const (
 	Ok HealthResponseStatus = "ok"
@@ -206,6 +221,21 @@ func (e OperationalStateCorrectionInputTargetState) Valid() bool {
 	case OperationalStateCorrectionInputTargetStateNoShow:
 		return true
 	case OperationalStateCorrectionInputTargetStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PercentageCommissionRuleType.
+const (
+	Percentage PercentageCommissionRuleType = "percentage"
+)
+
+// Valid indicates whether the value is a known member of the PercentageCommissionRuleType enum.
+func (e PercentageCommissionRuleType) Valid() bool {
+	switch e {
+	case Percentage:
 		return true
 	default:
 		return false
@@ -398,6 +428,11 @@ type ChangePasswordRequest struct {
 	NewPassword string `json:"new_password"`
 }
 
+// CommissionRule Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+type CommissionRule struct {
+	union json.RawMessage
+}
+
 // CreateProfessionalRequest defines model for CreateProfessionalRequest.
 type CreateProfessionalRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -577,6 +612,16 @@ type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
 }
+
+// FixedCommissionRule defines model for FixedCommissionRule.
+type FixedCommissionRule struct {
+	// AmountCents Valor fixo em centavos, limitado ao maior inteiro seguro em JavaScript.
+	AmountCents int64                   `json:"amount_cents"`
+	Type        FixedCommissionRuleType `json:"type"`
+}
+
+// FixedCommissionRuleType defines model for FixedCommissionRule.Type.
+type FixedCommissionRuleType string
 
 // HealthResponse defines model for HealthResponse.
 type HealthResponse struct {
@@ -792,6 +837,16 @@ type PasswordRecoveryVerifyRequest struct {
 	NewPassword string `json:"new_password"`
 	Token       string `json:"token"`
 }
+
+// PercentageCommissionRule defines model for PercentageCommissionRule.
+type PercentageCommissionRule struct {
+	// RateBasisPoints Percentual em pontos-base. O valor 1250 representa 12,50%.
+	RateBasisPoints int64                        `json:"rate_basis_points"`
+	Type            PercentageCommissionRuleType `json:"type"`
+}
+
+// PercentageCommissionRuleType defines model for PercentageCommissionRule.Type.
+type PercentageCommissionRuleType string
 
 // ProfessionalListResponse defines model for ProfessionalListResponse.
 type ProfessionalListResponse struct {
@@ -1454,6 +1509,68 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// AsPercentageCommissionRule returns the union data inside the CommissionRule as a PercentageCommissionRule
+func (t CommissionRule) AsPercentageCommissionRule() (PercentageCommissionRule, error) {
+	var body PercentageCommissionRule
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPercentageCommissionRule overwrites any union data inside the CommissionRule as the provided PercentageCommissionRule
+func (t *CommissionRule) FromPercentageCommissionRule(v PercentageCommissionRule) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergePercentageCommissionRule performs a merge with any union data inside the CommissionRule, using the provided PercentageCommissionRule
+func (t *CommissionRule) MergePercentageCommissionRule(v PercentageCommissionRule) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsFixedCommissionRule returns the union data inside the CommissionRule as a FixedCommissionRule
+func (t CommissionRule) AsFixedCommissionRule() (FixedCommissionRule, error) {
+	var body FixedCommissionRule
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFixedCommissionRule overwrites any union data inside the CommissionRule as the provided FixedCommissionRule
+func (t *CommissionRule) FromFixedCommissionRule(v FixedCommissionRule) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFixedCommissionRule performs a merge with any union data inside the CommissionRule, using the provided FixedCommissionRule
+func (t *CommissionRule) MergeFixedCommissionRule(v FixedCommissionRule) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CommissionRule) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CommissionRule) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // AsOperationalAgendaStateHistory returns the union data inside the OperationalAgendaHistoryItem as a OperationalAgendaStateHistory
 func (t OperationalAgendaHistoryItem) AsOperationalAgendaStateHistory() (OperationalAgendaStateHistory, error) {

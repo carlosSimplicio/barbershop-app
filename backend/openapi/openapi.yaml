@@ -2916,6 +2916,39 @@ components:
           type: integer
           format: int64
           minimum: 0
+    CommissionRule:
+      description: Regra de comissão em pontos-base ou centavos, conforme o tipo escolhido.
+      oneOf:
+        - $ref: "#/components/schemas/PercentageCommissionRule"
+        - $ref: "#/components/schemas/FixedCommissionRule"
+    PercentageCommissionRule:
+      type: object
+      additionalProperties: false
+      required: [type, rate_basis_points]
+      properties:
+        type:
+          type: string
+          enum: [percentage]
+        rate_basis_points:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000
+          description: Percentual em pontos-base. O valor 1250 representa 12,50%.
+    FixedCommissionRule:
+      type: object
+      additionalProperties: false
+      required: [type, amount_cents]
+      properties:
+        type:
+          type: string
+          enum: [fixed]
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Valor fixo em centavos, limitado ao maior inteiro seguro em JavaScript.
     ProfessionalResponse:
       type: object
       required: [id, name, email, active]
