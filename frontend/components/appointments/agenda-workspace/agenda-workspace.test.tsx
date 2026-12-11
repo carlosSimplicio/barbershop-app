@@ -69,7 +69,8 @@ test("abre na data civil da API e filtra por um profissional inativo", async () 
   expect(screen.getByLabelText("Data")).toHaveValue("2027-10-31");
   expect(screen.getByText("Modo somente leitura")).toBeInTheDocument();
   expect(screen.getByText("Não compareceu")).toBeInTheDocument();
-  expect(screen.getByText("00:15 GMT")).toBeInTheDocument();
+  // Intl can render a zero offset with or without an explicit +00:00.
+  expect(screen.getByText(/^00:15 GMT(?:\+00:00)?$/)).toBeInTheDocument();
   expect(screen.getByText("00:30 GMT-01:00")).toBeInTheDocument();
   expect(
     screen.getByRole("option", { name: "Lu (Inativo)" }),
