@@ -72,6 +72,12 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
     if (!draftEdited) setDraft({ start: page.start_date, end: page.end_date });
   });
 
+  // After a failure the last values must not return as current while a retry loads.
+  const showError = useEffectEvent(() => {
+    setRead({ status: "error" });
+    setLastPage(null);
+  });
+
   useEffect(() => {
     const controller = new AbortController();
     void listServiceRecords(query, controller.signal)
@@ -86,7 +92,7 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
             ? result.data
             : null;
         if (!isServiceRecordsPage(page, query, professionalId)) {
-          setRead({ status: "error" });
+          showError();
           return;
         }
         if (
@@ -103,7 +109,7 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
         showPage(page);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setRead({ status: "error" });
+        if (!controller.signal.aborted) showError();
       });
     return () => controller.abort();
   }, [query, professionalId]);
@@ -143,8 +149,7 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
           },
         }
       : read;
-  // After a failure the last values belong to another period, so they are not shown as current.
-  const summary = read.status === "error" ? undefined : lastPage?.summary;
+  const summary = lastPage?.summary;
   const timeZone = read.status === "success" ? read.page.time_zone : "";
 
   return (

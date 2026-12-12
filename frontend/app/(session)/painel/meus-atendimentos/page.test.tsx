@@ -294,6 +294,47 @@ test("preserva o período após falha e descarta a resposta de uma consulta subs
   expect(start).toHaveValue("2026-11-01");
 });
 
+test.each([
+  [
+    "resposta de erro",
+    () => Promise.resolve(new Response(null, { status: 503 })),
+  ],
+  ["falha de rede", () => Promise.reject(new TypeError("Failed to fetch"))],
+])(
+  "não retoma indicadores anteriores ao tentar novamente após %s",
+  async (_, fail) => {
+    let resolveRetry: (response: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(session("professional"))
+      .mockResolvedValueOnce(Response.json(page()))
+      .mockImplementationOnce(fail)
+      .mockImplementationOnce(
+        () => new Promise<Response>((resolve) => (resolveRetry = resolve)),
+      );
+    renderPage();
+    await screen.findByLabelText("Indicadores do período");
+    fireEvent.change(screen.getByLabelText("Data inicial"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Data final"), {
+      target: { value: "2026-12-31" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Tentar novamente" }),
+    );
+    expect(screen.getByText("Carregando atendimentos…")).toBeVisible();
+    expect(screen.queryByLabelText("Indicadores do período")).toBeNull();
+
+    resolveRetry(
+      Response.json(page({ start_date: "2026-12-01", end_date: "2026-12-31" })),
+    );
+    expect(
+      await screen.findByLabelText("Indicadores do período"),
+    ).toHaveAttribute("aria-busy", "false");
+  },
+);
+
 test("mostra indicadores zerados e o estado vazio de um período sem atendimentos", async () => {
   vi.spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(session("professional"))
