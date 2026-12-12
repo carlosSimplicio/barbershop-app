@@ -44,7 +44,7 @@ export function ExpenseCategoriesModal({
   onReadOnly,
   onSessionRefused,
 }: ExpenseCategoriesModalProps) {
-  const categories = useExpenseCategories(onSessionRefused);
+  const categories = useExpenseCategories(onSessionRefused, onReadOnly);
   const mutation = useExpenseMutation({ onReadOnly, onSessionRefused });
   // Names the form or record that the last failure belongs to.
   const [target, setTarget] = useState<string>();
@@ -55,8 +55,7 @@ export function ExpenseCategoriesModal({
   const returnToName = useRef(false);
   const { read } = categories;
   const loaded = read.status === "success" ? read : undefined;
-  const blocked = readOnly || (loaded !== undefined && !loaded.canWrite);
-  const disabled = blocked || mutation.submitting;
+  const disabled = readOnly || mutation.submitting;
   const creating = target === undefined;
 
   useEffect(() => {
@@ -129,7 +128,7 @@ export function ExpenseCategoriesModal({
       fallbackFocusRef={fallbackFocusRef}
     >
       <div className={styles.workspace}>
-        {blocked ? (
+        {readOnly ? (
           <Feedback variant="warning" title="Modo somente leitura">
             O acesso do estabelecimento está expirado.
           </Feedback>

@@ -11,16 +11,17 @@ type CategoriesRead =
   | {
       status: "success";
       categories: readonly ExpenseCategory[];
-      canWrite: boolean;
     };
 
 /** Reads the categories when mounted. Accept applies a confirmed change without reading again. */
 export function useExpenseCategories(
   onSessionRefused: (requiresPasswordChange: boolean) => void,
+  onReadOnly: () => void,
 ) {
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<CategoriesRead>({ status: "loading" });
   const refuseSession = useEffectEvent(onSessionRefused);
+  const refuseWrite = useEffectEvent(onReadOnly);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -34,15 +35,15 @@ export function useExpenseCategories(
           refuseSession(requiresPassword);
           return;
         }
-        setRead(
-          result.state === "success" && isExpenseCategoriesResponse(result.data)
-            ? {
-                status: "success",
-                categories: result.data.categories,
-                canWrite: result.data.can_write,
-              }
-            : { status: "error" },
-        );
+        if (
+          result.state !== "success" ||
+          !isExpenseCategoriesResponse(result.data)
+        ) {
+          setRead({ status: "error" });
+          return;
+        }
+        if (!result.data.can_write) refuseWrite();
+        setRead({ status: "success", categories: result.data.categories });
       })
       .catch(() => {
         if (!controller.signal.aborted) setRead({ status: "error" });

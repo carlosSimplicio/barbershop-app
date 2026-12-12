@@ -104,6 +104,7 @@ function ExpensesContent() {
   const [read, setRead] = useState<ReadState>({ status: "loading" });
   // Keeps the last answer, so the notice does not blink while a list loads.
   const [readOnly, setReadOnly] = useState(false);
+  const writeAccessRevision = useRef(0);
   const [chosenPeriod, setChosenPeriod] = useState<FinancialPeriod>();
   const periodDraft = usePeriodDraft();
   const listRef = useRef<HTMLElement>(null);
@@ -122,9 +123,12 @@ function ExpensesContent() {
   const [pending, setPending] = useState<PendingExpense>();
   const [managingCategories, setManagingCategories] = useState(false);
 
-  const showPage = useEffectEvent((page: ExpensesPage) => {
+  const showPage = useEffectEvent((page: ExpensesPage, revision: number) => {
     setRead({ status: "success", page });
-    setReadOnly(!page.can_write);
+    // A list requested before a refusal may still contain the old write access.
+    if (!page.can_write || revision === writeAccessRevision.current) {
+      setReadOnly(!page.can_write);
+    }
     setEstablishment({
       today: page.today,
       timeZone: page.time_zone,
@@ -133,6 +137,11 @@ function ExpensesContent() {
     const period = pagePeriod(page);
     if (period) periodDraft.showEffective(period);
   });
+
+  function blockWrites() {
+    writeAccessRevision.current += 1;
+    setReadOnly(true);
+  }
 
   function refuseSession(requiresPasswordChange: boolean) {
     setRead({ status: "unauthorized" });
@@ -144,6 +153,7 @@ function ExpensesContent() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const revision = writeAccessRevision.current;
     void listExpenses(query, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -174,7 +184,7 @@ function ExpensesContent() {
           }));
           return;
         }
-        showPage(page);
+        showPage(page, revision);
       })
       .catch(() => {
         if (!controller.signal.aborted) setRead({ status: "error" });
@@ -272,7 +282,7 @@ function ExpensesContent() {
             }
             onRefreshList={(status) => (status ? showList(status) : refresh())}
             onClose={() => setForm(undefined)}
-            onReadOnly={() => setReadOnly(true)}
+            onReadOnly={blockWrites}
             onSessionRefused={refuseSession}
           />
         ) : null}
@@ -287,7 +297,7 @@ function ExpensesContent() {
             fallbackFocusRef={listRef}
             onRefreshList={refresh}
             onClose={() => setChange(undefined)}
-            onReadOnly={() => setReadOnly(true)}
+            onReadOnly={blockWrites}
             onSessionRefused={refuseSession}
           />
         ) : null}
@@ -307,7 +317,7 @@ function ExpensesContent() {
             fallbackFocusRef={listRef}
             onChanged={refresh}
             onClose={() => setManagingCategories(false)}
-            onReadOnly={() => setReadOnly(true)}
+            onReadOnly={blockWrites}
             onSessionRefused={refuseSession}
           />
         ) : null}

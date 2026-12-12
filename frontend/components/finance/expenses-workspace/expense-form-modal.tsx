@@ -99,7 +99,7 @@ export function ExpenseFormModal({
   const [saved, setSaved] = useState<Expense>();
   const formRef = useRef<HTMLFormElement>(null);
   const focusError = useRef(false);
-  const { read, reload } = useExpenseCategories(onSessionRefused);
+  const { read, reload } = useExpenseCategories(onSessionRefused, onReadOnly);
   const { failure, submitting, submit, clearFailure } = useExpenseMutation({
     onReadOnly,
     onSessionRefused,

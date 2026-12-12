@@ -342,6 +342,41 @@ test.each([
   },
 );
 
+test("bloqueia o cadastro quando a consulta de categorias informa que o acesso expirou", async () => {
+  const api = formApi();
+  await renderExpenses();
+  api.set("GET /api/v1/expense-categories", () =>
+    Response.json({ categories: [rent, uniforms], can_write: false }),
+  );
+  const dialog = await openCreation();
+  expect(dialog.getByRole("button", { name: "Cadastrar" })).toBeDisabled();
+  expect(dialog.getByLabelText("Descrição")).toBeDisabled();
+  expect(dialog.getByText("Modo somente leitura")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByRole("button", { name: "Nova despesa" })).toBeDisabled();
+  expect(api.to(create)).toHaveLength(0);
+});
+
+test("uma lista iniciada antes da recusa de escrita não reabilita o cadastro", async () => {
+  const api = formApi();
+  await renderExpenses();
+  const delayedList = Promise.withResolvers<Response>();
+  api.set(lists, () => delayedList.promise);
+  fireEvent.click(screen.getByRole("button", { name: "Pagas" }));
+  await waitFor(() => expect(api.to(lists)).toHaveLength(2));
+
+  api.set("GET /api/v1/expense-categories", () =>
+    Response.json({ categories: [rent, uniforms], can_write: false }),
+  );
+  const dialog = await openCreation();
+  expect(dialog.getByRole("button", { name: "Cadastrar" })).toBeDisabled();
+  delayedList.resolve(Response.json(expensesPage("paid")));
+  await screen.findByText("Período consultado: 01/01/2027 a 04/01/2027");
+  expect(dialog.getByRole("button", { name: "Cadastrar" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByRole("button", { name: "Nova despesa" })).toBeDisabled();
+});
+
 test("bloqueia o envio quando o acesso expira e mantém a consulta", async () => {
   const api = formApi();
   api.set(edit, () => refusal(403, "read_only"));
