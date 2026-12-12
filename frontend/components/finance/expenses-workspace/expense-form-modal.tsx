@@ -328,6 +328,7 @@ export function ExpenseFormModal({
             label="Valor"
             inputMode="decimal"
             placeholder="0,00"
+            hint="Digite o valor sem separador de milhar, com até duas casas decimais."
             value={draft.amount}
             disabled={disabled}
             error={fieldErrors.amount_cents}

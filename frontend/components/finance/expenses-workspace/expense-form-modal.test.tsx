@@ -147,6 +147,10 @@ test("valida o preenchimento antes de enviar e foca o primeiro campo recusado", 
     fill(dialog, { ...basics, Valor: amount, "Data prevista": "2027-01-05" });
     fireEvent.click(submit);
     expect(dialog.getByLabelText("Valor")).toHaveFocus();
+    // The limits in the message have separators, which the field refuses.
+    expect(dialog.getByLabelText("Valor")).toHaveAccessibleDescription(
+      /sem separador de milhar/,
+    );
   }
   expect(api.to(create)).toHaveLength(0);
 });
