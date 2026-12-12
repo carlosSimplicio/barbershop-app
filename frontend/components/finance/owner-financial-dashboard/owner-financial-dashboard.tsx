@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import { OwnerPanelPage } from "@/components/session/owner-panel-shell/owner-panel-page";
@@ -18,6 +17,7 @@ import {
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
+import { useFinancialRead } from "../use-financial-read";
 import {
   ConsultedDashboardFilters,
   DashboardFilterFields,
@@ -50,8 +50,6 @@ export function OwnerFinancialDashboard() {
 }
 
 function DashboardContent() {
-  const router = useRouter();
-  const { reload } = useAuthSession();
   const periodDraft = usePeriodDraft();
   const [filterDraft, setFilterDraft] = useState<DashboardFilters>({});
   const [request, setRequest] = useState<DashboardRequest>({
@@ -60,32 +58,19 @@ function DashboardContent() {
   });
   const { query, recoverEmptyPages } = request;
   const [read, setRead] = useState<ReadState>({ status: "loading" });
-  const pending = useRef<AbortController | null>(null);
   const serviceNavigation = useRef<HTMLElement>(null);
   const expenseNavigation = useRef<HTMLElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
   const focusRetry = useRef(false);
 
-  const showResult = useEffectEvent((dashboard: FinancialDashboard) => {
-    periodDraft.showEffective({
-      start: dashboard.start_date,
-      end: dashboard.end_date,
-    });
-    setRead({ status: "success", dashboard });
-  });
-  const leaveForPasswordChange = useEffectEvent(() => {
-    setRead({ status: "unauthorized" });
-    void reload();
-    router.replace("/testes");
-  });
-  const showError = useEffectEvent(() => {
+  function showError() {
     const focused = document.activeElement;
     focusRetry.current =
       focused === serviceNavigation.current ||
       focused === expenseNavigation.current;
     setRead({ status: "error" });
-  });
+  }
 
   useEffect(() => {
     if (read.status === "error" && focusRetry.current) {
@@ -93,58 +78,37 @@ function DashboardContent() {
     }
   }, [read.status]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    pending.current = controller;
-    void readFinancialDashboard(query, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        if (result.status === 401) {
-          setRead({ status: "unauthorized" });
-          return;
-        }
-        if (
-          result.state === "error" &&
-          result.error.code === "password_change_required"
-        ) {
-          leaveForPasswordChange();
-          return;
-        }
-        if (
-          result.state === "success" &&
-          result.status === 200 &&
-          isFinancialDashboard(result.data, query)
-        ) {
-          const serviceOffset = offsetAfterEmptyPage(
-            result.data.service_records,
-          );
-          const expenseOffset = result.data.expenses
-            ? offsetAfterEmptyPage(result.data.expenses)
-            : query.expenseOffset;
-          if (
-            recoverEmptyPages &&
-            (serviceOffset !== query.serviceOffset ||
-              expenseOffset !== query.expenseOffset)
-          ) {
-            setRequest({
-              query: { ...query, serviceOffset, expenseOffset },
-              recoverEmptyPages: false,
-            });
-            return;
-          }
-          showResult(result.data);
-          return;
-        }
+  useFinancialRead({
+    query,
+    request: readFinancialDashboard,
+    onUnauthorized: () => setRead({ status: "unauthorized" }),
+    onError: showError,
+    onResponse(data) {
+      if (!isFinancialDashboard(data, query)) {
         showError();
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) showError();
-      });
-    return () => controller.abort();
-  }, [query, recoverEmptyPages]);
+        return;
+      }
+      const serviceOffset = offsetAfterEmptyPage(data.service_records);
+      const expenseOffset = data.expenses
+        ? offsetAfterEmptyPage(data.expenses)
+        : query.expenseOffset;
+      if (
+        recoverEmptyPages &&
+        (serviceOffset !== query.serviceOffset ||
+          expenseOffset !== query.expenseOffset)
+      ) {
+        setRequest({
+          query: { ...query, serviceOffset, expenseOffset },
+          recoverEmptyPages: false,
+        });
+        return;
+      }
+      periodDraft.showEffective({ start: data.start_date, end: data.end_date });
+      setRead({ status: "success", dashboard: data });
+    },
+  });
 
   function load(next: DashboardQuery, dashboard?: FinancialDashboard) {
-    pending.current?.abort();
     setRead({ status: "loading", dashboard });
     setRequest({ query: next, recoverEmptyPages: true });
   }

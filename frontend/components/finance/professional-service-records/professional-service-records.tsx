@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { AgendaReceiptSummary } from "@/components/appointments/agenda-workspace/agenda-receipt-summary";
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
@@ -27,6 +26,7 @@ import {
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
+import { useFinancialRead } from "../use-financial-read";
 
 type ReadState =
   | { status: "loading" | "error" | "unauthorized" }
@@ -51,8 +51,6 @@ export function ProfessionalServiceRecords() {
 }
 
 function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
-  const router = useRouter();
-  const { reload } = useAuthSession();
   const [query, setQuery] = useState<ServiceRecordsQuery>({
     offset: FIRST_PAGE_OFFSET,
   });
@@ -61,66 +59,39 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
   const [lastPage, setLastPage] = useState<ServiceRecordsPage | null>(null);
   const periodDraft = usePeriodDraft();
   const listRef = useRef<HTMLElement>(null);
-  const showPage = useEffectEvent((page: ServiceRecordsPage) => {
-    setRead({ status: "success", page });
-    setLastPage(page);
-    periodDraft.showEffective({ start: page.start_date, end: page.end_date });
-  });
 
-  // After a failure the last values must not return as current while a retry loads.
-  const showError = useEffectEvent(() => {
+  function showError() {
     setRead({ status: "error" });
+    // After a failure the last values must not return as current while a retry loads.
     setLastPage(null);
-  });
+  }
 
-  const leaveForPasswordChange = useEffectEvent(() => {
-    setRead({ status: "unauthorized" });
-    void reload();
-    router.replace("/testes");
+  useFinancialRead({
+    query,
+    request: listServiceRecords,
+    onUnauthorized: () => setRead({ status: "unauthorized" }),
+    onError: showError,
+    onResponse(page) {
+      if (!isServiceRecordsPage(page, query, professionalId)) {
+        showError();
+        return;
+      }
+      if (
+        query.offset > FIRST_PAGE_OFFSET &&
+        page.service_records.length === 0
+      ) {
+        // Records can leave a period after a correction; return to a page that still exists.
+        setQuery({
+          ...query,
+          offset: Math.max(FIRST_PAGE_OFFSET, query.offset - page.limit),
+        });
+        return;
+      }
+      setRead({ status: "success", page });
+      setLastPage(page);
+      periodDraft.showEffective({ start: page.start_date, end: page.end_date });
+    },
   });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void listServiceRecords(query, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        if (result.status === 401) {
-          setRead({ status: "unauthorized" });
-          return;
-        }
-        if (
-          result.state === "error" &&
-          result.error.code === "password_change_required"
-        ) {
-          leaveForPasswordChange();
-          return;
-        }
-        const page =
-          result.state === "success" && result.status === 200
-            ? result.data
-            : null;
-        if (!isServiceRecordsPage(page, query, professionalId)) {
-          showError();
-          return;
-        }
-        if (
-          query.offset > FIRST_PAGE_OFFSET &&
-          page.service_records.length === 0
-        ) {
-          // Records can leave a period after a correction; return to a page that still exists.
-          setQuery((current) => ({
-            ...current,
-            offset: Math.max(FIRST_PAGE_OFFSET, current.offset - page.limit),
-          }));
-          return;
-        }
-        showPage(page);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) showError();
-      });
-    return () => controller.abort();
-  }, [query, professionalId]);
 
   function loadQuery(next: ServiceRecordsQuery) {
     setRead({ status: "loading" });
