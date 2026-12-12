@@ -289,6 +289,9 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Ofereça categorias padrão de despesas definidas pelo sistema.
 - Categorias padrão iniciais: `rent` (aluguel), `water` (água), `electricity` (energia), `internet_phone` (internet/telefone), `supplies` (materiais e insumos), `maintenance` (manutenção), `marketing`, `taxes_fees` (impostos e taxas) e `other` (outros).
 - Permita que o proprietário crie categorias personalizadas restritas ao próprio estabelecimento.
+- Pela API, o proprietário consulta as categorias padrão e personalizadas e cria, renomeia, desativa e reativa as personalizadas, sem justificativa. A consulta continua disponível com o acesso expirado. Categorias personalizadas não são excluídas, mesmo sem uso, e os registros anteriores mostram o nome atual.
+- O nome da categoria personalizada tem até 60 caracteres e é único no estabelecimento, sem diferenciar maiúsculas de minúsculas. A regra considera também as categorias padrão e as inativas.
+- Criar uma categoria não fixa o fuso do estabelecimento.
 - Categorias padrão não podem ser renomeadas ou excluídas pelo estabelecimento.
 - Categorias personalizadas já usadas em lançamentos devem ser desativadas, não excluídas, preservando o histórico.
 - Categorias inativas não aparecem em novos lançamentos, mas continuam visíveis nos registros anteriores.

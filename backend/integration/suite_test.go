@@ -32,6 +32,7 @@ import (
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/establishment"
+	"barbershop-app/backend/internal/expenses"
 	"barbershop-app/backend/internal/finance"
 	"barbershop-app/backend/internal/health"
 	"barbershop-app/backend/internal/httpapi"
@@ -226,6 +227,8 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	publicAvailabilityHandler := availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns)
 	financeStore := finance.NewPostgresStore(integrationPool)
 	financialRecords := finance.NewService(financeStore, availabilityClock)
+	expenseStore := expenses.NewPostgresStore(integrationPool)
+	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -240,6 +243,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords),
+		expenses.NewHandler(expenseCategories),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -337,7 +341,8 @@ func requiresTestCSRF(method, path string) bool {
 		return false
 	}
 	if method == http.MethodPost && (path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/") ||
-		path == "/api/v1/walk-ins" || strings.HasPrefix(path, "/api/v1/walk-ins/")) {
+		path == "/api/v1/walk-ins" || strings.HasPrefix(path, "/api/v1/walk-ins/")) ||
+		strings.HasPrefix(path, "/api/v1/expense") {
 		return true
 	}
 	return path == "/api/v1/services" || strings.HasPrefix(path, "/api/v1/services/") || path == "/api/v1/auth/logout" || path == "/api/v1/auth/password/change" || path == "/api/v1/establishment/settings" || path == "/api/v1/establishment/logo" || path == "/api/v1/professionals" || strings.HasPrefix(path, "/api/v1/professionals/")

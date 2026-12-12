@@ -2133,6 +2133,129 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /expense-categories:
+    get:
+      operationId: getExpenseCategories
+      summary: Lista as categorias de despesas padrão e personalizadas
+      description: Exclusivo do proprietário. Inclui categorias ativas e inativas, primeiro as padrão e depois as personalizadas por nome. Continua disponível em modo somente leitura.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Categorias do estabelecimento, com direito atual de escrita
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategoriesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postExpenseCategory
+      summary: Cria uma categoria personalizada de despesas
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExpenseCategoryRequest"
+      responses:
+        "201":
+          description: Categoria criada, ativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Nome já usado por uma categoria padrão ou do estabelecimento, inclusive inativa (category_name_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expense-categories/{category_id}:
+    patch:
+      operationId: patchExpenseCategory
+      summary: Renomeia, desativa ou reativa uma categoria personalizada
+      description: Campos omitidos permanecem inalterados e null é recusado. Enviar os valores atuais confirma a categoria sem erro. Categorias padrão não podem ser alteradas.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: category_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateExpenseCategoryRequest"
+      responses:
+        "200":
+          description: Categoria com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Nome já usado por uma categoria padrão ou do estabelecimento, inclusive inativa (category_name_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -4495,6 +4618,55 @@ components:
           type: string
           format: date-time
           description: Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
+    ExpenseCategoriesResponse:
+      type: object
+      additionalProperties: false
+      required: [categories, can_write]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpenseCategory"
+        can_write:
+          type: boolean
+          description: Direito atual de administrar categorias e despesas.
+    ExpenseCategory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, active]
+      properties:
+        id:
+          type: string
+          description: Código da categoria padrão, como rent, ou UUID da personalizada.
+        kind:
+          type: string
+          enum: [default, custom]
+        name:
+          type: string
+        active:
+          type: boolean
+          description: Sempre verdadeiro nas categorias padrão.
+    CreateExpenseCategoryRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/ExpenseCategoryName"
+    UpdateExpenseCategoryRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          $ref: "#/components/schemas/ExpenseCategoryName"
+        active:
+          type: boolean
+    ExpenseCategoryName:
+      type: string
+      minLength: 1
+      maxLength: 60
+      description: Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
     OperationalAgendaResponse:
       type: object
       additionalProperties: false

@@ -59,6 +59,24 @@ func (e EstablishmentLogoMetadataContentType) Valid() bool {
 	}
 }
 
+// Defines values for ExpenseCategoryKind.
+const (
+	Custom  ExpenseCategoryKind = "custom"
+	Default ExpenseCategoryKind = "default"
+)
+
+// Valid indicates whether the value is a known member of the ExpenseCategoryKind enum.
+func (e ExpenseCategoryKind) Valid() bool {
+	switch e {
+	case Custom:
+		return true
+	case Default:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FixedCommissionRuleType.
 const (
 	Fixed FixedCommissionRuleType = "fixed"
@@ -523,6 +541,12 @@ type CommissionRule struct {
 	union json.RawMessage
 }
 
+// CreateExpenseCategoryRequest defines model for CreateExpenseCategoryRequest.
+type CreateExpenseCategoryRequest struct {
+	// Name Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
+	Name ExpenseCategoryName `json:"name"`
+}
+
 // CreateProfessionalRequest defines model for CreateProfessionalRequest.
 type CreateProfessionalRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -709,6 +733,30 @@ type EstablishmentTrial struct {
 	StartsAt time.Time   `json:"starts_at"`
 	Status   TrialStatus `json:"status"`
 }
+
+// ExpenseCategoriesResponse defines model for ExpenseCategoriesResponse.
+type ExpenseCategoriesResponse struct {
+	// CanWrite Direito atual de administrar categorias e despesas.
+	CanWrite   bool              `json:"can_write"`
+	Categories []ExpenseCategory `json:"categories"`
+}
+
+// ExpenseCategory defines model for ExpenseCategory.
+type ExpenseCategory struct {
+	// Active Sempre verdadeiro nas categorias padrão.
+	Active bool `json:"active"`
+
+	// Id Código da categoria padrão, como rent, ou UUID da personalizada.
+	Id   string              `json:"id"`
+	Kind ExpenseCategoryKind `json:"kind"`
+	Name string              `json:"name"`
+}
+
+// ExpenseCategoryKind defines model for ExpenseCategory.Kind.
+type ExpenseCategoryKind string
+
+// ExpenseCategoryName Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
+type ExpenseCategoryName = string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -1588,6 +1636,14 @@ type ServiceStatusRequest struct {
 // TrialStatus defines model for TrialStatus.
 type TrialStatus string
 
+// UpdateExpenseCategoryRequest defines model for UpdateExpenseCategoryRequest.
+type UpdateExpenseCategoryRequest struct {
+	Active *bool `json:"active,omitempty"`
+
+	// Name Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
+	Name *ExpenseCategoryName `json:"name,omitempty"`
+}
+
 // UpdateProfessionalRequest defines model for UpdateProfessionalRequest.
 type UpdateProfessionalRequest struct {
 	// Name Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado.
@@ -1891,6 +1947,12 @@ type PutEstablishmentLogoMultipartRequestBody = EstablishmentLogoUploadRequest
 
 // PatchEstablishmentSettingsJSONRequestBody defines body for PatchEstablishmentSettings for application/json ContentType.
 type PatchEstablishmentSettingsJSONRequestBody = EstablishmentSettingsPatchRequest
+
+// PostExpenseCategoryJSONRequestBody defines body for PostExpenseCategory for application/json ContentType.
+type PostExpenseCategoryJSONRequestBody = CreateExpenseCategoryRequest
+
+// PatchExpenseCategoryJSONRequestBody defines body for PatchExpenseCategory for application/json ContentType.
+type PatchExpenseCategoryJSONRequestBody = UpdateExpenseCategoryRequest
 
 // PostProfessionalsJSONRequestBody defines body for PostProfessionals for application/json ContentType.
 type PostProfessionalsJSONRequestBody = CreateProfessionalRequest
@@ -2423,6 +2485,15 @@ type ServerInterface interface {
 	// PatchEstablishmentSettings Atualiza os dados públicos e limites do estabelecimento
 	// (PATCH /establishment/settings)
 	PatchEstablishmentSettings(c *gin.Context)
+	// GetExpenseCategories Lista as categorias de despesas padrão e personalizadas
+	// (GET /expense-categories)
+	GetExpenseCategories(c *gin.Context)
+	// PostExpenseCategory Cria uma categoria personalizada de despesas
+	// (POST /expense-categories)
+	PostExpenseCategory(c *gin.Context)
+	// PatchExpenseCategory Renomeia, desativa ou reativa uma categoria personalizada
+	// (PATCH /expense-categories/{category_id})
+	PatchExpenseCategory(c *gin.Context, categoryId openapi_types.UUID)
 	// GetHealth Verifica se a API esta em execucao
 	// (GET /health)
 	GetHealth(c *gin.Context)
@@ -3122,6 +3193,57 @@ func (siw *ServerInterfaceWrapper) PatchEstablishmentSettings(c *gin.Context) {
 	}
 
 	siw.Handler.PatchEstablishmentSettings(c)
+}
+
+// GetExpenseCategories operation middleware
+func (siw *ServerInterfaceWrapper) GetExpenseCategories(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetExpenseCategories(c)
+}
+
+// PostExpenseCategory operation middleware
+func (siw *ServerInterfaceWrapper) PostExpenseCategory(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpenseCategory(c)
+}
+
+// PatchExpenseCategory operation middleware
+func (siw *ServerInterfaceWrapper) PatchExpenseCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "category_id" -------------
+	var categoryId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "category_id", c.Param("category_id"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter category_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PatchExpenseCategory(c, categoryId)
 }
 
 // GetHealth operation middleware
@@ -4334,6 +4456,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/establishment/logo", wrapper.PutEstablishmentLogo)
 	router.GET(options.BaseURL+"/establishment/settings", wrapper.GetEstablishmentSettings)
 	router.PATCH(options.BaseURL+"/establishment/settings", wrapper.PatchEstablishmentSettings)
+	router.GET(options.BaseURL+"/expense-categories", wrapper.GetExpenseCategories)
+	router.POST(options.BaseURL+"/expense-categories", wrapper.PostExpenseCategory)
+	router.PATCH(options.BaseURL+"/expense-categories/:category_id", wrapper.PatchExpenseCategory)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)

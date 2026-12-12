@@ -714,6 +714,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expense-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista as categorias de despesas padrão e personalizadas
+         * @description Exclusivo do proprietário. Inclui categorias ativas e inativas, primeiro as padrão e depois as personalizadas por nome. Continua disponível em modo somente leitura.
+         */
+        get: operations["getExpenseCategories"];
+        put?: never;
+        /** Cria uma categoria personalizada de despesas */
+        post: operations["postExpenseCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expense-categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Renomeia, desativa ou reativa uma categoria personalizada
+         * @description Campos omitidos permanecem inalterados e null é recusado. Enviar os valores atuais confirma a categoria sem erro. Categorias padrão não podem ser alteradas.
+         */
+        patch: operations["patchExpenseCategory"];
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1823,6 +1864,29 @@ export interface components {
              */
             voided_at?: string;
         };
+        ExpenseCategoriesResponse: {
+            categories: components["schemas"]["ExpenseCategory"][];
+            /** @description Direito atual de administrar categorias e despesas. */
+            can_write: boolean;
+        };
+        ExpenseCategory: {
+            /** @description Código da categoria padrão, como rent, ou UUID da personalizada. */
+            id: string;
+            /** @enum {string} */
+            kind: "default" | "custom";
+            name: string;
+            /** @description Sempre verdadeiro nas categorias padrão. */
+            active: boolean;
+        };
+        CreateExpenseCategoryRequest: {
+            name: components["schemas"]["ExpenseCategoryName"];
+        };
+        UpdateExpenseCategoryRequest: {
+            name?: components["schemas"]["ExpenseCategoryName"];
+            active?: boolean;
+        };
+        /** @description Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas. */
+        ExpenseCategoryName: string;
         OperationalAgendaResponse: {
             /**
              * Format: date
@@ -4286,6 +4350,127 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getExpenseCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categorias do estabelecimento, com direito atual de escrita */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoriesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postExpenseCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExpenseCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Categoria criada, ativa */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Nome já usado por uma categoria padrão ou do estabelecimento, inclusive inativa (category_name_unavailable). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    patchExpenseCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExpenseCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Categoria com os valores vigentes */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Nome já usado por uma categoria padrão ou do estabelecimento, inclusive inativa (category_name_unavailable). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };
