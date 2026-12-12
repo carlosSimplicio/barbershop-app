@@ -17,8 +17,10 @@ const (
 
 const (
 	changeCreated         = "created"
+	changeEdited          = "edited"
 	changePaid            = "paid"
 	changePaymentReverted = "payment_reverted"
+	changeCanceled        = "canceled"
 )
 
 var (
@@ -78,14 +80,11 @@ func parseCategoryReference(value string) (categoryReference, error) {
 
 // normalizeValues applies every rule that does not depend on the current day or on stored data.
 func normalizeValues(values expenseValues) (expenseValues, error) {
-	if !utf8.ValidString(values.Description) {
-		return expenseValues{}, errInvalidDescription
+	var err error
+	if values.Description, err = normalizeDescription(values.Description); err != nil {
+		return expenseValues{}, err
 	}
-	values.Description = strings.TrimSpace(values.Description)
-	if values.Description == "" || strings.ContainsRune(values.Description, 0) || utf8.RuneCountInString(values.Description) > MaxDescriptionCodePoints {
-		return expenseValues{}, errInvalidDescription
-	}
-	if values.AmountCents < MinAmountCents || values.AmountCents > MaxAmountCents {
+	if !isAmountValid(values.AmountCents) {
 		return expenseValues{}, errInvalidAmount
 	}
 	switch {
@@ -97,6 +96,18 @@ func normalizeValues(values expenseValues) (expenseValues, error) {
 		return expenseValues{}, errUnexpectedPaidDate
 	}
 	return values, nil
+}
+
+func normalizeDescription(description string) (string, error) {
+	description = strings.TrimSpace(description)
+	if description == "" || !utf8.ValidString(description) || strings.ContainsRune(description, 0) || utf8.RuneCountInString(description) > MaxDescriptionCodePoints {
+		return "", errInvalidDescription
+	}
+	return description, nil
+}
+
+func isAmountValid(cents int64) bool {
+	return cents >= MinAmountCents && cents <= MaxAmountCents
 }
 
 // validateNewDates applies the rules of a new expense. The planned date of a paid one is free.

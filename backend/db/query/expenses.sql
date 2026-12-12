@@ -135,7 +135,10 @@ LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;
 
 -- name: UpdateExpense :execrows
 UPDATE expenses
-SET status = sqlc.arg(status), paid_date = sqlc.narg(paid_date), version = version + 1
+SET description = sqlc.arg(description), default_category_code = sqlc.narg(default_category_code), category_id = sqlc.narg(category_id),
+    amount_cents = sqlc.arg(amount_cents), planned_date = sqlc.arg(planned_date), paid_date = sqlc.narg(paid_date), status = sqlc.arg(status),
+    canceled_at = sqlc.narg(canceled_at), canceled_by = sqlc.narg(canceled_by), cancellation_reason = sqlc.narg(cancellation_reason),
+    version = version + 1
 WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(id) AND version = sqlc.arg(previous_version);
 
 -- name: GetExpenseChange :one

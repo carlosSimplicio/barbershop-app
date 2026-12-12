@@ -1794,6 +1794,25 @@ type UpdateExpenseCategoryRequest struct {
 	Name *ExpenseCategoryName `json:"name,omitempty"`
 }
 
+// UpdateExpenseRequest defines model for UpdateExpenseRequest.
+type UpdateExpenseRequest struct {
+	// AmountCents Valor em centavos.
+	AmountCents *ExpenseAmount `json:"amount_cents,omitempty"`
+
+	// CategoryId Código de uma categoria padrão ou UUID de uma personalizada.
+	CategoryId  *ExpenseCategoryReference `json:"category_id,omitempty"`
+	Description *ExpenseDescription       `json:"description,omitempty"`
+
+	// PaidDate Aceita somente em despesa paga, atual ou passada.
+	PaidDate *openapi_types.Date `json:"paid_date,omitempty"`
+
+	// PlannedDate Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua.
+	PlannedDate *openapi_types.Date `json:"planned_date,omitempty"`
+
+	// Version Versão exibida da despesa.
+	Version ExpenseVersion `json:"version"`
+}
+
 // UpdateProfessionalRequest defines model for UpdateProfessionalRequest.
 type UpdateProfessionalRequest struct {
 	// Name Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado.
@@ -2113,6 +2132,12 @@ type PatchExpenseCategoryJSONRequestBody = UpdateExpenseCategoryRequest
 
 // PostExpenseJSONRequestBody defines body for PostExpense for application/json ContentType.
 type PostExpenseJSONRequestBody = CreateExpenseRequest
+
+// PatchExpenseJSONRequestBody defines body for PatchExpense for application/json ContentType.
+type PatchExpenseJSONRequestBody = UpdateExpenseRequest
+
+// PostExpenseCancellationJSONRequestBody defines body for PostExpenseCancellation for application/json ContentType.
+type PostExpenseCancellationJSONRequestBody = ExpenseReasonInput
 
 // PostExpensePaymentJSONRequestBody defines body for PostExpensePayment for application/json ContentType.
 type PostExpensePaymentJSONRequestBody = ExpensePaymentInput
@@ -2666,6 +2691,12 @@ type ServerInterface interface {
 	// PostExpense Cadastra uma despesa prevista ou já paga
 	// (POST /expenses)
 	PostExpense(c *gin.Context)
+	// PatchExpense Edita os dados de uma despesa prevista ou paga
+	// (PATCH /expenses/{expense_id})
+	PatchExpense(c *gin.Context, expenseId openapi_types.UUID)
+	// PostExpenseCancellation Cancela uma despesa prevista ou paga
+	// (POST /expenses/{expense_id}/cancellation)
+	PostExpenseCancellation(c *gin.Context, expenseId openapi_types.UUID)
 	// PostExpensePayment Marca uma despesa prevista como paga
 	// (POST /expenses/{expense_id}/payment)
 	PostExpensePayment(c *gin.Context, expenseId openapi_types.UUID)
@@ -3478,6 +3509,56 @@ func (siw *ServerInterfaceWrapper) PostExpense(c *gin.Context) {
 	}
 
 	siw.Handler.PostExpense(c)
+}
+
+// PatchExpense operation middleware
+func (siw *ServerInterfaceWrapper) PatchExpense(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PatchExpense(c, expenseId)
+}
+
+// PostExpenseCancellation operation middleware
+func (siw *ServerInterfaceWrapper) PostExpenseCancellation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpenseCancellation(c, expenseId)
 }
 
 // PostExpensePayment operation middleware
@@ -4745,6 +4826,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/expense-categories/:category_id", wrapper.PatchExpenseCategory)
 	router.GET(options.BaseURL+"/expenses", wrapper.GetExpenses)
 	router.POST(options.BaseURL+"/expenses", wrapper.PostExpense)
+	router.PATCH(options.BaseURL+"/expenses/:expense_id", wrapper.PatchExpense)
+	router.POST(options.BaseURL+"/expenses/:expense_id/cancellation", wrapper.PostExpenseCancellation)
 	router.POST(options.BaseURL+"/expenses/:expense_id/payment", wrapper.PostExpensePayment)
 	router.POST(options.BaseURL+"/expenses/:expense_id/payment-reversal", wrapper.PostExpensePaymentReversal)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)

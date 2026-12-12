@@ -592,22 +592,41 @@ func (q *Queries) RecordExpenseCreation(ctx context.Context, arg RecordExpenseCr
 
 const updateExpense = `-- name: UpdateExpense :execrows
 UPDATE expenses
-SET status = $1, paid_date = $2, version = version + 1
-WHERE establishment_id = $3 AND id = $4 AND version = $5
+SET description = $1, default_category_code = $2, category_id = $3,
+    amount_cents = $4, planned_date = $5, paid_date = $6, status = $7,
+    canceled_at = $8, canceled_by = $9, cancellation_reason = $10,
+    version = version + 1
+WHERE establishment_id = $11 AND id = $12 AND version = $13
 `
 
 type UpdateExpenseParams struct {
-	Status          string      `json:"status"`
-	PaidDate        pgtype.Date `json:"paid_date"`
-	EstablishmentID pgtype.UUID `json:"establishment_id"`
-	ID              pgtype.UUID `json:"id"`
-	PreviousVersion int64       `json:"previous_version"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	CanceledAt          pgtype.Timestamptz `json:"canceled_at"`
+	CanceledBy          pgtype.UUID        `json:"canceled_by"`
+	CancellationReason  pgtype.Text        `json:"cancellation_reason"`
+	EstablishmentID     pgtype.UUID        `json:"establishment_id"`
+	ID                  pgtype.UUID        `json:"id"`
+	PreviousVersion     int64              `json:"previous_version"`
 }
 
 func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateExpense,
-		arg.Status,
+		arg.Description,
+		arg.DefaultCategoryCode,
+		arg.CategoryID,
+		arg.AmountCents,
+		arg.PlannedDate,
 		arg.PaidDate,
+		arg.Status,
+		arg.CanceledAt,
+		arg.CanceledBy,
+		arg.CancellationReason,
 		arg.EstablishmentID,
 		arg.ID,
 		arg.PreviousVersion,

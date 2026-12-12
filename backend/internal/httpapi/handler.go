@@ -350,3 +350,11 @@ func (handler *Handler) PostExpensePayment(httpContext *gin.Context, expenseID u
 func (handler *Handler) PostExpensePaymentReversal(httpContext *gin.Context, expenseID uuid.UUID) {
 	handler.expenses.PostExpensePaymentReversal(httpContext, expenseID)
 }
+
+func (handler *Handler) PatchExpense(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PatchExpense(httpContext, expenseID)
+}
+
+func (handler *Handler) PostExpenseCancellation(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PostExpenseCancellation(httpContext, expenseID)
+}

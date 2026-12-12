@@ -778,6 +778,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expenses/{expense_id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancela uma despesa prevista ou paga
+         * @description Exclusivo do proprietário e definitivo. Preserva os valores e a data de pagamento. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+         */
+        post: operations["postExpenseCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{expense_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edita os dados de uma despesa prevista ou paga
+         * @description Exclusivo do proprietário. Campos omitidos permanecem inalterados e null é recusado. Não altera o estado nem recebe justificativa. Enviar os valores atuais devolve a despesa sem nova versão. Repetir a solicitação devolve o resultado enquanto ele for a versão vigente.
+         */
+        patch: operations["patchExpense"];
+        trace?: never;
+    };
     "/expense-categories": {
         parameters: {
             query?: never;
@@ -2018,6 +2058,22 @@ export interface components {
              * @description Data real do pagamento, atual ou passada no fuso do estabelecimento.
              */
             paid_date: string;
+        };
+        UpdateExpenseRequest: {
+            version: components["schemas"]["ExpenseVersion"];
+            description?: components["schemas"]["ExpenseDescription"];
+            category_id?: components["schemas"]["ExpenseCategoryReference"];
+            amount_cents?: components["schemas"]["ExpenseAmount"];
+            /**
+             * Format: date
+             * @description Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua.
+             */
+            planned_date?: string;
+            /**
+             * Format: date
+             * @description Aceita somente em despesa paga, atual ou passada.
+             */
+            paid_date?: string;
         };
         ExpenseReasonInput: {
             version: components["schemas"]["ExpenseVersion"];
@@ -4676,6 +4732,106 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ExpenseReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Despesa com os valores vigentes */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A versão é obsoleta ou o estado não aceita a ação (expense_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postExpenseCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Despesa com os valores vigentes */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A versão é obsoleta ou o estado não aceita a ação (expense_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    patchExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExpenseRequest"];
             };
         };
         responses: {

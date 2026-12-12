@@ -105,10 +105,7 @@ func readCreateInput(httpContext *gin.Context) (createInput, error) {
 	if input.Values.Category, err = parseCategoryReference(readText(fields["category_id"])); err != nil {
 		return createInput{}, err
 	}
-	// Null and a missing amount stay zero, which the domain refuses.
-	if raw, informed := fields["amount_cents"]; informed && json.Unmarshal(raw, &input.Values.AmountCents) != nil {
-		return createInput{}, errInvalidAmount
-	}
+	input.Values.AmountCents = readAmount(fields["amount_cents"])
 	plannedDate, valid := readDate(fields["planned_date"])
 	if !valid {
 		return createInput{}, errInvalidPlannedDate
@@ -122,6 +119,62 @@ func readCreateInput(httpContext *gin.Context) (createInput, error) {
 		input.Values.PaidDate = &paidDate
 	}
 	return input, nil
+}
+
+func (handler *Handler) PatchExpense(httpContext *gin.Context, id uuid.UUID) {
+	allowed := []string{"description", "category_id", "amount_cents", "planned_date", "paid_date"}
+	handler.changeExpense(httpContext, id, allowed, func(principal auth.Principal, reference expenseReference, fields map[string]json.RawMessage) (expenseConfirmation, error) {
+		edit, err := readEdit(fields)
+		if err != nil {
+			return expenseConfirmation{}, err
+		}
+		return handler.expenses.edit(httpContext.Request.Context(), principal, reference, edit)
+	})
+}
+
+// readEdit keeps omitted fields nil. Null is refused like any other invalid value.
+func readEdit(fields map[string]json.RawMessage) (expenseEdit, error) {
+	// The version is always present at this point.
+	if len(fields) == 1 {
+		return expenseEdit{}, errInvalidRequest
+	}
+	var edit expenseEdit
+	if raw, informed := fields["description"]; informed {
+		description := readText(raw)
+		edit.Description = &description
+	}
+	if raw, informed := fields["category_id"]; informed {
+		category, err := parseCategoryReference(readText(raw))
+		if err != nil {
+			return expenseEdit{}, err
+		}
+		edit.Category = &category
+	}
+	if raw, informed := fields["amount_cents"]; informed {
+		amount := readAmount(raw)
+		edit.AmountCents = &amount
+	}
+	if raw, informed := fields["planned_date"]; informed {
+		date, valid := readDate(raw)
+		if !valid {
+			return expenseEdit{}, errInvalidPlannedDate
+		}
+		edit.PlannedDate = &date
+	}
+	if raw, informed := fields["paid_date"]; informed {
+		date, valid := readDate(raw)
+		if !valid {
+			return expenseEdit{}, errInvalidPaidDate
+		}
+		edit.PaidDate = &date
+	}
+	return edit, nil
+}
+
+func (handler *Handler) PostExpenseCancellation(httpContext *gin.Context, id uuid.UUID) {
+	handler.changeExpense(httpContext, id, []string{"reason"}, func(principal auth.Principal, reference expenseReference, fields map[string]json.RawMessage) (expenseConfirmation, error) {
+		return handler.expenses.cancel(httpContext.Request.Context(), principal, reference, readText(fields["reason"]))
+	})
 }
 
 func (handler *Handler) PostExpensePayment(httpContext *gin.Context, id uuid.UUID) {
@@ -174,6 +227,15 @@ func readVersion(raw json.RawMessage) (int64, bool) {
 	text := readText(raw)
 	version, err := strconv.ParseInt(text, 10, 64)
 	return version, err == nil && version >= 0 && strconv.FormatInt(version, 10) == text
+}
+
+// readAmount returns zero, which the domain refuses, for anything that is not an integer.
+func readAmount(raw json.RawMessage) int64 {
+	var amount int64
+	if json.Unmarshal(raw, &amount) != nil {
+		return 0
+	}
+	return amount
 }
 
 func readDate(raw json.RawMessage) (time.Time, bool) {

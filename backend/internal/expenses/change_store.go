@@ -9,6 +9,7 @@ import (
 	db "barbershop-app/backend/db/generated"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // changeExpense reads the expense after the establishment lock, which serializes every expense write.
@@ -35,7 +36,17 @@ func (store *PostgresStore) changeExpense(ctx context.Context, scope writeScope,
 		if err != nil {
 			return err
 		}
-		if err := transaction.updateExpense(ctx, next); err != nil {
+		if next.hasSameValues(current.Expense) {
+			result = current
+			return nil
+		}
+		// An expense can keep a category deactivated after it was chosen.
+		if category := next.Category.reference(); category != current.Expense.Category.reference() {
+			if err := transaction.lockCategory(ctx, category); err != nil {
+				return err
+			}
+		}
+		if err := transaction.updateExpense(ctx, next, at); err != nil {
 			return err
 		}
 		if err := transaction.recordChange(ctx, dbUUID(reference.ID), change.Kind, change.Reason, &current.Expense, at); err != nil {
@@ -63,11 +74,18 @@ func (transaction writeTransaction) isRepeated(ctx context.Context, current expe
 }
 
 // updateExpense advances the version that next still carries from the read.
-func (transaction writeTransaction) updateExpense(ctx context.Context, next expense) error {
-	updated, err := transaction.queries.UpdateExpense(ctx, db.UpdateExpenseParams{
+func (transaction writeTransaction) updateExpense(ctx context.Context, next expense, at time.Time) error {
+	parameters := db.UpdateExpenseParams{
 		EstablishmentID: transaction.tenant, ID: dbUUID(next.ID), PreviousVersion: next.Version,
+		Description: next.Description, AmountCents: next.AmountCents, PlannedDate: dbDate(&next.PlannedDate),
 		Status: next.Status, PaidDate: dbDate(next.PaidDate),
-	})
+	}
+	parameters.DefaultCategoryCode, parameters.CategoryID = categoryColumns(next.Category.reference())
+	if next.Status == statusCanceled {
+		parameters.CanceledAt, parameters.CanceledBy = dbTime(at), transaction.actor
+		parameters.CancellationReason = pgtype.Text{String: next.CancellationReason, Valid: true}
+	}
+	updated, err := transaction.queries.UpdateExpense(ctx, parameters)
 	if err != nil {
 		return fmt.Errorf("update expense: %w", err)
 	}

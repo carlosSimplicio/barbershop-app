@@ -286,10 +286,11 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - A data real de pagamento não pode estar no futuro. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
 - Marcar como `paid` exige somente a data do pagamento, sem justificativa. O proprietário pode desfazer o pagamento com justificativa: a despesa volta para `planned`, perde a data de pagamento e conserva a prevista, então pode voltar já atrasada. As duas ações ficam no histórico e já estão disponíveis pela API.
 - Somente o proprietário pode criar ou editar despesas.
-- Ao editar uma despesa, exija justificativa e preserve autor, data, valores anteriores e novos no histórico de auditoria.
+- A edição não exige justificativa. Preserve autor, data, valores anteriores e novos no histórico de auditoria. Salvar dados iguais não gera nova entrada.
+- A edição altera descrição, categoria, valor e data prevista e, em despesa paga, a data de pagamento. Ela não altera o estado. Em despesa prevista, uma data prevista nova não pode estar no passado, mas uma despesa atrasada pode conservar a sua. A despesa pode conservar uma categoria desativada, mas não trocar para uma.
 - Não sobrescreva silenciosamente lançamentos de despesas já contabilizados.
 - O proprietário pode cancelar uma despesa lançada por engano, mas não excluí-la fisicamente.
-- Cancelamento exige justificativa e registra autor e data; a despesa cancelada permanece no histórico e deixa de compor os totais financeiros.
+- Cancelamento exige justificativa e registra autor e data; a despesa cancelada permanece no histórico e deixa de compor os totais financeiros. O cancelamento vale para despesa prevista ou paga, preserva os valores e a data de pagamento e é definitivo: uma despesa cancelada não aceita outra alteração. Edição e cancelamento já estão disponíveis pela API.
 - Cada despesa é lançada individualmente no MVP; não gere recorrências automaticamente.
 - Ofereça categorias padrão de despesas definidas pelo sistema.
 - Categorias padrão iniciais: `rent` (aluguel), `water` (água), `electricity` (energia), `internet_phone` (internet/telefone), `supplies` (materiais e insumos), `maintenance` (manutenção), `marketing`, `taxes_fees` (impostos e taxas) e `other` (outros).

@@ -2354,6 +2354,116 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}/cancellation:
+    post:
+      operationId: postExpenseCancellation
+      summary: Cancela uma despesa prevista ou paga
+      description: Exclusivo do proprietário e definitivo. Preserva os valores e a data de pagamento. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseReasonInput"
+      responses:
+        "200":
+          description: Despesa com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A versão é obsoleta ou o estado não aceita a ação (expense_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}:
+    patch:
+      operationId: patchExpense
+      summary: Edita os dados de uma despesa prevista ou paga
+      description: Exclusivo do proprietário. Campos omitidos permanecem inalterados e null é recusado. Não altera o estado nem recebe justificativa. Enviar os valores atuais devolve a despesa sem nova versão. Repetir a solicitação devolve o resultado enquanto ele for a versão vigente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateExpenseRequest"
+      responses:
+        "200":
+          description: Despesa com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A versão é obsoleta ou o estado não aceita a ação (expense_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /expense-categories:
     get:
       operationId: getExpenseCategories
@@ -4971,6 +5081,28 @@ components:
           type: string
           format: date
           description: Data real do pagamento, atual ou passada no fuso do estabelecimento.
+    UpdateExpenseRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version:
+          $ref: "#/components/schemas/ExpenseVersion"
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category_id:
+          $ref: "#/components/schemas/ExpenseCategoryReference"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+          description: Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua.
+        paid_date:
+          type: string
+          format: date
+          description: Aceita somente em despesa paga, atual ou passada.
     ExpenseReasonInput:
       type: object
       additionalProperties: false

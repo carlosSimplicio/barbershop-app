@@ -39,6 +39,14 @@ func (service *Service) revertPayment(ctx context.Context, principal auth.Princi
 	return service.change(ctx, principal, reference, paymentReversalChange(reason))
 }
 
+func (service *Service) cancel(ctx context.Context, principal auth.Principal, reference expenseReference, reason string) (expenseConfirmation, error) {
+	reason, err := normalizeReason(reason)
+	if err != nil {
+		return expenseConfirmation{}, err
+	}
+	return service.change(ctx, principal, reference, cancellationChange(reason))
+}
+
 func (service *Service) change(ctx context.Context, principal auth.Principal, reference expenseReference, change expenseChange) (expenseConfirmation, error) {
 	scope, err := ownerWriteScope(principal)
 	if err != nil {
@@ -78,6 +86,21 @@ func paymentReversalChange(reason string) expenseChange {
 			return current, nil
 		},
 		// The reason, compared for every kind, is all this request informs.
+		Produced: func(expense) bool { return true },
+	}
+}
+
+// cancellationChange keeps every value, including the paid date. No change is accepted after it.
+func cancellationChange(reason string) expenseChange {
+	return expenseChange{
+		Kind: changeCanceled, Reason: reason,
+		Apply: func(current expense, _ time.Time) (expense, error) {
+			if current.Status == statusCanceled {
+				return expense{}, errExpenseChanged
+			}
+			current.Status, current.CancellationReason = statusCanceled, reason
+			return current, nil
+		},
 		Produced: func(expense) bool { return true },
 	}
 }
