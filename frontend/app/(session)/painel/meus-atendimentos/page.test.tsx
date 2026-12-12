@@ -23,13 +23,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 const professionalId = "4bb49346-9b95-419c-a7bd-4a2e2a8728ef";
 const serviceId = "29a8a3f1-8d6c-4c1e-9d66-5a8e4b7f2c10";
 
-function session(role: AuthPrincipal["role"]) {
+function session(role: AuthPrincipal["role"], passwordChangeRequired = false) {
   return Response.json({
     user_id: professionalId,
     establishment_id: "076bbdc4-ab97-4e38-8fd6-5af7b0d52daf",
     email: "professional@example.test",
     role,
-    password_change_required: false,
+    password_change_required: passwordChangeRequired,
   } satisfies AuthPrincipal);
 }
 
@@ -430,6 +430,34 @@ test("retira o conteúdo quando a sessão expira", async () => {
     expect(screen.queryByLabelText("Indicadores do período")).toBeNull(),
   );
   expect(screen.queryByText("Cliente fictício")).toBeNull();
+});
+
+test("encaminha para a troca de senha quando ela passa a ser exigida", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(session("professional"))
+    .mockResolvedValueOnce(Response.json(page()))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "password_change_required",
+          request_id: "test",
+          message: "Defina uma nova senha para continuar.",
+        },
+        { status: 403 },
+      ),
+    )
+    .mockResolvedValueOnce(session("professional", true));
+  renderPage();
+  await screen.findByText("Cliente fictício");
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/testes"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+  expect(String(fetch.mock.calls[3][0])).toContain("/api/v1/auth/me");
+  expect(screen.queryByText("Cliente fictício")).toBeNull();
+  expect(
+    screen.queryByText("Não foi possível consultar os atendimentos"),
+  ).toBeNull();
 });
 
 test("recusa uma resposta com registros de outro profissional", async () => {

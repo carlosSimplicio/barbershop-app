@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -58,6 +59,8 @@ export function ProfessionalServiceRecords() {
 }
 
 function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
+  const router = useRouter();
+  const { reload } = useAuthSession();
   const [query, setQuery] = useState<ServiceRecordsQuery>({
     offset: FIRST_PAGE_OFFSET,
   });
@@ -81,6 +84,12 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
     setLastPage(null);
   });
 
+  const leaveForPasswordChange = useEffectEvent(() => {
+    setRead({ status: "unauthorized" });
+    void reload();
+    router.replace("/testes");
+  });
+
   useEffect(() => {
     const controller = new AbortController();
     void listServiceRecords(query, controller.signal)
@@ -88,6 +97,13 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
         if (controller.signal.aborted) return;
         if (result.status === 401) {
           setRead({ status: "unauthorized" });
+          return;
+        }
+        if (
+          result.state === "error" &&
+          result.error.code === "password_change_required"
+        ) {
+          leaveForPasswordChange();
           return;
         }
         const page =
