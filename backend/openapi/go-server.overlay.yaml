@@ -6,3 +6,6 @@ actions:
   - target: "$.paths['/public/establishments/{slug}/availability'].get.parameters[?(@.in == 'query')]"
     description: O handler valida os parâmetros de disponibilidade em uma única leitura da query.
     remove: true
+  - target: "$.paths['/service-records'].get.parameters[?(@.name == 'start_date' || @.name == 'end_date')]"
+    description: O handler distingue datas omitidas e vazias e identifica o campo inválido.
+    remove: true

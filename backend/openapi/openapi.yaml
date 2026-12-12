@@ -2084,13 +2084,13 @@ paths:
           schema:
             type: string
             format: date
-          description: Primeiro dia civil do período, inclusivo. Envie junto com end_date. Sem os dois, o período vai do primeiro dia do mês atual até hoje.
+          description: Primeiro dia civil do período, inclusivo. Envie um único valor junto com end_date. Omitir ambos seleciona o período do primeiro dia do mês atual até hoje.
         - name: end_date
           in: query
           schema:
             type: string
             format: date
-          description: Último dia civil do período, inclusivo. O período tem no máximo 366 dias.
+          description: Último dia civil do período, inclusivo. Envie um único valor junto com start_date. O período tem no máximo 366 dias.
         - name: professional_id
           in: query
           schema:
@@ -2122,7 +2122,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ServiceRecordsResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Requisição inválida. Uma data vazia, malformada ou repetida recebe validation_failed com invalid_date no campo correspondente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

@@ -1823,12 +1823,6 @@ type GetPublicEstablishmentLogoParams struct {
 
 // GetServiceRecordsParams defines parameters for GetServiceRecords.
 type GetServiceRecordsParams struct {
-	// StartDate Primeiro dia civil do período, inclusivo. Envie junto com end_date. Sem os dois, o período vai do primeiro dia do mês atual até hoje.
-	StartDate *openapi_types.Date `form:"start_date,omitempty" json:"start_date,omitempty"`
-
-	// EndDate Último dia civil do período, inclusivo. O período tem no máximo 366 dias.
-	EndDate *openapi_types.Date `form:"end_date,omitempty" json:"end_date,omitempty"`
-
 	// ProfessionalId Filtro do proprietário. O profissional só pode informar o próprio identificador. Um profissional de outro estabelecimento resulta em lista vazia.
 	ProfessionalId *openapi_types.UUID `form:"professional_id,omitempty" json:"professional_id,omitempty"`
 	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3997,22 +3991,6 @@ func (siw *ServerInterfaceWrapper) GetServiceRecords(c *gin.Context) {
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetServiceRecordsParams
-
-	// ------------- Optional query parameter "start_date" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "start_date", c.Request.URL.Query(), &params.StartDate, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter start_date: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Optional query parameter "end_date" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "end_date", c.Request.URL.Query(), &params.EndDate, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter end_date: %w", err), http.StatusBadRequest)
-		return
-	}
 
 	// ------------- Optional query parameter "professional_id" -------------
 

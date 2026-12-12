@@ -225,6 +225,13 @@ func TestServiceRecordsRejectInvalidPeriods(t *testing.T) {
 	}{
 		{"end_date=2027-01-31", "start_date", "required"},
 		{"start_date=2027-01-01", "end_date", "required"},
+		{"start_date=2027-02-30&end_date=2027-03-01", "start_date", "invalid_date"},
+		{"start_date=2027-02-01&end_date=2027-02-30", "end_date", "invalid_date"},
+		{"start_date=&end_date=2027-01-31", "start_date", "invalid_date"},
+		{"start_date=2027-01-01&end_date=", "end_date", "invalid_date"},
+		{"start_date=&end_date=", "start_date", "invalid_date"},
+		{"start_date=2027-01-01&end_date=2027-01-1", "end_date", "invalid_date"},
+		{"start_date=2027-01-01&start_date=2027-01-02&end_date=2027-01-31", "start_date", "invalid_date"},
 		{"start_date=2027-01-31&end_date=2027-01-01", "end_date", "invalid_period"},
 		{"start_date=2025-01-01&end_date=2026-01-02", "end_date", "period_too_long"},
 		{"start_date=2027-01-01&end_date=2027-01-31&limit=101", "limit", "invalid_limit"},
@@ -233,7 +240,6 @@ func TestServiceRecordsRejectInvalidPeriods(t *testing.T) {
 			assertServiceRecordsFieldError(t, app.request(t, http.MethodGet, serviceRecordsPath+"?"+test.query, nil), test.field, test.code)
 		})
 	}
-	assertStatus(t, app.request(t, http.MethodGet, serviceRecordsPath+"?start_date=2027-02-30&end_date=2027-03-01", nil), http.StatusBadRequest)
 	if page := readServiceRecords(t, app, "start_date=2024-01-01&end_date=2024-12-31"); len(page.ServiceRecords) != 0 {
 		t.Fatalf("unexpected records: %+v", page.ServiceRecords)
 	}

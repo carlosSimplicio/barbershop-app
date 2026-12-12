@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"time"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/platform/httpserver"
@@ -30,12 +32,22 @@ func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters a
 	if !ok {
 		return
 	}
-	query := RecordsQuery{Limit: pagination.DefaultLimit, Offset: pagination.DefaultOffset}
-	if parameters.StartDate != nil {
-		query.StartDate = &parameters.StartDate.Time
+	values, err := url.ParseQuery(httpContext.Request.URL.RawQuery)
+	if err != nil {
+		httpserver.WriteQueryValidationError(httpContext, http.StatusBadRequest)
+		return
 	}
-	if parameters.EndDate != nil {
-		query.EndDate = &parameters.EndDate.Time
+	startDate, ok := readRecordDate(httpContext, values, "start_date")
+	if !ok {
+		return
+	}
+	endDate, ok := readRecordDate(httpContext, values, "end_date")
+	if !ok {
+		return
+	}
+	query := RecordsQuery{
+		StartDate: startDate, EndDate: endDate,
+		Limit: pagination.DefaultLimit, Offset: pagination.DefaultOffset,
 	}
 	if parameters.ProfessionalId != nil {
 		query.ProfessionalID = uuid.NullUUID{UUID: *parameters.ProfessionalId, Valid: true}
@@ -64,6 +76,21 @@ func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters a
 		},
 		ServiceRecords: records, Limit: query.Limit, Offset: page.Offset, HasMore: page.HasMore,
 	})
+}
+
+func readRecordDate(httpContext *gin.Context, values url.Values, field string) (*time.Time, bool) {
+	dates, present := values[field]
+	if !present {
+		return nil, true
+	}
+	if len(dates) == 1 {
+		date, err := time.Parse(time.DateOnly, dates[0])
+		if err == nil && date.Format(time.DateOnly) == dates[0] {
+			return &date, true
+		}
+	}
+	writeFieldError(httpContext, field, "invalid_date", "Informe uma única data válida no formato AAAA-MM-DD.")
+	return nil, false
 }
 
 func recordResponse(record Record) api.ServiceRecord {

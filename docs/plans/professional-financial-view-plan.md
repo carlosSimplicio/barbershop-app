@@ -46,7 +46,7 @@ Esta entrega conclui a fase 7. A API já atende o proprietário, que poderá con
   - O período padrão, o limite de 366 dias e a ordem das datas ficam em constantes do domínio, reutilizadas na validação e nas mensagens.
   - As queries limitam o índice em UTC com um dia de margem e conferem a data civil de `completed_at` no fuso, como a Agenda, o que mantém meias-noites repetidas ou inexistentes no dia correto. Esse requisito é atendido pelas queries entregues na subtarefa 1.
   - O ticket médio é zero sem atendimentos e, nos demais casos, arredonda com metade para cima.
-- **Verificação:** testes unitários de período padrão, limite, ordem inválida, fronteiras do período padrão em fusos aceitos e ticket médio com empate de arredondamento e sem atendimentos. Datas malformadas são recusadas pela validação de query gerada e verificadas na subtarefa 3.
+- **Verificação:** testes unitários de período padrão, limite, ordem inválida, fronteiras do período padrão em fusos aceitos e ticket médio com empate de arredondamento e sem atendimentos. O handler recusa datas vazias, malformadas ou repetidas e identifica o campo nos testes de integração da subtarefa 3.
 
 ### 3. Expor a consulta pela API
 

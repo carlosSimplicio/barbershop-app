@@ -4250,9 +4250,9 @@ export interface operations {
     getServiceRecords: {
         parameters: {
             query?: {
-                /** @description Primeiro dia civil do período, inclusivo. Envie junto com end_date. Sem os dois, o período vai do primeiro dia do mês atual até hoje. */
+                /** @description Primeiro dia civil do período, inclusivo. Envie um único valor junto com end_date. Omitir ambos seleciona o período do primeiro dia do mês atual até hoje. */
                 start_date?: string;
-                /** @description Último dia civil do período, inclusivo. O período tem no máximo 366 dias. */
+                /** @description Último dia civil do período, inclusivo. Envie um único valor junto com start_date. O período tem no máximo 366 dias. */
                 end_date?: string;
                 /** @description Filtro do proprietário. O profissional só pode informar o próprio identificador. Um profissional de outro estabelecimento resulta em lista vazia. */
                 professional_id?: string;
@@ -4275,7 +4275,15 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceRecordsResponse"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description Requisição inválida. Uma data vazia, malformada ou repetida recebe validation_failed com invalid_date no campo correspondente. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
