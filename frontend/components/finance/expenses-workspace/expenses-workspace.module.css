@@ -3,3 +3,15 @@
   min-width: 0;
   gap: var(--space-4);
 }
+
+.inlineForm,
+.group {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.group h3 {
+  margin: 0;
+  font-size: var(--font-size-md);
+}

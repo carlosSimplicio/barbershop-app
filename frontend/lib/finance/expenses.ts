@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, type ApiFetchOptions } from "@/lib/api/client";
 import { DEFAULT_PAGE_SIZE } from "@/lib/api/pagination";
 import { isAgendaTimeZone } from "@/lib/appointments/agenda-display";
 import {
@@ -14,6 +14,8 @@ export type ExpensesPage = components["schemas"]["ExpensesResponse"];
 export type Expense = components["schemas"]["Expense"];
 export type ExpenseStatus = components["schemas"]["ExpenseStatus"];
 export type ExpenseCategory = components["schemas"]["ExpenseCategory"];
+export type ExpenseCategoriesResponse =
+  components["schemas"]["ExpenseCategoriesResponse"];
 export type ExpensesQuery = {
   status: ExpenseStatus;
   period?: FinancialPeriod; // Only for paid expenses. Absent asks for the current month up to today.
@@ -31,6 +33,66 @@ export function listExpenses(query: ExpensesQuery, signal: AbortSignal) {
     parameters.set("end_date", query.period.end);
   }
   return apiFetch<ExpensesPage>(`/api/v1/expenses?${parameters}`, { signal });
+}
+
+/** Mirrors the backend limit, counted in code points. */
+export const MAX_CATEGORY_NAME_LENGTH = 60;
+
+const categoriesPath = "/api/v1/expense-categories";
+
+export function listExpenseCategories(signal: AbortSignal) {
+  return apiFetch<ExpenseCategoriesResponse>(categoriesPath, { signal });
+}
+
+export function createExpenseCategory(name: string, signal: AbortSignal) {
+  return apiFetch<ExpenseCategory>(
+    categoriesPath,
+    jsonRequest("POST", { name }, signal),
+  );
+}
+
+export function updateExpenseCategory(
+  id: string,
+  fields: components["schemas"]["UpdateExpenseCategoryRequest"],
+  signal: AbortSignal,
+) {
+  return apiFetch<ExpenseCategory>(
+    `${categoriesPath}/${encodeURIComponent(id)}`,
+    jsonRequest("PATCH", fields, signal),
+  );
+}
+
+/** Convenience validation only. Counts the composed form, as the backend does. Expects a trimmed name. */
+export function categoryNameMessage(name: string) {
+  return name === "" ||
+    [...name.normalize("NFC")].length > MAX_CATEGORY_NAME_LENGTH
+    ? `Informe um nome com até ${MAX_CATEGORY_NAME_LENGTH} caracteres.`
+    : undefined;
+}
+
+function jsonRequest(
+  method: "POST" | "PATCH",
+  body: object,
+  signal: AbortSignal,
+): ApiFetchOptions {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    csrf: true,
+    signal,
+  };
+}
+
+export function isExpenseCategoriesResponse(
+  value: unknown,
+): value is ExpenseCategoriesResponse {
+  return (
+    isRecord(value) &&
+    typeof value.can_write === "boolean" &&
+    Array.isArray(value.categories) &&
+    value.categories.every(isExpenseCategory)
+  );
 }
 
 export function isExpensesPage(

@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import { OwnerPanelPage } from "@/components/session/owner-panel-shell/owner-panel-page";
 import {
+  Button,
   Feedback,
   RecordListPanel,
   SegmentedControl,
@@ -24,6 +25,7 @@ import type { FinancialPeriod } from "@/lib/finance/period";
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
+import { ExpenseCategoriesModal } from "./expense-categories-modal";
 import { ExpenseSummary } from "./expense-summary";
 import styles from "./expenses-workspace.module.css";
 
@@ -73,6 +75,8 @@ function ExpensesContent() {
   const [chosenPeriod, setChosenPeriod] = useState<FinancialPeriod>();
   const periodDraft = usePeriodDraft();
   const listRef = useRef<HTMLElement>(null);
+  const categoriesRef = useRef<HTMLButtonElement>(null);
+  const [managingCategories, setManagingCategories] = useState(false);
 
   const showPage = useEffectEvent((page: ExpensesPage) => {
     setRead({ status: "success", page });
@@ -81,11 +85,13 @@ function ExpensesContent() {
     if (period) periodDraft.showEffective(period);
   });
 
-  const leaveForPasswordChange = useEffectEvent(() => {
+  function refuseSession(requiresPasswordChange: boolean) {
     setRead({ status: "unauthorized" });
+    if (!requiresPasswordChange) return;
     void reload();
     router.replace("/testes");
-  });
+  }
+  const refuseListSession = useEffectEvent(refuseSession);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -93,14 +99,14 @@ function ExpensesContent() {
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.status === 401) {
-          setRead({ status: "unauthorized" });
+          refuseListSession(false);
           return;
         }
         if (
           result.state === "error" &&
           result.error.code === "password_change_required"
         ) {
-          leaveForPasswordChange();
+          refuseListSession(true);
           return;
         }
         const page =
@@ -133,6 +139,10 @@ function ExpensesContent() {
     setQuery(next);
   }
 
+  function refresh() {
+    loadQuery({ ...query });
+  }
+
   function showList(status: ExpenseStatus) {
     loadQuery({
       status,
@@ -163,8 +173,29 @@ function ExpensesContent() {
     <OwnerPanelPage
       title="Despesas"
       description="Acompanhe o que está previsto, atrasado e pago no estabelecimento."
+      actions={
+        <Button
+          ref={categoriesRef}
+          variant="secondary"
+          aria-haspopup="dialog"
+          onClick={() => setManagingCategories(true)}
+        >
+          Categorias
+        </Button>
+      }
     >
       <div className={styles.workspace}>
+        {managingCategories ? (
+          <ExpenseCategoriesModal
+            readOnly={readOnly}
+            triggerRef={categoriesRef}
+            fallbackFocusRef={listRef}
+            onChanged={refresh}
+            onClose={() => setManagingCategories(false)}
+            onReadOnly={() => setReadOnly(true)}
+            onSessionRefused={refuseSession}
+          />
+        ) : null}
         {readOnly ? (
           <Feedback variant="warning" title="Modo somente leitura">
             Você pode consultar as despesas. Alterações ficam disponíveis com
@@ -205,7 +236,7 @@ function ExpensesContent() {
             errorDescription: "Verifique sua conexão e tente novamente.",
           }}
           getKey={(expense) => expense.id}
-          onRefresh={() => loadQuery({ ...query })}
+          onRefresh={refresh}
           onPageChange={(offset) => {
             // Later pages keep the displayed period even if the default one moves past midnight.
             loadQuery({ ...query, period: period ?? query.period, offset });
