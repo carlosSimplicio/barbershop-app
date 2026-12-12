@@ -124,6 +124,58 @@ func readCreateInput(httpContext *gin.Context) (createInput, error) {
 	return input, nil
 }
 
+func (handler *Handler) PostExpensePayment(httpContext *gin.Context, id uuid.UUID) {
+	handler.changeExpense(httpContext, id, []string{"paid_date"}, func(principal auth.Principal, reference expenseReference, fields map[string]json.RawMessage) (expenseConfirmation, error) {
+		raw, informed := fields["paid_date"]
+		if !informed {
+			return expenseConfirmation{}, errPaidDateRequired
+		}
+		paidDate, valid := readDate(raw)
+		if !valid {
+			return expenseConfirmation{}, errInvalidPaidDate
+		}
+		return handler.expenses.pay(httpContext.Request.Context(), principal, reference, paidDate)
+	})
+}
+
+func (handler *Handler) PostExpensePaymentReversal(httpContext *gin.Context, id uuid.UUID) {
+	handler.changeExpense(httpContext, id, []string{"reason"}, func(principal auth.Principal, reference expenseReference, fields map[string]json.RawMessage) (expenseConfirmation, error) {
+		return handler.expenses.revertPayment(httpContext.Request.Context(), principal, reference, readText(fields["reason"]))
+	})
+}
+
+// changeExpense reads the version every change requires and leaves the other allowed fields to apply.
+func (handler *Handler) changeExpense(httpContext *gin.Context, id uuid.UUID, allowed []string, apply func(auth.Principal, expenseReference, map[string]json.RawMessage) (expenseConfirmation, error)) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, err := readFields(httpContext, append([]string{"version"}, allowed...)...)
+	if err != nil {
+		writeExpenseError(httpContext, err)
+		return
+	}
+	version, valid := readVersion(fields["version"])
+	if !valid {
+		writeExpenseError(httpContext, errInvalidVersion)
+		return
+	}
+	result, err := apply(principal, expenseReference{ID: id, Version: version}, fields)
+	if err != nil {
+		writeExpenseError(httpContext, err)
+		return
+	}
+	writeExpense(httpContext, http.StatusOK, result)
+}
+
+// readVersion accepts only the exact text a response carries.
+func readVersion(raw json.RawMessage) (int64, bool) {
+	text := readText(raw)
+	version, err := strconv.ParseInt(text, 10, 64)
+	return version, err == nil && version >= 0 && strconv.FormatInt(version, 10) == text
+}
+
 func readDate(raw json.RawMessage) (time.Time, bool) {
 	date, err := time.Parse(time.DateOnly, readText(raw))
 	return date, err == nil

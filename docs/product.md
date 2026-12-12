@@ -284,6 +284,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Destaque no painel como atrasada toda despesa ainda `planned` cuja data prevista já passou no fuso do estabelecimento. Esse alerta é calculado e não cria outro estado.
 - Não envie notificação externa sobre o atraso no MVP.
 - A data real de pagamento não pode estar no futuro. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
+- Marcar como `paid` exige somente a data do pagamento, sem justificativa. O proprietário pode desfazer o pagamento com justificativa: a despesa volta para `planned`, perde a data de pagamento e conserva a prevista, então pode voltar já atrasada. As duas ações ficam no histórico e já estão disponíveis pela API.
 - Somente o proprietário pode criar ou editar despesas.
 - Ao editar uma despesa, exija justificativa e preserve autor, data, valores anteriores e novos no histórico de auditoria.
 - Não sobrescreva silenciosamente lançamentos de despesas já contabilizados.

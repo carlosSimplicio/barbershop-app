@@ -91,6 +91,37 @@ func (q *Queries) GetExpense(ctx context.Context, arg GetExpenseParams) (GetExpe
 	return i, err
 }
 
+const getExpenseChange = `-- name: GetExpenseChange :one
+SELECT kind, changed_by, reason, previous_version
+FROM expense_changes
+WHERE establishment_id = $1 AND expense_id = $2 AND new_version = $3
+`
+
+type GetExpenseChangeParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ExpenseID       pgtype.UUID `json:"expense_id"`
+	NewVersion      int64       `json:"new_version"`
+}
+
+type GetExpenseChangeRow struct {
+	Kind            string      `json:"kind"`
+	ChangedBy       pgtype.UUID `json:"changed_by"`
+	Reason          pgtype.Text `json:"reason"`
+	PreviousVersion pgtype.Int8 `json:"previous_version"`
+}
+
+func (q *Queries) GetExpenseChange(ctx context.Context, arg GetExpenseChangeParams) (GetExpenseChangeRow, error) {
+	row := q.db.QueryRow(ctx, getExpenseChange, arg.EstablishmentID, arg.ExpenseID, arg.NewVersion)
+	var i GetExpenseChangeRow
+	err := row.Scan(
+		&i.Kind,
+		&i.ChangedBy,
+		&i.Reason,
+		&i.PreviousVersion,
+	)
+	return i, err
+}
+
 const getExpenseCreation = `-- name: GetExpenseCreation :one
 SELECT expense_id, request_digest
 FROM expense_creation_operations
@@ -557,6 +588,34 @@ func (q *Queries) RecordExpenseCreation(ctx context.Context, arg RecordExpenseCr
 		arg.RequestDigest,
 	)
 	return err
+}
+
+const updateExpense = `-- name: UpdateExpense :execrows
+UPDATE expenses
+SET status = $1, paid_date = $2, version = version + 1
+WHERE establishment_id = $3 AND id = $4 AND version = $5
+`
+
+type UpdateExpenseParams struct {
+	Status          string      `json:"status"`
+	PaidDate        pgtype.Date `json:"paid_date"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ID              pgtype.UUID `json:"id"`
+	PreviousVersion int64       `json:"previous_version"`
+}
+
+func (q *Queries) UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateExpense,
+		arg.Status,
+		arg.PaidDate,
+		arg.EstablishmentID,
+		arg.ID,
+		arg.PreviousVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateExpenseCategory = `-- name: UpdateExpenseCategory :one

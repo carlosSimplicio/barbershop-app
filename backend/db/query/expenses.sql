@@ -132,3 +132,13 @@ LEFT JOIN expense_categories AS custom_category
 WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.status = 'canceled'
 ORDER BY expense.canceled_at DESC, expense.id DESC
 LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;
+
+-- name: UpdateExpense :execrows
+UPDATE expenses
+SET status = sqlc.arg(status), paid_date = sqlc.narg(paid_date), version = version + 1
+WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(id) AND version = sqlc.arg(previous_version);
+
+-- name: GetExpenseChange :one
+SELECT kind, changed_by, reason, previous_version
+FROM expense_changes
+WHERE establishment_id = sqlc.arg(establishment_id) AND expense_id = sqlc.arg(expense_id) AND new_version = sqlc.arg(new_version);

@@ -91,6 +91,7 @@ var csrfProtectedPaths = []pathRule{
 	{method: http.MethodPost, path: "/api/v1/walk-ins"},
 	{method: http.MethodPost, pattern: regexp.MustCompile(`^/api/v1/walk-ins/[^/]+/(?:correction|void)$`)},
 	{method: http.MethodPost, path: "/api/v1/expenses"},
+	{method: http.MethodPost, pattern: regexp.MustCompile(`^/api/v1/expenses/[^/]+/(?:payment|payment-reversal)$`)},
 	{pattern: regexp.MustCompile(`^/api/v1/expense-categories(?:/[^/]+)?$`)},
 	{path: "/api/v1/services"},
 	{pattern: regexp.MustCompile(`^/api/v1/services/[^/]+(?:/status)?$`)},

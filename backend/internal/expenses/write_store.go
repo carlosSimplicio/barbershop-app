@@ -171,6 +171,9 @@ func (transaction writeTransaction) recordChange(ctx context.Context, id pgtype.
 
 func (transaction writeTransaction) readExpense(ctx context.Context, id pgtype.UUID, at time.Time) (expenseConfirmation, error) {
 	row, err := transaction.queries.GetExpense(ctx, db.GetExpenseParams{EstablishmentID: transaction.tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return expenseConfirmation{}, errExpenseNotFound
+	}
 	if err != nil {
 		return expenseConfirmation{}, fmt.Errorf("read expense: %w", err)
 	}

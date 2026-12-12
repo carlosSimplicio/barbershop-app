@@ -862,8 +862,29 @@ type ExpenseConfirmation struct {
 // ExpenseDescription defines model for ExpenseDescription.
 type ExpenseDescription = string
 
+// ExpensePaymentInput defines model for ExpensePaymentInput.
+type ExpensePaymentInput struct {
+	// PaidDate Data real do pagamento, atual ou passada no fuso do estabelecimento.
+	PaidDate openapi_types.Date `json:"paid_date"`
+
+	// Version Versão exibida da despesa.
+	Version ExpenseVersion `json:"version"`
+}
+
+// ExpenseReasonInput defines model for ExpenseReasonInput.
+type ExpenseReasonInput struct {
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason string `json:"reason"`
+
+	// Version Versão exibida da despesa.
+	Version ExpenseVersion `json:"version"`
+}
+
 // ExpenseStatus defines model for ExpenseStatus.
 type ExpenseStatus string
+
+// ExpenseVersion Versão exibida da despesa.
+type ExpenseVersion = string
 
 // ExpensesResponse defines model for ExpensesResponse.
 type ExpensesResponse struct {
@@ -2093,6 +2114,12 @@ type PatchExpenseCategoryJSONRequestBody = UpdateExpenseCategoryRequest
 // PostExpenseJSONRequestBody defines body for PostExpense for application/json ContentType.
 type PostExpenseJSONRequestBody = CreateExpenseRequest
 
+// PostExpensePaymentJSONRequestBody defines body for PostExpensePayment for application/json ContentType.
+type PostExpensePaymentJSONRequestBody = ExpensePaymentInput
+
+// PostExpensePaymentReversalJSONRequestBody defines body for PostExpensePaymentReversal for application/json ContentType.
+type PostExpensePaymentReversalJSONRequestBody = ExpenseReasonInput
+
 // PostProfessionalsJSONRequestBody defines body for PostProfessionals for application/json ContentType.
 type PostProfessionalsJSONRequestBody = CreateProfessionalRequest
 
@@ -2639,6 +2666,12 @@ type ServerInterface interface {
 	// PostExpense Cadastra uma despesa prevista ou já paga
 	// (POST /expenses)
 	PostExpense(c *gin.Context)
+	// PostExpensePayment Marca uma despesa prevista como paga
+	// (POST /expenses/{expense_id}/payment)
+	PostExpensePayment(c *gin.Context, expenseId openapi_types.UUID)
+	// PostExpensePaymentReversal Desfaz o pagamento de uma despesa
+	// (POST /expenses/{expense_id}/payment-reversal)
+	PostExpensePaymentReversal(c *gin.Context, expenseId openapi_types.UUID)
 	// GetHealth Verifica se a API esta em execucao
 	// (GET /health)
 	GetHealth(c *gin.Context)
@@ -3445,6 +3478,56 @@ func (siw *ServerInterfaceWrapper) PostExpense(c *gin.Context) {
 	}
 
 	siw.Handler.PostExpense(c)
+}
+
+// PostExpensePayment operation middleware
+func (siw *ServerInterfaceWrapper) PostExpensePayment(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpensePayment(c, expenseId)
+}
+
+// PostExpensePaymentReversal operation middleware
+func (siw *ServerInterfaceWrapper) PostExpensePaymentReversal(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpensePaymentReversal(c, expenseId)
 }
 
 // GetHealth operation middleware
@@ -4662,6 +4745,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/expense-categories/:category_id", wrapper.PatchExpenseCategory)
 	router.GET(options.BaseURL+"/expenses", wrapper.GetExpenses)
 	router.POST(options.BaseURL+"/expenses", wrapper.PostExpense)
+	router.POST(options.BaseURL+"/expenses/:expense_id/payment", wrapper.PostExpensePayment)
+	router.POST(options.BaseURL+"/expenses/:expense_id/payment-reversal", wrapper.PostExpensePaymentReversal)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)

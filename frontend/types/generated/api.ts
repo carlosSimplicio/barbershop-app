@@ -738,6 +738,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expenses/{expense_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marca uma despesa prevista como paga
+         * @description Exclusivo do proprietário. Conserva a data prevista. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+         */
+        post: operations["postExpensePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{expense_id}/payment-reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Desfaz o pagamento de uma despesa
+         * @description Exclusivo do proprietário. Remove a data de pagamento e conserva a prevista, então a despesa pode voltar atrasada. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+         */
+        post: operations["postExpensePaymentReversal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expense-categories": {
         parameters: {
             query?: never;
@@ -1968,6 +2008,21 @@ export interface components {
             limit: number;
             offset: number;
             has_more: boolean;
+        };
+        /** @description Versão exibida da despesa. */
+        ExpenseVersion: string;
+        ExpensePaymentInput: {
+            version: components["schemas"]["ExpenseVersion"];
+            /**
+             * Format: date
+             * @description Data real do pagamento, atual ou passada no fuso do estabelecimento.
+             */
+            paid_date: string;
+        };
+        ExpenseReasonInput: {
+            version: components["schemas"]["ExpenseVersion"];
+            /** @description Justificativa interna obrigatória. Espaços nas extremidades são removidos. */
+            reason: string;
         };
         ExpenseConfirmation: {
             expense: components["schemas"]["Expense"];
@@ -4539,6 +4594,106 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description O fuso mudou (time_zone_changed) ou a chave já foi usada com outros dados (operation_conflict). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postExpensePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpensePaymentInput"];
+            };
+        };
+        responses: {
+            /** @description Despesa com os valores vigentes */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A versão é obsoleta ou o estado não aceita a ação (expense_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postExpensePaymentReversal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Despesa com os valores vigentes */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseConfirmation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A versão é obsoleta ou o estado não aceita a ação (expense_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;

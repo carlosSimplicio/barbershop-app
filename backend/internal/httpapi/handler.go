@@ -342,3 +342,11 @@ func (handler *Handler) PostExpense(httpContext *gin.Context) {
 func (handler *Handler) GetExpenses(httpContext *gin.Context, parameters api.GetExpensesParams) {
 	handler.expenses.GetExpenses(httpContext, parameters)
 }
+
+func (handler *Handler) PostExpensePayment(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PostExpensePayment(httpContext, expenseID)
+}
+
+func (handler *Handler) PostExpensePaymentReversal(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PostExpensePaymentReversal(httpContext, expenseID)
+}

@@ -22,6 +22,8 @@ var (
 	errInvalidCategoryName   = &fieldError{"name", "invalid_name", fmt.Sprintf("Informe um nome com até %d caracteres.", MaxCategoryNameCodePoints)}
 	errInvalidCategoryStatus = &fieldError{"active", "invalid_status", "Informe o estado ativo da categoria."}
 
+	errInvalidVersion      = &fieldError{"version", "invalid_version", "Consulte a versão atual da despesa."}
+	errInvalidReason       = &fieldError{"reason", "invalid_reason", "Informe a justificativa."}
 	errInvalidOperationKey = &fieldError{"operation_key", "invalid_operation_key", "Informe uma chave de operação válida."}
 	errInvalidListStatus   = &fieldError{"status", "invalid_status", "Informe se deseja despesas previstas, pagas ou canceladas."}
 	errInvalidLimit        = &fieldError{"limit", "invalid_limit", fmt.Sprintf("Informe um limite entre %d e %d.", pagination.MinLimit, pagination.MaxLimit)}

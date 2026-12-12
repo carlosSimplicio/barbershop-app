@@ -162,6 +162,10 @@ func writeExpenseError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Confira as datas da despesa.")
 	case errors.Is(err, errOperationConflict):
 		writeError(httpContext, http.StatusConflict, "operation_conflict", "Esta tentativa já foi confirmada com outros dados.")
+	case errors.Is(err, errExpenseChanged):
+		writeError(httpContext, http.StatusConflict, "expense_changed", "A despesa mudou. Consulte os dados atuais antes de continuar.")
+	case errors.Is(err, errExpenseNotFound):
+		writeError(httpContext, http.StatusNotFound, "not_found", "Despesa não encontrada.")
 	case errors.Is(err, errCategoryNotFound):
 		writeError(httpContext, http.StatusNotFound, "not_found", "Categoria não encontrada.")
 	default:

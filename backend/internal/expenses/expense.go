@@ -16,12 +16,16 @@ const (
 )
 
 const (
-	changeCreated = "created"
+	changeCreated         = "created"
+	changePaid            = "paid"
+	changePaymentReverted = "payment_reverted"
 )
 
 var (
 	errMalformedQuery    = errors.New("expense query is malformed")
 	errStalePrincipal    = errors.New("expense author is no longer authorized")
+	errExpenseNotFound   = errors.New("expense not found")
+	errExpenseChanged    = errors.New("expense changed or does not accept this action")
 	errTimeZoneChanged   = errors.New("establishment time zone changed")
 	errOperationConflict = errors.New("expense operation key was used with other data")
 )
