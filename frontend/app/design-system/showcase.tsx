@@ -8,6 +8,7 @@ import {
   AffixedInput,
   BrazilianPhoneField,
   Button,
+  CheckboxField,
   Field,
   FileField,
   Feedback,
@@ -222,6 +223,8 @@ export function DesignSystemShowcase() {
               label="Texto"
               placeholder="Ex.: Estúdio Aurora"
             />
+            <CheckboxField label="Opção que muda o formulário" />
+            <CheckboxField label="Opção indisponível" disabled />
             <BrazilianPhoneField
               hint="DDD e número com máscara para telefone fixo ou celular."
               id="showcase-phone"

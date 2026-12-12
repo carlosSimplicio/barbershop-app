@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { RecordSummary, type RecordSummaryProps } from "@/components/ui";
 import { agendaInstantLabel } from "@/lib/appointments/agenda-display";
 import { formatOfferingPrice } from "@/lib/catalog/money";
@@ -7,12 +9,18 @@ import { civilDateLabel } from "@/lib/finance/period";
 export function ExpenseSummary({
   expense,
   timeZone,
+  actions,
 }: {
   expense: Expense;
   timeZone: string;
+  actions?: ReactNode;
 }) {
   return (
-    <RecordSummary title={expense.description} status={expenseBadge(expense)}>
+    <RecordSummary
+      title={expense.description}
+      status={expenseBadge(expense)}
+      actions={actions}
+    >
       <span>{formatOfferingPrice(expense.amount_cents)}</span>
       <span>
         {expense.category.name}

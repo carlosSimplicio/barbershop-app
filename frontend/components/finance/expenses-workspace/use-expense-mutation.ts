@@ -23,11 +23,18 @@ export function useExpenseMutation({
   const [failure, setFailure] = useState<ExpenseFailure>();
   const { begin, submitting, isPending } = useMutationRequest();
 
-  /** Accept applies the confirmed data, or returns false if it does not match the request. */
+  /**
+   * Accept applies the confirmed data, or returns false if it does not match the request.
+   * Resolves with the failure the form must show, if any.
+   */
   async function submit<Confirmation>(
     send: (signal: AbortSignal) => Promise<ApiResult<Confirmation>>,
     accept: (confirmation: Confirmation) => boolean,
-  ) {
+  ): Promise<ExpenseFailure | undefined> {
+    function fail(next: ExpenseFailure) {
+      setFailure(next);
+      return next;
+    }
     const request = begin();
     if (!request) return;
     setFailure(undefined);
@@ -40,7 +47,7 @@ export function useExpenseMutation({
       } else if (code === "read_only") {
         onReadOnly();
       } else if (result.state === "error") {
-        setFailure({
+        return fail({
           // A server error says nothing about the data that was sent.
           code: result.status < 500 ? code : undefined,
           fields: Object.fromEntries(
@@ -51,10 +58,10 @@ export function useExpenseMutation({
           ),
         });
       } else if (result.state !== "success" || !accept(result.data)) {
-        setFailure({ fields: {} });
+        return fail({ fields: {} });
       }
     } catch {
-      if (!request.signal.aborted) setFailure({ fields: {} });
+      if (!request.signal.aborted) return fail({ fields: {} });
     } finally {
       request.finish();
     }

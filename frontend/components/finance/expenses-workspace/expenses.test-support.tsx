@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
+import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import type {
   Expense,
   ExpenseCategory,
@@ -128,4 +129,21 @@ export function fakeExpensesApi(answers: Record<string, Answer>) {
 export async function renderExpenses() {
   render(<ExpensesWorkspace />);
   await screen.findByRole("list", { name: "Despesas previstas" });
+}
+
+/** Requires the test file to mock the auth provider. */
+export function signInOwner() {
+  vi.mocked(useAuthSession).mockReturnValue({
+    reload: vi.fn(),
+    state: {
+      status: "authenticated",
+      principal: {
+        user_id: "owner",
+        establishment_id: "shop",
+        role: "owner",
+        password_change_required: false,
+        email: "owner@example.test",
+      },
+    },
+  } as unknown as ReturnType<typeof useAuthSession>);
 }

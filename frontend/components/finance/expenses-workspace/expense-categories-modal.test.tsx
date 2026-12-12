@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import type { ExpenseCategory } from "@/lib/finance/expenses";
 
 import {
@@ -11,6 +10,7 @@ import {
   refusal,
   renderExpenses,
   rent,
+  signInOwner,
   uniforms,
 } from "./expenses.test-support";
 
@@ -43,21 +43,7 @@ async function openCategories() {
   return dialog;
 }
 
-beforeEach(() => {
-  vi.mocked(useAuthSession).mockReturnValue({
-    reload: vi.fn(),
-    state: {
-      status: "authenticated",
-      principal: {
-        user_id: "owner",
-        establishment_id: "shop",
-        role: "owner",
-        password_change_required: false,
-        email: "owner@example.test",
-      },
-    },
-  } as unknown as ReturnType<typeof useAuthSession>);
-});
+beforeEach(signInOwner);
 
 afterEach(() => {
   replace.mockReset();

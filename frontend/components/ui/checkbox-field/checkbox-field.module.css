@@ -1,0 +1,29 @@
+.field {
+  display: inline-flex;
+  width: fit-content;
+  min-height: var(--control-touch-target);
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.field:has(.control:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.control {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: inherit;
+}
+
+.control:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}

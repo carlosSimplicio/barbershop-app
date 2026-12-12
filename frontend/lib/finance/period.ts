@@ -1,4 +1,7 @@
-import { isBookingDate } from "@/lib/establishment/public-booking";
+import {
+  bookingLocalDate,
+  isBookingDate,
+} from "@/lib/establishment/public-booking";
 
 export type FinancialPeriod = { start: string; end: string };
 export type FinancialPeriodErrors = Partial<
@@ -48,6 +51,24 @@ export function isEffectivePeriod(
 
 export function civilDateLabel(date: string) {
   return civilDates.format(new Date(`${date}T00:00:00Z`));
+}
+
+/**
+ * Moves a date of the server by the days that passed in the zone since it was read.
+ * Only the advance of the browser clock counts, so a browser on the wrong day still starts from
+ * the date of the server. A clock off by hours can only move the turn of the day.
+ */
+export function advanceCivilDate(
+  date: string,
+  timeZone: string,
+  readAt: number,
+) {
+  const dayAt = (instant: number) =>
+    Date.parse(`${bookingLocalDate(new Date(instant), timeZone)}T00:00:00Z`);
+  const advance = Math.max(0, dayAt(Date.now()) - dayAt(readAt));
+  return new Date(Date.parse(`${date}T00:00:00Z`) + advance)
+    .toISOString()
+    .slice(0, 10);
 }
 
 function periodDays({ start, end }: FinancialPeriod) {

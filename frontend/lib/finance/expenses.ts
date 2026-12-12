@@ -14,6 +14,7 @@ export type ExpensesPage = components["schemas"]["ExpensesResponse"];
 export type Expense = components["schemas"]["Expense"];
 export type ExpenseStatus = components["schemas"]["ExpenseStatus"];
 export type ExpenseCategory = components["schemas"]["ExpenseCategory"];
+export type ExpenseConfirmation = components["schemas"]["ExpenseConfirmation"];
 export type ExpenseCategoriesResponse =
   components["schemas"]["ExpenseCategoriesResponse"];
 export type ExpensesQuery = {
@@ -33,6 +34,37 @@ export function listExpenses(query: ExpensesQuery, signal: AbortSignal) {
     parameters.set("end_date", query.period.end);
   }
   return apiFetch<ExpensesPage>(`/api/v1/expenses?${parameters}`, { signal });
+}
+
+export function createExpense(
+  input: components["schemas"]["CreateExpenseRequest"],
+  signal: AbortSignal,
+) {
+  return apiFetch<ExpenseConfirmation>(
+    "/api/v1/expenses",
+    jsonRequest("POST", input, signal),
+  );
+}
+
+export function updateExpense(
+  id: string,
+  input: components["schemas"]["UpdateExpenseRequest"],
+  signal: AbortSignal,
+) {
+  return apiFetch<ExpenseConfirmation>(
+    `/api/v1/expenses/${encodeURIComponent(id)}`,
+    jsonRequest("PATCH", input, signal),
+  );
+}
+
+export function isExpenseConfirmation(
+  value: unknown,
+): value is ExpenseConfirmation {
+  return (
+    isRecord(value) &&
+    isExpense(value.expense) &&
+    isAgendaTimeZone(value.time_zone)
+  );
 }
 
 /** Mirrors the backend limit, counted in code points. */

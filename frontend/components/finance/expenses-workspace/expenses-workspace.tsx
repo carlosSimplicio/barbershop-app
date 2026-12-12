@@ -21,17 +21,21 @@ import {
   type ExpensesQuery,
   type ExpenseStatus,
 } from "@/lib/finance/expenses";
-import type { FinancialPeriod } from "@/lib/finance/period";
+import { advanceCivilDate, type FinancialPeriod } from "@/lib/finance/period";
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
 import { ExpenseCategoriesModal } from "./expense-categories-modal";
+import { ExpenseFormModal, type PendingExpense } from "./expense-form-modal";
 import { ExpenseSummary } from "./expense-summary";
 import styles from "./expenses-workspace.module.css";
 
 type ReadState =
   | { status: "loading" | "error" | "unauthorized" }
   | { status: "success"; page: ExpensesPage };
+
+/** Today when the page was read, with the browser time at which it arrived. */
+type EstablishmentDay = { today: string; timeZone: string; readAt: number };
 
 const lists: readonly { value: ExpenseStatus; label: string }[] = [
   { value: "planned", label: "Previstas" },
@@ -76,11 +80,22 @@ function ExpensesContent() {
   const periodDraft = usePeriodDraft();
   const listRef = useRef<HTMLElement>(null);
   const categoriesRef = useRef<HTMLButtonElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  // Today and the zone come from the last page read, and outlive the loading of another one.
+  const [establishment, setEstablishment] = useState<EstablishmentDay>();
+  const [form, setForm] = useState<{ expense?: Expense; today: string }>();
+  const [pending, setPending] = useState<PendingExpense>();
   const [managingCategories, setManagingCategories] = useState(false);
 
   const showPage = useEffectEvent((page: ExpensesPage) => {
     setRead({ status: "success", page });
     setReadOnly(!page.can_write);
+    setEstablishment({
+      today: page.today,
+      timeZone: page.time_zone,
+      readAt: Date.now(),
+    });
     const period = pagePeriod(page);
     if (period) periodDraft.showEffective(period);
   });
@@ -143,6 +158,12 @@ function ExpensesContent() {
     loadQuery({ ...query });
   }
 
+  function openForm(expense?: Expense) {
+    if (!establishment) return;
+    const { today, timeZone, readAt } = establishment;
+    setForm({ expense, today: advanceCivilDate(today, timeZone, readAt) });
+  }
+
   function showList(status: ExpenseStatus) {
     loadQuery({
       status,
@@ -156,6 +177,7 @@ function ExpensesContent() {
   const page = read.status === "success" ? read.page : null;
   const period = page ? pagePeriod(page) : undefined;
   const texts = listTexts[query.status];
+  const canWrite = !readOnly && establishment !== undefined;
   const listView: RecordListView<Expense> =
     read.status === "success"
       ? {
@@ -174,17 +196,49 @@ function ExpensesContent() {
       title="Despesas"
       description="Acompanhe o que está previsto, atrasado e pago no estabelecimento."
       actions={
-        <Button
-          ref={categoriesRef}
-          variant="secondary"
-          aria-haspopup="dialog"
-          onClick={() => setManagingCategories(true)}
-        >
-          Categorias
-        </Button>
+        <div className={styles.pageActions}>
+          <Button
+            ref={categoriesRef}
+            variant="secondary"
+            aria-haspopup="dialog"
+            onClick={() => setManagingCategories(true)}
+          >
+            Categorias
+          </Button>
+          <Button
+            ref={createRef}
+            aria-haspopup="dialog"
+            disabled={!canWrite}
+            onClick={() => openForm()}
+          >
+            Nova despesa
+          </Button>
+        </div>
       }
     >
       <div className={styles.workspace}>
+        {form && establishment ? (
+          <ExpenseFormModal
+            expense={form.expense}
+            pending={form.expense ? undefined : pending}
+            today={form.today}
+            timeZone={establishment.timeZone}
+            paidPeriod={chosenPeriod ?? currentMonth(form.today)}
+            readOnly={readOnly}
+            triggerRef={form.expense ? editRef : createRef}
+            fallbackFocusRef={listRef}
+            onPending={(next) => {
+              if (!form.expense) setPending(next);
+            }}
+            onSaved={(expense) =>
+              form.expense ? refresh() : showList(expense.status)
+            }
+            onRefreshList={(status) => (status ? showList(status) : refresh())}
+            onClose={() => setForm(undefined)}
+            onReadOnly={() => setReadOnly(true)}
+            onSessionRefused={refuseSession}
+          />
+        ) : null}
         {managingCategories ? (
           <ExpenseCategoriesModal
             readOnly={readOnly}
@@ -246,12 +300,33 @@ function ExpensesContent() {
             <ExpenseSummary
               expense={expense}
               timeZone={page?.time_zone ?? ""}
+              actions={
+                expense.status === "canceled" ? undefined : (
+                  <Button
+                    variant="secondary"
+                    aria-label={`Editar ${expense.description}`}
+                    aria-haspopup="dialog"
+                    disabled={!canWrite}
+                    onClick={(event) => {
+                      editRef.current = event.currentTarget;
+                      openForm(expense);
+                    }}
+                  >
+                    Editar
+                  </Button>
+                )
+              }
             />
           )}
         />
       </div>
     </OwnerPanelPage>
   );
+}
+
+/** Mirrors the default period of the API: from the first day of the month to today. */
+function currentMonth(today: string): FinancialPeriod {
+  return { start: `${today.slice(0, 8)}01`, end: today };
 }
 
 /** Only paid expenses are filtered by period. */
