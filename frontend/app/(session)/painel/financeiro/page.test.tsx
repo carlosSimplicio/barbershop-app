@@ -327,6 +327,26 @@ test("detalha pagos e gratuitos no fuso retornado e pagina somente os atendiment
   });
 });
 
+test("mantém o resultado ocupado ao atualizar e o descarta após uma falha", async () => {
+  let resolveRefresh: (reply: Response) => void = () => {};
+  mockFetch(dashboard())
+    .mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (resolveRefresh = resolve)),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  renderPage();
+  const metrics = await screen.findByLabelText("Indicadores do período");
+  expect(metrics).toHaveAttribute("aria-busy", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+  expect(metrics).toBeVisible();
+  expect(metrics).toHaveAttribute("aria-busy", "true");
+  await act(async () => resolveRefresh(Response.json(dashboard())));
+  expect(metrics).toHaveAttribute("aria-busy", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+  await screen.findByRole("button", { name: "Tentar novamente" });
+  expect(screen.queryByLabelText("Indicadores do período")).toBeNull();
+});
+
 test("informa quando o período não tem atendimentos válidos", async () => {
   mockFetch(dashboard());
   renderPage();

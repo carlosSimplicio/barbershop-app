@@ -150,6 +150,9 @@ function DashboardContent() {
 
   if (read.status === "unauthorized") return null;
 
+  // Reading the same selection again keeps its last confirmed result, marked busy.
+  const dashboard = "dashboard" in read ? read.dashboard : undefined;
+
   function queryWithEffectivePeriod() {
     const period =
       read.status === "success"
@@ -159,7 +162,7 @@ function DashboardContent() {
   }
 
   function refresh() {
-    load(queryWithEffectivePeriod());
+    load(queryWithEffectivePeriod(), dashboard);
   }
 
   function changePage(
@@ -171,7 +174,6 @@ function DashboardContent() {
     load({ ...queryWithEffectivePeriod(), ...offset }, read.dashboard);
   }
 
-  const dashboard = "dashboard" in read ? read.dashboard : undefined;
   const loading = read.status === "loading";
 
   return (
@@ -224,6 +226,7 @@ function DashboardContent() {
             <ConsultedDashboardFilters filters={query.filters} />
           ) : null}
           <MetricGroup
+            busy={loading}
             label="Indicadores do período"
             metrics={dashboardMetrics(dashboard)}
           />
