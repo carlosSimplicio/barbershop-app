@@ -9,6 +9,7 @@ import {
   BrazilianPhoneField,
   Button,
   CheckboxField,
+  DataTable,
   Field,
   FileField,
   Feedback,
@@ -106,6 +107,7 @@ export function DesignSystemShowcase() {
         <a href="#actions">Ações</a>
         <a href="#fields">Campos</a>
         <a href="#states">Estados</a>
+        <a href="#tables">Tabelas</a>
         <a href="#modals">Modais</a>
         <a href="#accessibility">Acessibilidade</a>
       </nav>
@@ -486,6 +488,43 @@ export function DesignSystemShowcase() {
             metrics={[
               { key: "count", label: "Atendimentos", value: "12" },
               { key: "revenue", label: "Faturamento", value: "R$\u00a0540,00" },
+            ]}
+          />
+        </Showcase>
+      </section>
+
+      <section
+        aria-labelledby="tables-heading"
+        className={styles.section}
+        id="tables"
+      >
+        <header className={styles.sectionHeading}>
+          <h2 id="tables-heading">Tabelas</h2>
+        </header>
+        <Showcase title="Leitura de lançamentos">
+          <DataTable
+            caption="Despesas pagas"
+            columns={[
+              { title: "Descrição", render: (item) => item.description },
+              { title: "Categoria", render: (item) => item.category },
+              { title: "Pagamento", render: (item) => item.date },
+              { title: "Valor", numeric: true, render: (item) => item.amount },
+            ]}
+            rows={[
+              {
+                id: "rent",
+                description: "Aluguel de janeiro",
+                category: "Aluguel",
+                date: "04/01/2027",
+                amount: "R$ 1.500,00",
+              },
+              {
+                id: "electricity",
+                description: "Conta de energia",
+                category: "Energia",
+                date: "02/01/2027",
+                amount: "R$ 215,30",
+              },
             ]}
           />
         </Showcase>

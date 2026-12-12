@@ -212,7 +212,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Centralizar cores, tipografia, espaçamento, raios, sombras e temas claro e escuro em tokens visuais compartilhados.
 - [x] Criar botões configuráveis com estados normal, hover, foco, pressionado e desabilitado; oferecer variante primária e secundária com fundo branco, texto escuro e borda para cancelamento, aplicada aos fluxos e à referência do design system.
 - [x] Criar primitivas e wrappers configuráveis de formulário com rótulo, ajuda, erro e estados acessíveis, incluindo `Textarea` e `TextareaField` para conteúdo multilinha e `FileField` para seleção de imagens.
-- [ ] Criar padrões compartilhados para tabelas.
+- [x] Criar padrão compartilhado para tabelas de leitura com legenda, cabeçalhos de coluna, alinhamento numérico e rolagem horizontal acessível por teclado.
 - [x] Criar `Modal` reutilizável no design system com `dialog` nativo, foco inicial e retorno ao acionador, teclado, fundo inerte, rolagem responsiva e fechamento bloqueável durante envios.
 - [x] Compartilhar `ModalActions` no design system e em todas as modais: botões compactos com alvo de toque preservado, textos curtos, largura natural e ações na mesma linha à direita; remover os estilos de rodapé duplicados dos domínios.
 - [x] Criar padrões compartilhados de feedback.
