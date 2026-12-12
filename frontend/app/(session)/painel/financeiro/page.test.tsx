@@ -20,13 +20,16 @@ type Dashboard = components["schemas"]["FinancialDashboardResponse"];
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
-function session(role: AuthPrincipal["role"] = "owner") {
+function session(
+  role: AuthPrincipal["role"] = "owner",
+  passwordChangeRequired = false,
+) {
   return Response.json({
     user_id: "4bb49346-9b95-419c-a7bd-4a2e2a8728ef",
     establishment_id: "076bbdc4-ab97-4e38-8fd6-5af7b0d52daf",
     email: "owner@example.test",
     role,
-    password_change_required: false,
+    password_change_required: passwordChangeRequired,
   } satisfies AuthPrincipal);
 }
 
@@ -236,6 +239,31 @@ test("recusa resposta fora do contrato e retira dados após 401", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
   expect(screen.queryByText("Resultado líquido")).toBeNull();
+});
+
+test("encaminha para a troca de senha quando ela passa a ser exigida", async () => {
+  const fetch = mockFetch(
+    dashboard(),
+    Response.json(
+      {
+        code: "password_change_required",
+        request_id: "test",
+        message: "Defina uma nova senha para continuar.",
+      },
+      { status: 403 },
+    ),
+    session("owner", true),
+  );
+  renderPage();
+  await screen.findByText("Resultado líquido");
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/testes"));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+  expect(String(fetch.mock.calls[3][0])).toContain("/api/v1/auth/me");
+  expect(screen.queryByText("Resultado líquido")).toBeNull();
+  expect(
+    screen.queryByText("Não foi possível consultar o financeiro"),
+  ).toBeNull();
 });
 
 test("encaminha o profissional sem consultar o financeiro geral", async () => {
