@@ -21,6 +21,7 @@ import (
 	"barbershop-app/backend/internal/config"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/establishment"
+	"barbershop-app/backend/internal/finance"
 	"barbershop-app/backend/internal/health"
 	"barbershop-app/backend/internal/httpapi"
 	"barbershop-app/backend/internal/onboarding"
@@ -156,6 +157,8 @@ func run() error {
 	appointmentCancellation := appointments.NewCancellationService(appointmentStore, appointmentCancellationQuota, entitlementService, time.Now)
 	appointmentReschedulingQuota := appointments.NewReschedulingRateLimit(publicLimiter, time.Now)
 	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, time.Now)
+	financeStore := finance.NewPostgresStore(pool)
+	financialRecords := finance.NewService(financeStore, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -169,6 +172,7 @@ func run() error {
 		publicAvailabilityHandler,
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 		appointments.NewAgendaHandler(agendaService),
+		finance.NewHandler(financialRecords),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

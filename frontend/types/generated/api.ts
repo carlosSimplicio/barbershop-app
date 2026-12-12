@@ -694,6 +694,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/service-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista os atendimentos concluídos e os indicadores de um período
+         * @description O período usa a data de reconhecimento de cada registro, no fuso do estabelecimento. O profissional consulta somente os próprios registros. O proprietário consulta todo o estabelecimento ou um profissional. A consulta continua disponível em modo somente leitura.
+         */
+        get: operations["getServiceRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/professionals": {
         parameters: {
             query?: never;
@@ -1723,6 +1743,85 @@ export interface components {
             appointment: components["schemas"]["OperationalAgendaAppointment"];
             time_zone: string;
             terms: components["schemas"]["PublicAppointmentTerms"];
+        };
+        ServiceRecordsResponse: {
+            /**
+             * Format: date
+             * @description Primeiro dia do período efetivo, inclusivo.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description Último dia do período efetivo, inclusivo.
+             */
+            end_date: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            summary: components["schemas"]["ServiceRecordsSummary"];
+            service_records: components["schemas"]["ServiceRecord"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
+        };
+        /** @description Indicadores do período inteiro, calculados somente com registros não anulados. */
+        ServiceRecordsSummary: {
+            /**
+             * Format: int64
+             * @description Quantidade de atendimentos concluídos, inclusive gratuitos.
+             */
+            completed_count: number;
+            /**
+             * Format: int64
+             * @description Soma dos valores cobrados em centavos.
+             */
+            revenue_cents: number;
+            /**
+             * Format: int64
+             * @description Soma das comissões calculadas em centavos.
+             */
+            commission_cents: number;
+            /**
+             * Format: int64
+             * @description Faturamento dividido pela quantidade, arredondado com metade para cima. Zero sem atendimentos.
+             */
+            average_ticket_cents: number;
+        };
+        ServiceRecord: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Reserva de origem, ausente em atendimento sem agendamento.
+             */
+            appointment_id?: string;
+            /** Format: uuid */
+            professional_id: string;
+            professional_name: string;
+            /** Format: uuid */
+            service_id: string;
+            service_name: string;
+            /** @description Nome cadastrado do cliente, ausente quando ele não foi identificado. */
+            client_name?: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC do início previsto da reserva ou do atendimento sem agendamento.
+             */
+            occurred_at: string;
+            /**
+             * Format: date-time
+             * @description Instante UTC de reconhecimento da receita e da comissão.
+             */
+            completed_at: string;
+            /** Format: int32 */
+            charged_amount_cents: number;
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+            /** Format: int32 */
+            commission_amount_cents: number;
+            /**
+             * Format: date-time
+             * @description Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
+             */
+            voided_at?: string;
         };
         OperationalAgendaResponse: {
             /**
@@ -4145,6 +4244,48 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getServiceRecords: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia civil do período, inclusivo. Envie um único valor junto com end_date. Omitir ambos seleciona o período do primeiro dia do mês atual até hoje. */
+                start_date?: string;
+                /** @description Último dia civil do período, inclusivo. Envie um único valor junto com start_date. O período tem no máximo 366 dias. */
+                end_date?: string;
+                /** @description Filtro do proprietário. O profissional só pode informar o próprio identificador. Um profissional de outro estabelecimento resulta em lista vazia. */
+                professional_id?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Indicadores do período inteiro e página de registros, do reconhecimento mais recente ao mais antigo */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRecordsResponse"];
+                };
+            };
+            /** @description Requisição inválida. Uma data vazia, malformada ou repetida recebe validation_failed com invalid_date no campo correspondente. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };

@@ -18,6 +18,11 @@ export {
   LocalTimeField,
   type LocalTimeFieldProps,
 } from "./local-time-field/local-time-field";
+export {
+  MetricGroup,
+  type Metric,
+  type MetricGroupProps,
+} from "./metric-group/metric-group";
 export { Modal, type ModalProps } from "./modal/modal";
 export { ModalActions, type ModalActionsProps } from "./modal/modal-actions";
 export {

@@ -45,6 +45,9 @@ export function SessionPanel() {
           <ActionLink href="/painel/minha-jornada" variant="secondary">
             Minha jornada
           </ActionLink>
+          <ActionLink href="/painel/meus-atendimentos" variant="secondary">
+            Meus atendimentos
+          </ActionLink>
         </>
       ) : null}
     </section>

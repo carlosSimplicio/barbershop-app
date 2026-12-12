@@ -1509,6 +1509,68 @@ type ServiceListResponse struct {
 	Offset   int               `json:"offset"`
 }
 
+// ServiceRecord defines model for ServiceRecord.
+type ServiceRecord struct {
+	// AppointmentId Reserva de origem, ausente em atendimento sem agendamento.
+	AppointmentId      *openapi_types.UUID `json:"appointment_id,omitempty"`
+	ChargedAmountCents int32               `json:"charged_amount_cents"`
+
+	// ClientName Nome cadastrado do cliente, ausente quando ele não foi identificado.
+	ClientName            *string `json:"client_name,omitempty"`
+	CommissionAmountCents int32   `json:"commission_amount_cents"`
+
+	// CompletedAt Instante UTC de reconhecimento da receita e da comissão.
+	CompletedAt time.Time          `json:"completed_at"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// OccurredAt Instante UTC do início previsto da reserva ou do atendimento sem agendamento.
+	OccurredAt time.Time `json:"occurred_at"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod    *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+	ProfessionalId   openapi_types.UUID              `json:"professional_id"`
+	ProfessionalName string                          `json:"professional_name"`
+	ServiceId        openapi_types.UUID              `json:"service_id"`
+	ServiceName      string                          `json:"service_name"`
+
+	// VoidedAt Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
+	VoidedAt *time.Time `json:"voided_at,omitempty"`
+}
+
+// ServiceRecordsResponse defines model for ServiceRecordsResponse.
+type ServiceRecordsResponse struct {
+	// EndDate Último dia do período efetivo, inclusivo.
+	EndDate        openapi_types.Date `json:"end_date"`
+	HasMore        bool               `json:"has_more"`
+	Limit          int                `json:"limit"`
+	Offset         int                `json:"offset"`
+	ServiceRecords []ServiceRecord    `json:"service_records"`
+
+	// StartDate Primeiro dia do período efetivo, inclusivo.
+	StartDate openapi_types.Date `json:"start_date"`
+
+	// Summary Indicadores do período inteiro, calculados somente com registros não anulados.
+	Summary ServiceRecordsSummary `json:"summary"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// ServiceRecordsSummary Indicadores do período inteiro, calculados somente com registros não anulados.
+type ServiceRecordsSummary struct {
+	// AverageTicketCents Faturamento dividido pela quantidade, arredondado com metade para cima. Zero sem atendimentos.
+	AverageTicketCents int64 `json:"average_ticket_cents"`
+
+	// CommissionCents Soma das comissões calculadas em centavos.
+	CommissionCents int64 `json:"commission_cents"`
+
+	// CompletedCount Quantidade de atendimentos concluídos, inclusive gratuitos.
+	CompletedCount int64 `json:"completed_count"`
+
+	// RevenueCents Soma dos valores cobrados em centavos.
+	RevenueCents int64 `json:"revenue_cents"`
+}
+
 // ServiceResponse defines model for ServiceResponse.
 type ServiceResponse struct {
 	Active          bool               `json:"active"`
@@ -1757,6 +1819,14 @@ type GetProfessionalServicesParams struct {
 type GetPublicEstablishmentLogoParams struct {
 	// IfNoneMatch ETag do logo previamente recebido para revalidar o cache.
 	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
+// GetServiceRecordsParams defines parameters for GetServiceRecords.
+type GetServiceRecordsParams struct {
+	// ProfessionalId Filtro do proprietário. O profissional só pode informar o próprio identificador. Um profissional de outro estabelecimento resulta em lista vazia.
+	ProfessionalId *openapi_types.UUID `form:"professional_id,omitempty" json:"professional_id,omitempty"`
+	Limit          *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset         *int                `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetServicesParams defines parameters for GetServices.
@@ -2443,6 +2513,9 @@ type ServerInterface interface {
 	// GetPublicEstablishmentLogo Consulta o logo atual de um estabelecimento publicável
 	// (GET /public/establishments/{slug}/logo)
 	GetPublicEstablishmentLogo(c *gin.Context, slug string, params GetPublicEstablishmentLogoParams)
+	// GetServiceRecords Lista os atendimentos concluídos e os indicadores de um período
+	// (GET /service-records)
+	GetServiceRecords(c *gin.Context, params GetServiceRecordsParams)
 	// GetServices Lista serviços do estabelecimento do proprietário
 	// (GET /services)
 	GetServices(c *gin.Context, params GetServicesParams)
@@ -3910,6 +3983,49 @@ func (siw *ServerInterfaceWrapper) GetPublicEstablishmentLogo(c *gin.Context) {
 	siw.Handler.GetPublicEstablishmentLogo(c, slug, params)
 }
 
+// GetServiceRecords operation middleware
+func (siw *ServerInterfaceWrapper) GetServiceRecords(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetServiceRecordsParams
+
+	// ------------- Optional query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "professional_id", c.Request.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter professional_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetServiceRecords(c, params)
+}
+
 // GetServices operation middleware
 func (siw *ServerInterfaceWrapper) GetServices(c *gin.Context) {
 
@@ -4248,6 +4364,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/public/establishments/:slug/availability", wrapper.GetPublicEstablishmentAvailability)
 	router.GET(options.BaseURL+"/public/establishments/:slug/booking-options", wrapper.GetPublicBookingOptions)
 	router.GET(options.BaseURL+"/public/establishments/:slug/logo", wrapper.GetPublicEstablishmentLogo)
+	router.GET(options.BaseURL+"/service-records", wrapper.GetServiceRecords)
 	router.GET(options.BaseURL+"/services", wrapper.GetServices)
 	router.POST(options.BaseURL+"/services", wrapper.PostServices)
 	router.GET(options.BaseURL+"/services/:service_id", wrapper.GetService)

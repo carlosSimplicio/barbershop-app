@@ -474,7 +474,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 - [x] Ao concluir atendimento com valor positivo, gerar receita e comissão atomicamente.
 - [x] Para atendimento gratuito, registrar receita e comissão zero sem forma de pagamento.
-- [ ] Reconhecer receita pelo regime de caixa somente em atendimento concluído e válido.
+- [x] Reconhecer receita pelo regime de caixa somente em atendimento concluído e válido.
 - [x] Permitir somente ao proprietário ajustar o valor antes ou depois da conclusão.
 - [x] Ao corrigir valor concluído, recalcular comissão com a regra registrada na conclusão.
 - [x] Implementar atendimento sem agendamento com um serviço, profissional, valor, data e forma de pagamento quando aplicável.
@@ -485,7 +485,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Rejeitar atendimento avulso futuro.
 - [x] Persistir separadamente ocorrência, criação e autor do lançamento.
 - [x] Permitir somente ao proprietário anular atendimento lançado por engano, com justificativa e auditoria.
-- [ ] Excluir receita e comissão anuladas dos totais sem apagar registros ou representar reembolso.
+- [x] Excluir receita e comissão anuladas dos totais sem apagar registros ou representar reembolso.
 
 ## 17. Comissões
 
@@ -498,7 +498,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Arredondar para centavos pela regra de metade para cima.
 - [x] Criar snapshot do tipo, regra e valor de comissão aplicados na conclusão.
 - [x] Preservar histórico diante de mudanças futuras na configuração.
-- [ ] Exibir comissões calculadas sem implementar pagamento, liquidação, fechamento ou saldo devedor.
+- [x] Exibir comissões calculadas sem implementar pagamento, liquidação, fechamento ou saldo devedor.
 
 ## 18. Despesas
 
@@ -527,8 +527,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Exibir quantidade de atendimentos concluídos e ticket médio, retornando zero quando não houver atendimentos.
 - [ ] Permitir filtros combinados por período, profissional, serviço e forma de pagamento.
 - [ ] Usar o fuso do estabelecimento igualmente em cards, tabelas e cálculos.
-- [ ] Criar visão financeira somente leitura do profissional com apenas seus atendimentos, valores e comissões.
-- [ ] Não expor ao profissional despesas, resultado geral ou finanças de outros profissionais.
+- [x] Criar visão financeira somente leitura do profissional com apenas seus atendimentos, valores e comissões.
+- [x] Não expor ao profissional despesas, resultado geral ou finanças de outros profissionais.
 
 ## 20. Trial, planos e assinatura
 
