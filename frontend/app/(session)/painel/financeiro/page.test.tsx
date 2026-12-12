@@ -112,9 +112,7 @@ test("abre a visão geral com o período retornado e mostra os indicadores", asy
   );
   expect(screen.getByLabelText("Data inicial")).toHaveValue("2027-01-01");
   expect(screen.getByText("Resultado líquido")).toBeVisible();
-  expect(
-    screen.getByText("Nenhum lançamento financeiro neste período."),
-  ).toBeVisible();
+  expect(screen.getByText("Nenhuma despesa paga neste período.")).toBeVisible();
 });
 
 test("aplica só datas válidas e mantém o período consultado nas novas tentativas", async () => {
@@ -300,4 +298,121 @@ test("informa quando o período não tem atendimentos válidos", async () => {
   expect(
     await screen.findByText("Nenhum atendimento válido neste período."),
   ).toBeVisible();
+});
+
+test("pagina despesas por data de pagamento, preservando a página dos atendimentos e os totais", async () => {
+  const payment = {
+    id: "6cb2dcdc-75a7-4550-a134-59fdffc42a56",
+    description: "Aluguel fictício",
+    category_name: "Aluguel",
+    amount_cents: 150000,
+    paid_date: "2027-01-04",
+  };
+  const fullPage = Array.from({ length: 20 }, (_, index) => ({
+    ...payment,
+    id: `eb6536e4-a63c-460d-9c8b-${String(index).padStart(12, "0")}`,
+    description: index === 0 ? payment.description : `Despesa ${index}`,
+  }));
+  const record: Dashboard["service_records"]["items"][number] = {
+    id: "5a00172f-c837-4163-8aaa-17abfca9b9c0",
+    professional_id: "269b51ce-4749-432e-91c4-1033301942c0",
+    professional_name: "Beatriz",
+    service_id: "0b902963-f824-4ac4-9394-fab1104f77f0",
+    service_name: "Corte",
+    recognized_at: "2027-01-04T01:30:00Z",
+    charged_amount_cents: 1000,
+    commission_amount_cents: 100,
+    payment_method: "cash",
+  };
+  const expenses = {
+    items: fullPage,
+    limit: 20,
+    offset: 0,
+    has_more: true,
+    total_cents: 3009000,
+    net_income_cents: -2990100,
+  };
+  const initial = dashboard({
+    summary: {
+      completed_count: 21,
+      revenue_cents: 21000,
+      commission_cents: 2100,
+      average_ticket_cents: 1000,
+    },
+    service_records: {
+      items: Array.from({ length: 20 }, (_, index) => ({
+        ...record,
+        id: `d01a4070-8614-4788-90f6-${String(index).padStart(12, "0")}`,
+      })),
+      limit: 20,
+      offset: 0,
+      has_more: true,
+    },
+    expenses,
+  });
+  const laterServices = {
+    ...initial,
+    service_records: {
+      items: [record],
+      limit: 20,
+      offset: 20,
+      has_more: false,
+    },
+  };
+  const lastExpense = {
+    ...payment,
+    description: "Água fictícia",
+    category_name: "Água",
+    amount_cents: 9000,
+    paid_date: "2027-01-03",
+  };
+  const fetch = mockFetch(
+    initial,
+    laterServices,
+    {
+      ...laterServices,
+      expenses: {
+        ...expenses,
+        items: [lastExpense],
+        offset: 20,
+        has_more: false,
+      },
+    },
+    {
+      ...laterServices,
+      expenses: { ...expenses, items: [], offset: 20, has_more: false },
+    },
+    laterServices,
+  );
+  renderPage();
+  const table = await screen.findByRole("table", {
+    name: "Despesas pagas do período",
+  });
+  expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
+    /Aluguel fictício.*Aluguel.*04\/01\/2027.*R\$\s*1\.500,00/,
+  );
+  const next = (label: string) =>
+    within(screen.getByRole("navigation", { name: label })).getByRole(
+      "button",
+      { name: "Próxima" },
+    );
+  fireEvent.click(next("Paginação dos atendimentos"));
+  await waitFor(() =>
+    expect(next("Paginação dos atendimentos")).toBeDisabled(),
+  );
+  fireEvent.click(next("Paginação das despesas"));
+  expect(await screen.findByText("Água fictícia")).toBeVisible();
+  expect(screen.getByText(/R\$\s*30\.090,00/)).toBeVisible();
+  expect(query(fetch.mock.calls[3][0])).toMatchObject({
+    start_date: initial.start_date,
+    end_date: initial.end_date,
+    offset: "20",
+    expense_offset: "20",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+  expect(await screen.findByText("Aluguel fictício")).toBeVisible();
+  expect(query(fetch.mock.calls[5][0])).toMatchObject({
+    offset: "20",
+    expense_offset: "0",
+  });
 });

@@ -1,0 +1,49 @@
+import { DataTable, PageNavigation } from "@/components/ui";
+import { formatOfferingPrice } from "@/lib/catalog/money";
+import type { FinancialDashboard } from "@/lib/finance/financial-dashboard";
+import { civilDateLabel } from "@/lib/finance/period";
+
+type DashboardExpenseTableProps = {
+  page: NonNullable<FinancialDashboard["expenses"]>;
+  onPageChange: (offset: number) => void;
+};
+
+export function DashboardExpenseTable({
+  page,
+  onPageChange,
+}: DashboardExpenseTableProps) {
+  return (
+    <>
+      {page.items.length === 0 ? (
+        <p role="status">Nenhuma despesa paga neste período.</p>
+      ) : (
+        <DataTable
+          caption="Despesas pagas do período"
+          rows={page.items}
+          columns={[
+            { title: "Descrição", render: (item) => item.description },
+            { title: "Categoria", render: (item) => item.category_name },
+            {
+              title: "Data de pagamento",
+              render: (item) => (
+                <time dateTime={item.paid_date}>
+                  {civilDateLabel(item.paid_date)}
+                </time>
+              ),
+            },
+            {
+              title: "Valor",
+              numeric: true,
+              render: (item) => formatOfferingPrice(item.amount_cents),
+            },
+          ]}
+        />
+      )}
+      <PageNavigation
+        label="Paginação das despesas"
+        page={page}
+        onPageChange={onPageChange}
+      />
+    </>
+  );
+}

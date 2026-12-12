@@ -16,6 +16,7 @@ import {
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
+import { DashboardExpenseTable } from "./dashboard-expense-table";
 import { DashboardServiceTable } from "./dashboard-service-table";
 import styles from "./owner-financial-dashboard.module.css";
 
@@ -80,15 +81,17 @@ function DashboardContent() {
           result.status === 200 &&
           isFinancialDashboard(result.data, query)
         ) {
-          const page = result.data.service_records;
-          if (page.offset > FIRST_PAGE_OFFSET && page.items.length === 0) {
-            setQuery({
-              ...query,
-              serviceOffset: Math.max(
-                FIRST_PAGE_OFFSET,
-                page.offset - page.limit,
-              ),
-            });
+          const serviceOffset = offsetAfterEmptyPage(
+            result.data.service_records,
+          );
+          const expenseOffset = result.data.expenses
+            ? offsetAfterEmptyPage(result.data.expenses)
+            : query.expenseOffset;
+          if (
+            serviceOffset !== query.serviceOffset ||
+            expenseOffset !== query.expenseOffset
+          ) {
+            setQuery({ ...query, serviceOffset, expenseOffset });
             return;
           }
           showResult(result.data);
@@ -110,12 +113,23 @@ function DashboardContent() {
 
   if (read.status === "unauthorized") return null;
 
-  function refresh() {
+  function queryWithEffectivePeriod() {
     const period =
       read.status === "success"
         ? { start: read.dashboard.start_date, end: read.dashboard.end_date }
         : query.period;
-    load({ ...query, period });
+    return { ...query, period };
+  }
+
+  function refresh() {
+    load(queryWithEffectivePeriod());
+  }
+
+  function changePage(
+    offset: Partial<Pick<DashboardQuery, "serviceOffset" | "expenseOffset">>,
+  ) {
+    heading.current?.focus();
+    load({ ...queryWithEffectivePeriod(), ...offset });
   }
 
   return (
@@ -165,26 +179,27 @@ function DashboardContent() {
           <DashboardServiceTable
             page={read.dashboard.service_records}
             timeZone={read.dashboard.time_zone}
-            onPageChange={(serviceOffset) => {
-              heading.current?.focus();
-              load({
-                ...query,
-                serviceOffset,
-                period: {
-                  start: read.dashboard.start_date,
-                  end: read.dashboard.end_date,
-                },
-              });
-            }}
+            onPageChange={(serviceOffset) => changePage({ serviceOffset })}
           />
-          {read.dashboard.summary.completed_count === 0 &&
-          read.dashboard.expenses?.total_cents === 0 ? (
-            <p role="status">Nenhum lançamento financeiro neste período.</p>
+          {read.dashboard.expenses ? (
+            <DashboardExpenseTable
+              page={read.dashboard.expenses}
+              onPageChange={(expenseOffset) => changePage({ expenseOffset })}
+            />
           ) : null}
         </>
       ) : null}
     </section>
   );
+}
+
+function offsetAfterEmptyPage(page: {
+  items: readonly unknown[];
+  limit: number;
+  offset: number;
+}) {
+  if (page.items.length > 0) return page.offset;
+  return Math.max(FIRST_PAGE_OFFSET, page.offset - page.limit);
 }
 
 function dashboardMetrics({ summary, expenses }: FinancialDashboard): Metric[] {
