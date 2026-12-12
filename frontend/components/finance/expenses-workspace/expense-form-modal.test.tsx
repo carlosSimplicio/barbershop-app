@@ -509,6 +509,26 @@ test("recupera a chave de cada tentativa incerta, mesmo depois de enviar outros 
   expect(keys[3]).toBe(keys[1]);
 });
 
+test("trata como incerta uma confirmação ilegível e repete com a mesma chave", async () => {
+  const api = formApi();
+  api.set(create, () => new Response("<html>", { status: 201 }));
+  await renderExpenses();
+  let dialog = await openCreation();
+  fill(dialog, { ...basics, "Data prevista": "2027-01-05" });
+  fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
+  await dialog.findByText("Não foi possível salvar a despesa");
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(api.to(lists)).toHaveLength(2));
+  await screen.findByRole("list", { name: "Despesas previstas" });
+
+  dialog = await openCreation();
+  api.set(create, () => confirmation(plannedExpense, 201));
+  fireEvent.click(dialog.getByRole("button", { name: "Repetir tentativa" }));
+  await dialog.findByText("Despesa cadastrada");
+  const [first, second] = api.to(create).map((call) => call.body);
+  expect(second).toEqual(first);
+});
+
 test("relê a lista do estado tentado ao fechar, mesmo com o rascunho alterado depois da falha", async () => {
   const api = formApi();
   // A server error may come after the expense was stored, even with a known code.

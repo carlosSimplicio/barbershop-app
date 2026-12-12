@@ -144,6 +144,18 @@ test("não envia sem data e mostra no campo a data futura recusada", async () =>
   expect(api.to(lists)).toHaveLength(1);
 });
 
+test("relê a lista ao fechar depois de uma confirmação ilegível", async () => {
+  const api = fakeExpensesApi({
+    [payment]: () => new Response("<html>", { status: 200 }),
+  });
+  await renderExpenses();
+  const dialog = await openAction(pay);
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  await dialog.findByText("Não foi possível marcar como paga");
+  fireEvent.click(dialog.getByRole("button", { name: "Voltar" }));
+  await waitFor(() => expect(api.to(lists)).toHaveLength(2));
+});
+
 test.each([
   [undo, reversal, plannedExpense, "Pagamento desfeito"],
   [cancel, cancellation, canceledExpense, "Despesa cancelada"],

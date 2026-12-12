@@ -48,8 +48,11 @@ export function useExpenseMutation({
         onReadOnly();
       } else if (result.state === "error") {
         return fail({
-          // A server error says nothing about the data that was sent.
-          code: result.status < 500 ? code : undefined,
+          // Neither a server error nor an unreadable answer, even a successful one, says if the change was stored.
+          code:
+            result.status < 500 && code !== "unexpected_response"
+              ? code
+              : undefined,
           fields: Object.fromEntries(
             (result.error.fields ?? []).map((item) => [
               item.field,
