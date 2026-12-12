@@ -270,6 +270,8 @@
 
 - `/painel/financeiro` usa `SessionGuard` no modo `owner` e `OwnerPanelShell`. `OwnerFinancialDashboard` usa o cliente tipado `lib/finance/financial-dashboard.ts`, `PeriodFilter`, `ConsultedPeriod` e `MetricGroup`. A consulta é cancelada ao trocar o período ou sair da página. Uma resposta fora do contrato permite nova tentativa e uma sessão recusada retira o conteúdo protegido. “Atualizar” fixa as datas efetivas da última consulta, mesmo quando a primeira resposta usou o padrão. O mesmo resultado preenche as tabelas de atendimentos e despesas pagas. A paginação de uma tabela conserva a página da outra, e a data civil do pagamento é formatada sem conversão para o fuso do navegador. A leitura dos catálogos reutiliza `GET /professionals` e `GET /services`, com ação explícita para carregar páginas adicionais e com indicação dos cadastros inativos. `PeriodFilter` mantém datas e seletores no mesmo formulário. O workspace conserva os filtros aplicados separados do rascunho, valida que as linhas retornadas correspondem aos filtros e exige a ausência do grupo de despesas quando há filtros de atendimento.
 
+- A validação da resposta do Financeiro confere se cada lançamento pertence ao intervalo efetivo, com início e fim inclusivos. Para atendimentos, usa a data de reconhecimento convertida para o fuso retornado. Para despesas pagas, usa a data civil recebida da API.
+
 ## Despesas
 
 - O slice `backend/internal/expenses` administra despesas e suas categorias. As queries ficam em `backend/db/query/expenses.sql`. Todos os endpoints derivam o estabelecimento da sessão, são exclusivos do proprietário e respondem com `Cache-Control: no-store`.
