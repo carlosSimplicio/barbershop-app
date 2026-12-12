@@ -103,7 +103,7 @@ func (transaction writeTransaction) insertExpense(ctx context.Context, input cre
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("insert expense: %w", err)
 	}
-	if err := transaction.recordChange(ctx, id, changeCreated, "", nil, at); err != nil {
+	if err := transaction.recordChange(ctx, id, expenseChange{Kind: changeCreated}, nil, at); err != nil {
 		return pgtype.UUID{}, err
 	}
 	if err := transaction.queries.RecordExpenseCreation(ctx, db.RecordExpenseCreationParams{
@@ -146,10 +146,10 @@ func (transaction writeTransaction) lockCategory(ctx context.Context, reference 
 
 // recordChange copies the current values from the expense, so call it after writing them.
 // Previous is nil only when the expense was just created.
-func (transaction writeTransaction) recordChange(ctx context.Context, id pgtype.UUID, kind, reason string, previous *expense, at time.Time) error {
+func (transaction writeTransaction) recordChange(ctx context.Context, id pgtype.UUID, change expenseChange, previous *expense, at time.Time) error {
 	parameters := db.RecordExpenseChangeParams{
-		EstablishmentID: transaction.tenant, ExpenseID: id, Kind: kind, ChangedBy: transaction.actor, ChangedAt: dbTime(at),
-		Reason: pgtype.Text{String: reason, Valid: reason != ""},
+		EstablishmentID: transaction.tenant, ExpenseID: id, Kind: change.Kind, ChangedBy: transaction.actor, ChangedAt: dbTime(at),
+		Reason: pgtype.Text{String: change.Reason, Valid: change.Reason != ""}, EditRequestDigest: change.EditRequestDigest,
 	}
 	if previous != nil {
 		parameters.PreviousVersion = pgtype.Int8{Int64: previous.Version, Valid: true}

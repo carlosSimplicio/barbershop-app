@@ -79,9 +79,33 @@ func TestExpenseEditWithoutChangesKeepsTheVersion(t *testing.T) {
 	if replay := editExpense(t, fixture.owner, created, change); replay != edited {
 		t.Fatalf("replay = %+v, want %+v", replay, edited)
 	}
+	// The same values in the current expense do not make these different requests replays.
+	assertExpenseConflict(t, sendExpenseEdit(t, fixture.owner, created.ID, created.Version, map[string]any{"description": created.Description}))
+	assertExpenseConflict(t, sendExpenseEdit(t, fixture.owner, created.ID, created.Version, map[string]any{"amount_cents": 100, "description": created.Description}))
 	assertExpenseConflict(t, sendExpenseEdit(t, fixture.owner, created.ID, created.Version, map[string]any{"amount_cents": 200}))
 	editExpense(t, fixture.owner, edited, map[string]any{"amount_cents": 300})
 	assertExpenseConflict(t, sendExpenseEdit(t, fixture.owner, created.ID, created.Version, change))
+	assertExpenseCounts(t, fixture.pair.establishmentID, 1, 3, true)
+}
+
+func TestExpenseEditsWithoutRequestDigestRemainReadableAndEditable(t *testing.T) {
+	fixture := newPublicBookingFixture(t)
+	created := addExpense(t, fixture.owner, nil)
+	change := map[string]any{"description": "  Uniformes "}
+	edited := editExpense(t, fixture.owner, created, change)
+	if replay := editExpense(t, fixture.owner, created, map[string]any{"description": "Uniformes"}); replay != edited {
+		t.Fatalf("replay with normalized values = %+v, want %+v", replay, edited)
+	}
+
+	// During deployment the previous backend can still write history without a digest.
+	if _, err := integrationPool.Exec(t.Context(), "UPDATE expense_changes SET edit_request_digest = NULL WHERE expense_id = $1 AND kind = 'edited'", created.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertExpenseConflict(t, sendExpenseEdit(t, fixture.owner, created.ID, created.Version, change))
+	if history := readExpenseHistory(t, fixture.owner, created.ID, ""); len(history.Items) != 2 {
+		t.Fatalf("history has %d items, want 2", len(history.Items))
+	}
+	editExpense(t, fixture.owner, edited, map[string]any{"description": "Manutenção"})
 	assertExpenseCounts(t, fixture.pair.establishmentID, 1, 3, true)
 }
 

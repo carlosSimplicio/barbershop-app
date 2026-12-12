@@ -19,11 +19,12 @@ type expenseReference struct {
 
 // expenseChange describes one change of an existing expense. The store applies it under the locks.
 type expenseChange struct {
-	Kind   string
-	Reason string // Empty when the kind does not take one.
+	Kind              string
+	Reason            string // Empty when the kind does not take one.
+	EditRequestDigest []byte // Edits need the original field set to recognize a replay.
 	// Apply returns the expense after the change, or the refusal. It receives the current day of the establishment.
 	Apply func(current expense, today time.Time) (expense, error)
-	// Produced tells whether the stored expense already has the requested values, which lets the same attempt be repeated.
+	// Produced compares the requested values for transitions that do not use an edit digest.
 	Produced func(current expense) bool
 }
 

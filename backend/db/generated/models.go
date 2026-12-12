@@ -200,6 +200,7 @@ type ExpenseChange struct {
 	NewPlannedDate              pgtype.Date        `json:"new_planned_date"`
 	NewPaidDate                 pgtype.Date        `json:"new_paid_date"`
 	NewStatus                   string             `json:"new_status"`
+	EditRequestDigest           []byte             `json:"edit_request_digest"`
 }
 
 type ExpenseCreationOperation struct {

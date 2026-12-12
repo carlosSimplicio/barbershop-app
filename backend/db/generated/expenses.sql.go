@@ -92,7 +92,7 @@ func (q *Queries) GetExpense(ctx context.Context, arg GetExpenseParams) (GetExpe
 }
 
 const getExpenseChange = `-- name: GetExpenseChange :one
-SELECT kind, changed_by, reason, previous_version
+SELECT kind, changed_by, reason, previous_version, edit_request_digest
 FROM expense_changes
 WHERE establishment_id = $1 AND expense_id = $2 AND new_version = $3
 `
@@ -104,10 +104,11 @@ type GetExpenseChangeParams struct {
 }
 
 type GetExpenseChangeRow struct {
-	Kind            string      `json:"kind"`
-	ChangedBy       pgtype.UUID `json:"changed_by"`
-	Reason          pgtype.Text `json:"reason"`
-	PreviousVersion pgtype.Int8 `json:"previous_version"`
+	Kind              string      `json:"kind"`
+	ChangedBy         pgtype.UUID `json:"changed_by"`
+	Reason            pgtype.Text `json:"reason"`
+	PreviousVersion   pgtype.Int8 `json:"previous_version"`
+	EditRequestDigest []byte      `json:"edit_request_digest"`
 }
 
 func (q *Queries) GetExpenseChange(ctx context.Context, arg GetExpenseChangeParams) (GetExpenseChangeRow, error) {
@@ -118,6 +119,7 @@ func (q *Queries) GetExpenseChange(ctx context.Context, arg GetExpenseChangePara
 		&i.ChangedBy,
 		&i.Reason,
 		&i.PreviousVersion,
+		&i.EditRequestDigest,
 	)
 	return i, err
 }
@@ -625,16 +627,16 @@ INSERT INTO expense_changes (
     previous_description, previous_default_category_code, previous_category_id, previous_amount_cents,
     previous_planned_date, previous_paid_date, previous_status,
     new_description, new_default_category_code, new_category_id, new_amount_cents,
-    new_planned_date, new_paid_date, new_status
+    new_planned_date, new_paid_date, new_status, edit_request_digest
 )
 SELECT expense.establishment_id, expense.id, $1, $2, $3, $4,
        $5, expense.version,
        $6, $7, $8, $9,
        $10, $11, $12,
        expense.description, expense.default_category_code, expense.category_id, expense.amount_cents,
-       expense.planned_date, expense.paid_date, expense.status
+       expense.planned_date, expense.paid_date, expense.status, $13
 FROM expenses AS expense
-WHERE expense.establishment_id = $13 AND expense.id = $14
+WHERE expense.establishment_id = $14 AND expense.id = $15
 `
 
 type RecordExpenseChangeParams struct {
@@ -650,6 +652,7 @@ type RecordExpenseChangeParams struct {
 	PreviousPlannedDate         pgtype.Date        `json:"previous_planned_date"`
 	PreviousPaidDate            pgtype.Date        `json:"previous_paid_date"`
 	PreviousStatus              pgtype.Text        `json:"previous_status"`
+	EditRequestDigest           []byte             `json:"edit_request_digest"`
 	EstablishmentID             pgtype.UUID        `json:"establishment_id"`
 	ExpenseID                   pgtype.UUID        `json:"expense_id"`
 }
@@ -669,6 +672,7 @@ func (q *Queries) RecordExpenseChange(ctx context.Context, arg RecordExpenseChan
 		arg.PreviousPlannedDate,
 		arg.PreviousPaidDate,
 		arg.PreviousStatus,
+		arg.EditRequestDigest,
 		arg.EstablishmentID,
 		arg.ExpenseID,
 	)

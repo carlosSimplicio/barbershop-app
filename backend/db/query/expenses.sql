@@ -65,14 +65,14 @@ INSERT INTO expense_changes (
     previous_description, previous_default_category_code, previous_category_id, previous_amount_cents,
     previous_planned_date, previous_paid_date, previous_status,
     new_description, new_default_category_code, new_category_id, new_amount_cents,
-    new_planned_date, new_paid_date, new_status
+    new_planned_date, new_paid_date, new_status, edit_request_digest
 )
 SELECT expense.establishment_id, expense.id, sqlc.arg(kind), sqlc.arg(changed_by), sqlc.arg(changed_at), sqlc.narg(reason),
        sqlc.narg(previous_version), expense.version,
        sqlc.narg(previous_description), sqlc.narg(previous_default_category_code), sqlc.narg(previous_category_id), sqlc.narg(previous_amount_cents),
        sqlc.narg(previous_planned_date), sqlc.narg(previous_paid_date), sqlc.narg(previous_status),
        expense.description, expense.default_category_code, expense.category_id, expense.amount_cents,
-       expense.planned_date, expense.paid_date, expense.status
+       expense.planned_date, expense.paid_date, expense.status, sqlc.narg(edit_request_digest)
 FROM expenses AS expense
 WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.id = sqlc.arg(expense_id);
 
@@ -142,7 +142,7 @@ SET description = sqlc.arg(description), default_category_code = sqlc.narg(defau
 WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(id) AND version = sqlc.arg(previous_version);
 
 -- name: GetExpenseChange :one
-SELECT kind, changed_by, reason, previous_version
+SELECT kind, changed_by, reason, previous_version, edit_request_digest
 FROM expense_changes
 WHERE establishment_id = sqlc.arg(establishment_id) AND expense_id = sqlc.arg(expense_id) AND new_version = sqlc.arg(new_version);
 

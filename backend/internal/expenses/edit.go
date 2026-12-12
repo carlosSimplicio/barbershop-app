@@ -2,10 +2,13 @@ package expenses
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"barbershop-app/backend/internal/auth"
 )
+
+const editDigestDomain = "expense-edit:request"
 
 // expenseEdit holds the informed fields. Nil keeps the current value.
 type expenseEdit struct {
@@ -27,9 +30,13 @@ func (service *Service) edit(ctx context.Context, principal auth.Principal, refe
 	if edit.AmountCents != nil && !isAmountValid(*edit.AmountCents) {
 		return expenseConfirmation{}, errInvalidAmount
 	}
+	// A stable field order preserves omitted values independently of the stored expense.
+	request, err := json.Marshal([]any{edit.Description, edit.Category, edit.AmountCents, edit.PlannedDate, edit.PaidDate})
+	if err != nil {
+		return expenseConfirmation{}, err
+	}
 	return service.change(ctx, principal, reference, expenseChange{
-		Kind: changeEdited, Apply: edit.apply,
-		Produced: func(current expense) bool { return edit.merge(current).hasSameValues(current) },
+		Kind: changeEdited, Apply: edit.apply, EditRequestDigest: service.keys.Key(editDigestDomain, string(request)),
 	})
 }
 

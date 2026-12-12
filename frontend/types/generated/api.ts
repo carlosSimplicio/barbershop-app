@@ -813,7 +813,7 @@ export interface paths {
         head?: never;
         /**
          * Edita os dados de uma despesa prevista ou paga
-         * @description Exclusivo do proprietário. Campos omitidos permanecem inalterados e null é recusado. Não altera o estado nem recebe justificativa. Enviar os valores atuais devolve a despesa sem nova versão. Repetir a solicitação devolve o resultado enquanto ele for a versão vigente.
+         * @description Exclusivo do proprietário. Campos omitidos permanecem inalterados e null é recusado. Não altera o estado nem recebe justificativa. Enviar os valores atuais com a versão vigente devolve a despesa sem nova versão. Repetir uma edição com o mesmo autor, a mesma versão, os mesmos campos e valores normalizados devolve o resultado enquanto ele for a versão vigente.
          */
         patch: operations["patchExpense"];
         trace?: never;

@@ -2,6 +2,7 @@ package expenses
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"time"
@@ -49,7 +50,7 @@ func (store *PostgresStore) changeExpense(ctx context.Context, scope writeScope,
 		if err := transaction.updateExpense(ctx, next, at); err != nil {
 			return err
 		}
-		if err := transaction.recordChange(ctx, dbUUID(reference.ID), change.Kind, change.Reason, &current.Expense, at); err != nil {
+		if err := transaction.recordChange(ctx, dbUUID(reference.ID), change, &current.Expense, at); err != nil {
 			return err
 		}
 		result, err = transaction.readExpense(ctx, dbUUID(reference.ID), at)
@@ -69,8 +70,14 @@ func (transaction writeTransaction) isRepeated(ctx context.Context, current expe
 	if err != nil {
 		return false, fmt.Errorf("read current expense change: %w", err)
 	}
-	return last.PreviousVersion.Valid && last.PreviousVersion.Int64 == reference.Version && last.Kind == change.Kind &&
-		last.ChangedBy == transaction.actor && last.Reason.String == change.Reason && change.Produced(current), nil
+	if !last.PreviousVersion.Valid || last.PreviousVersion.Int64 != reference.Version || last.Kind != change.Kind ||
+		last.ChangedBy != transaction.actor || last.Reason.String != change.Reason {
+		return false, nil
+	}
+	if change.Kind == changeEdited {
+		return len(last.EditRequestDigest) != 0 && subtle.ConstantTimeCompare(last.EditRequestDigest, change.EditRequestDigest) == 1, nil
+	}
+	return change.Produced(current), nil
 }
 
 // updateExpense advances the version that next still carries from the read.
