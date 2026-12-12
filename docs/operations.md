@@ -112,6 +112,13 @@ Os roteiros abaixo detalham os procedimentos por área.
 - Desative a categoria de uma despesa e edite a despesa: a categoria aparece como “(inativa)” e pode ser conservada. Com uma modal aberta, altere a mesma despesa em outra aba e confirme a orientação para atualizar a lista.
 - Expire o trial e confira que restam as consultas e “Histórico”. Como profissional, confira que `/painel/despesas` não mostra a página e que `GET /api/v1/expenses` responde `403`. Repita a navegação por teclado em tela estreita e nos dois temas.
 
+### Validação local do painel financeiro do proprietário
+
+- Em “Financeiro”, confira o período do primeiro dia do mês até hoje no fuso do estabelecimento. Use um período que contenha atendimentos gratuitos e pagos, um atendimento anulado e despesas previstas, pagas e canceladas. Confira se os seis indicadores correspondem aos atendimentos válidos e às despesas pagas, inclusive quando cada tabela tiver mais de uma página.
+- Escolha profissional, serviço e forma de pagamento, incluindo um cadastro inativo com histórico. Confira que o recorte exibido muda somente depois de “Consultar”. Navegue entre páginas e atualize com outro filtro ainda em edição. A consulta deve manter o recorte aplicado e omitir despesas e resultado líquido com filtros.
+- Volte à visão geral. Corrija o valor de um atendimento na Agenda, cancele uma despesa paga em Despesas e atualize o Financeiro. Confira valores, linhas e resultado líquido. Quando a última linha sair de uma página posterior, a tabela em questão volta à primeira página e a outra conserva sua página se ela tiver registros.
+- Repita a leitura em tela estreita, use Tab para focar as regiões das tabelas e as setas para rolar. Paginar pelo teclado deve manter o foco na navegação da tabela acionada. Expire o trial e confirme que o proprietário ainda consulta o relatório e que um profissional continua restrito a “Meus atendimentos”.
+
 ### Validação local dos serviços do profissional
 
 - Aplique a migration `00010_professional_services.sql` e use a API atualizada, preservando os volumes. Em Profissionais, abra a edição, altere o nome sem salvar e abra “Serviços”. Confira identificação do profissional, preço BRL, duração, estado ativo/inativo e associado/não associado; cadastros inativos continuam consultáveis. Cada ação “Associar” ou “Remover” salva imediatamente apenas aquele vínculo. Faça uma associação, remova e reassocie; feche e reabra para conferir os resultados e confirme que o nome editado não foi salvo.

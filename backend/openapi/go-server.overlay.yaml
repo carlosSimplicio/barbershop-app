@@ -12,3 +12,6 @@ actions:
   - target: "$.paths['/expenses'].get.parameters[?(@.name == 'start_date' || @.name == 'end_date')]"
     description: O handler distingue datas omitidas e vazias e identifica o campo inválido.
     remove: true
+  - target: "$.paths['/financial-dashboard'].get.parameters[?(@.in == 'query')]"
+    description: O handler valida a cardinalidade e o formato de cada parâmetro.
+    remove: true

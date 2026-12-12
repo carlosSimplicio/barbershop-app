@@ -183,6 +183,10 @@ func (handler *Handler) GetWalkInHistory(httpContext *gin.Context, walkInID uuid
 	handler.agenda.GetWalkInHistory(httpContext, walkInID, parameters)
 }
 
+func (handler *Handler) GetFinancialDashboard(httpContext *gin.Context) {
+	handler.finance.GetFinancialDashboard(httpContext)
+}
+
 func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters api.GetServiceRecordsParams) {
 	handler.finance.GetServiceRecords(httpContext, parameters)
 }

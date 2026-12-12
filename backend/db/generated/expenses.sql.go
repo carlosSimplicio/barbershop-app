@@ -704,6 +704,26 @@ func (q *Queries) RecordExpenseCreation(ctx context.Context, arg RecordExpenseCr
 	return err
 }
 
+const sumPaidExpenses = `-- name: SumPaidExpenses :one
+SELECT COALESCE(sum(amount_cents), 0)::bigint AS total_cents
+FROM expenses
+WHERE establishment_id = $1 AND status = 'paid'
+  AND paid_date BETWEEN $2::date AND $3::date
+`
+
+type SumPaidExpensesParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	StartDate       pgtype.Date `json:"start_date"`
+	EndDate         pgtype.Date `json:"end_date"`
+}
+
+func (q *Queries) SumPaidExpenses(ctx context.Context, arg SumPaidExpensesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumPaidExpenses, arg.EstablishmentID, arg.StartDate, arg.EndDate)
+	var total_cents int64
+	err := row.Scan(&total_cents)
+	return total_cents, err
+}
+
 const updateExpense = `-- name: UpdateExpense :execrows
 UPDATE expenses
 SET description = $1, default_category_code = $2, category_id = $3,

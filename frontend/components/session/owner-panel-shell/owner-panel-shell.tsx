@@ -8,7 +8,13 @@ export function OwnerPanelShell({
   children,
 }: {
   activePage?:
-    "agenda" | "professionals" | "services" | "expenses" | "settings" | "none";
+    | "agenda"
+    | "professionals"
+    | "services"
+    | "expenses"
+    | "finance"
+    | "settings"
+    | "none";
   children: ReactNode;
 }) {
   return (
@@ -48,6 +54,13 @@ export function OwnerPanelShell({
             href="/painel/despesas"
           >
             Despesas
+          </Link>
+          <Link
+            aria-current={activePage === "finance" ? "page" : undefined}
+            className={styles.link}
+            href="/painel/financeiro"
+          >
+            Financeiro
           </Link>
           <Link
             aria-current={activePage === "settings" ? "page" : undefined}

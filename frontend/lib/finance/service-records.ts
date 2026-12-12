@@ -65,7 +65,7 @@ export function isServiceRecordsPage(
   );
 }
 
-function isServiceRecordsSummary(
+export function isServiceRecordsSummary(
   value: unknown,
 ): value is ServiceRecordsSummary {
   if (!isRecord(value)) return false;

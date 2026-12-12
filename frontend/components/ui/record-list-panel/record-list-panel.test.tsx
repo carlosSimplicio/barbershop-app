@@ -2,7 +2,6 @@ import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { MAX_PAGE_OFFSET } from "@/lib/api/pagination";
 import {
   RecordListPanel,
   type RecordListPanelProps,
@@ -80,65 +79,6 @@ test("permite focar o painel e a área de itens e encaminha a atualização manu
   fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
   expect(props.onRefresh).toHaveBeenCalledOnce();
 });
-
-test("usa o tamanho da página recebida para calcular avanço, retorno e número da página", () => {
-  const props = propsFor();
-  render(<RecordListPanel {...props} />);
-  expect(screen.getByText("Página 2")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
-  expect(props.onPageChange).toHaveBeenLastCalledWith(0);
-  fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
-  expect(props.onPageChange).toHaveBeenLastCalledWith(4);
-});
-
-test.each([
-  {
-    offset: 0,
-    has_more: true,
-    busy: false,
-    previousDisabled: true,
-    nextDisabled: false,
-  },
-  {
-    offset: 2,
-    has_more: false,
-    busy: false,
-    previousDisabled: false,
-    nextDisabled: true,
-  },
-  {
-    offset: 2,
-    has_more: true,
-    busy: true,
-    previousDisabled: true,
-    nextDisabled: true,
-  },
-  {
-    offset: MAX_PAGE_OFFSET - 1,
-    has_more: true,
-    busy: false,
-    previousDisabled: false,
-    nextDisabled: true,
-  },
-])(
-  "respeita fronteiras de paginação e operações pendentes: %j",
-  ({ offset, has_more, busy, previousDisabled, nextDisabled }) => {
-    const props = propsFor({
-      busy,
-      view: {
-        status: "success",
-        page: { items: [], limit: 2, offset, has_more },
-      },
-    });
-    render(<RecordListPanel {...props} />);
-    expect(
-      screen.getByRole("button", { name: "Anterior" }).hasAttribute("disabled"),
-    ).toBe(previousDisabled);
-    expect(
-      screen.getByRole("button", { name: "Próxima" }).hasAttribute("disabled"),
-    ).toBe(nextDisabled);
-  },
-);
 
 test("anuncia lista vazia sem itens fictícios e mantém a paginação visível com botões desabilitados", () => {
   const props = propsFor({

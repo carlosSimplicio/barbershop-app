@@ -212,7 +212,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Centralizar cores, tipografia, espaçamento, raios, sombras e temas claro e escuro em tokens visuais compartilhados.
 - [x] Criar botões configuráveis com estados normal, hover, foco, pressionado e desabilitado; oferecer variante primária e secundária com fundo branco, texto escuro e borda para cancelamento, aplicada aos fluxos e à referência do design system.
 - [x] Criar primitivas e wrappers configuráveis de formulário com rótulo, ajuda, erro e estados acessíveis, incluindo `Textarea` e `TextareaField` para conteúdo multilinha e `FileField` para seleção de imagens.
-- [ ] Criar padrões compartilhados para tabelas.
+- [x] Criar padrão compartilhado para tabelas de leitura com legenda, cabeçalhos de coluna, alinhamento numérico e rolagem horizontal acessível por teclado.
 - [x] Criar `Modal` reutilizável no design system com `dialog` nativo, foco inicial e retorno ao acionador, teclado, fundo inerte, rolagem responsiva e fechamento bloqueável durante envios.
 - [x] Compartilhar `ModalActions` no design system e em todas as modais: botões compactos com alvo de toque preservado, textos curtos, largura natural e ações na mesma linha à direita; remover os estilos de rodapé duplicados dos domínios.
 - [x] Criar padrões compartilhados de feedback.
@@ -504,14 +504,14 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 - [x] Criar despesas com descrição, categoria, valor e data prevista, sem forma de pagamento.
 - [x] Implementar estados `planned`, `paid` e `canceled`.
-- [ ] Permitir despesa prevista com data atual ou futura sem incluí-la nos totais.
+- [x] Permitir despesa prevista com data atual ou futura sem incluí-la nos totais.
 - [x] Permitir criação direta como `paid` somente com data real atual ou passada.
 - [x] Permitir que somente o proprietário marque uma despesa como paga e informe a data real.
 - [x] Não alterar automaticamente o estado quando a data prevista chegar.
 - [x] Calcular alerta de atraso para despesa `planned` com data prevista passada, sem criar outro estado ou notificação.
 - [x] Permitir somente ao proprietário criar, editar e cancelar despesas.
 - [x] Registrar auditoria em edição e cancelamento, com justificativa obrigatória somente no cancelamento e ao desfazer o pagamento.
-- [ ] Excluir despesas canceladas dos totais sem exclusão física.
+- [x] Excluir despesas canceladas dos totais sem exclusão física.
 - [x] Criar categorias padrão imutáveis: aluguel, água, energia, internet/telefone, materiais e insumos, manutenção, marketing, impostos e taxas e outros.
 - [x] Permitir categorias personalizadas limitadas ao estabelecimento.
 - [x] Desativar categoria personalizada já usada em vez de excluí-la.
@@ -519,14 +519,14 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 19. Painel financeiro
 
-- [ ] Criar painel geral exclusivo do proprietário.
-- [ ] Exibir faturamento bruto de receitas válidas no período.
-- [ ] Exibir total de comissões válidas no período.
-- [ ] Exibir despesas pagas e não canceladas no período.
-- [ ] Exibir resultado líquido como faturamento menos comissões e despesas.
-- [ ] Exibir quantidade de atendimentos concluídos e ticket médio, retornando zero quando não houver atendimentos.
-- [ ] Permitir filtros combinados por período, profissional, serviço e forma de pagamento.
-- [ ] Usar o fuso do estabelecimento igualmente em cards, tabelas e cálculos.
+- [x] Criar painel geral exclusivo do proprietário.
+- [x] Exibir faturamento bruto de receitas válidas no período.
+- [x] Exibir total de comissões válidas no período.
+- [x] Exibir despesas pagas e não canceladas no período.
+- [x] Exibir resultado líquido como faturamento menos comissões e despesas.
+- [x] Exibir quantidade de atendimentos concluídos e ticket médio, retornando zero quando não houver atendimentos.
+- [x] Permitir filtros combinados por período, profissional, serviço e forma de pagamento.
+- [x] Usar o fuso do estabelecimento igualmente em cards, tabelas e cálculos.
 - [x] Criar visão financeira somente leitura do profissional com apenas seus atendimentos, valores e comissões.
 - [x] Não expor ao profissional despesas, resultado geral ou finanças de outros profissionais.
 
@@ -647,7 +647,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Cobrir a disponibilidade pública, o snapshot e a concorrência da cota com HTTP e PostgreSQL real.
 - [x] Cobrir a consulta pública por telefone, isolamento, snapshot, paginação e cotas com HTTP e PostgreSQL real. Verificar a interface de consulta com Vitest.
 - [ ] Cobrir concorrência na gravação e transições de agendamento.
-- [ ] Cobrir receitas, despesas, comissões, arredondamento, anulação e indicadores.
+- [x] Cobrir receitas, despesas, comissões, arredondamento, anulação e indicadores.
 - [ ] Cobrir validação de dados, estados vazios e comportamento dos componentes críticos.
 - [ ] Adicionar teste unitário de regressão para toda correção de bug tecnicamente testável.
 - [x] Executar `gofmt`, testes unitários e de integração e `go vet -tags=integration ./...` no backend.

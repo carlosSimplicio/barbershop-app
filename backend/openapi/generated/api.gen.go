@@ -983,6 +983,66 @@ type FieldError struct {
 	Message string `json:"message"`
 }
 
+// FinancialDashboardExpense defines model for FinancialDashboardExpense.
+type FinancialDashboardExpense struct {
+	AmountCents  int32              `json:"amount_cents"`
+	CategoryName string             `json:"category_name"`
+	Description  string             `json:"description"`
+	Id           openapi_types.UUID `json:"id"`
+	PaidDate     openapi_types.Date `json:"paid_date"`
+}
+
+// FinancialDashboardExpenses defines model for FinancialDashboardExpenses.
+type FinancialDashboardExpenses struct {
+	HasMore bool                        `json:"has_more"`
+	Items   []FinancialDashboardExpense `json:"items"`
+	Limit   int                         `json:"limit"`
+
+	// NetIncomeCents Faturamento menos comissões e despesas pagas do período.
+	NetIncomeCents int64 `json:"net_income_cents"`
+	Offset         int   `json:"offset"`
+
+	// TotalCents Soma das despesas pagas no período inteiro.
+	TotalCents int64 `json:"total_cents"`
+}
+
+// FinancialDashboardResponse defines model for FinancialDashboardResponse.
+type FinancialDashboardResponse struct {
+	EndDate        openapi_types.Date            `json:"end_date"`
+	Expenses       *FinancialDashboardExpenses   `json:"expenses,omitempty"`
+	ServiceRecords FinancialDashboardServicePage `json:"service_records"`
+	StartDate      openapi_types.Date            `json:"start_date"`
+
+	// Summary Indicadores do período inteiro, calculados somente com registros não anulados.
+	Summary ServiceRecordsSummary `json:"summary"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// FinancialDashboardServicePage defines model for FinancialDashboardServicePage.
+type FinancialDashboardServicePage struct {
+	HasMore bool                              `json:"has_more"`
+	Items   []FinancialDashboardServiceRecord `json:"items"`
+	Limit   int                               `json:"limit"`
+	Offset  int                               `json:"offset"`
+}
+
+// FinancialDashboardServiceRecord defines model for FinancialDashboardServiceRecord.
+type FinancialDashboardServiceRecord struct {
+	ChargedAmountCents    int32              `json:"charged_amount_cents"`
+	CommissionAmountCents int32              `json:"commission_amount_cents"`
+	Id                    openapi_types.UUID `json:"id"`
+
+	// PaymentMethod Forma de pagamento registrada, sem processamento do valor. Obrigatória quando o valor cobrado é maior que zero e recusada em atendimento gratuito.
+	PaymentMethod    *OperationalAgendaPaymentMethod `json:"payment_method,omitempty"`
+	ProfessionalId   openapi_types.UUID              `json:"professional_id"`
+	ProfessionalName string                          `json:"professional_name"`
+	RecognizedAt     time.Time                       `json:"recognized_at"`
+	ServiceId        openapi_types.UUID              `json:"service_id"`
+	ServiceName      string                          `json:"service_name"`
+}
+
 // FixedCommissionRule defines model for FixedCommissionRule.
 type FixedCommissionRule struct {
 	// AmountCents Valor fixo em centavos, limitado ao maior inteiro seguro em JavaScript.
@@ -2780,6 +2840,9 @@ type ServerInterface interface {
 	// PostExpensePaymentReversal Desfaz o pagamento de uma despesa
 	// (POST /expenses/{expense_id}/payment-reversal)
 	PostExpensePaymentReversal(c *gin.Context, expenseId openapi_types.UUID)
+	// GetFinancialDashboard Consulta indicadores e lançamentos do painel financeiro
+	// (GET /financial-dashboard)
+	GetFinancialDashboard(c *gin.Context)
 	// GetHealth Verifica se a API esta em execucao
 	// (GET /health)
 	GetHealth(c *gin.Context)
@@ -3730,6 +3793,19 @@ func (siw *ServerInterfaceWrapper) PostExpensePaymentReversal(c *gin.Context) {
 	}
 
 	siw.Handler.PostExpensePaymentReversal(c, expenseId)
+}
+
+// GetFinancialDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetFinancialDashboard(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetFinancialDashboard(c)
 }
 
 // GetHealth operation middleware
@@ -4952,6 +5028,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/expenses/:expense_id/history", wrapper.GetExpenseHistory)
 	router.POST(options.BaseURL+"/expenses/:expense_id/payment", wrapper.PostExpensePayment)
 	router.POST(options.BaseURL+"/expenses/:expense_id/payment-reversal", wrapper.PostExpensePaymentReversal)
+	router.GET(options.BaseURL+"/financial-dashboard", wrapper.GetFinancialDashboard)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)

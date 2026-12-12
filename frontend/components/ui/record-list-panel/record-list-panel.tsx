@@ -2,10 +2,10 @@
 
 import type { Key, ReactNode, Ref } from "react";
 
-import { FIRST_PAGE_OFFSET, MAX_PAGE_OFFSET } from "@/lib/api/pagination";
 import { Button } from "../button/button";
 import { Feedback } from "../feedback/feedback";
 import { IconButton } from "../icon-button/icon-button";
+import { PageNavigation } from "../page-navigation/page-navigation";
 import { RecordList } from "../record-list/record-list";
 import styles from "./record-list-panel.module.css";
 
@@ -107,34 +107,12 @@ export function RecordListPanel<T>({
             emptyMessage={messages.empty}
             renderItem={renderItem}
           />
-          <nav aria-label={paginationLabel} className={styles.pagination}>
-            <Button
-              disabled={busy || view.page.offset === FIRST_PAGE_OFFSET}
-              onClick={() =>
-                onPageChange(
-                  Math.max(
-                    FIRST_PAGE_OFFSET,
-                    view.page.offset - view.page.limit,
-                  ),
-                )
-              }
-            >
-              Anterior
-            </Button>
-            <span aria-live="polite">
-              Página {Math.floor(view.page.offset / view.page.limit) + 1}
-            </span>
-            <Button
-              disabled={
-                busy ||
-                !view.page.has_more ||
-                view.page.offset > MAX_PAGE_OFFSET - view.page.limit
-              }
-              onClick={() => onPageChange(view.page.offset + view.page.limit)}
-            >
-              Próxima
-            </Button>
-          </nav>
+          <PageNavigation
+            label={paginationLabel}
+            page={view.page}
+            busy={busy}
+            onPageChange={onPageChange}
+          />
         </>
       ) : null}
     </section>
