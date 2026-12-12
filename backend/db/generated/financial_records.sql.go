@@ -24,6 +24,93 @@ func (q *Queries) GetFinancialRecordsTimeZone(ctx context.Context, establishment
 	return time_zone, err
 }
 
+const listDashboardServiceRecords = `-- name: ListDashboardServiceRecords :many
+SELECT record.id, record.professional_id, professional.name AS professional_name,
+       record.service_id, service.name AS service_name, record.completed_at,
+       record.charged_amount_cents, record.payment_method, record.commission_amount_cents
+FROM service_records AS record
+JOIN services AS service
+  ON (service.id, service.establishment_id) = (record.service_id, record.establishment_id)
+JOIN professionals AS professional
+  ON (professional.user_id, professional.establishment_id) = (record.professional_id, record.establishment_id)
+WHERE record.establishment_id = $1
+  AND record.voided_at IS NULL
+  AND ($2::uuid IS NULL OR record.professional_id = $2)
+  AND ($3::uuid IS NULL OR record.service_id = $3)
+  AND ($4::text IS NULL OR record.payment_method = $4)
+  -- Match the cash-basis summary, including historical time-zone transitions.
+  AND record.completed_at >= (($5::date - 1)::timestamp AT TIME ZONE 'UTC')
+  AND record.completed_at < (($6::date + 2)::timestamp AT TIME ZONE 'UTC')
+  AND (record.completed_at AT TIME ZONE $7::text)::date
+      BETWEEN $5::date AND $6::date
+ORDER BY record.completed_at DESC, record.id DESC
+LIMIT ($9::integer + 1) OFFSET $8::integer
+`
+
+type ListDashboardServiceRecordsParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	ServiceID       pgtype.UUID `json:"service_id"`
+	PaymentMethod   pgtype.Text `json:"payment_method"`
+	StartDate       pgtype.Date `json:"start_date"`
+	EndDate         pgtype.Date `json:"end_date"`
+	TimeZone        string      `json:"time_zone"`
+	PageOffset      int32       `json:"page_offset"`
+	PageLimit       int32       `json:"page_limit"`
+}
+
+type ListDashboardServiceRecordsRow struct {
+	ID                    pgtype.UUID        `json:"id"`
+	ProfessionalID        pgtype.UUID        `json:"professional_id"`
+	ProfessionalName      string             `json:"professional_name"`
+	ServiceID             pgtype.UUID        `json:"service_id"`
+	ServiceName           string             `json:"service_name"`
+	CompletedAt           pgtype.Timestamptz `json:"completed_at"`
+	ChargedAmountCents    int32              `json:"charged_amount_cents"`
+	PaymentMethod         pgtype.Text        `json:"payment_method"`
+	CommissionAmountCents int32              `json:"commission_amount_cents"`
+}
+
+func (q *Queries) ListDashboardServiceRecords(ctx context.Context, arg ListDashboardServiceRecordsParams) ([]ListDashboardServiceRecordsRow, error) {
+	rows, err := q.db.Query(ctx, listDashboardServiceRecords,
+		arg.EstablishmentID,
+		arg.ProfessionalID,
+		arg.ServiceID,
+		arg.PaymentMethod,
+		arg.StartDate,
+		arg.EndDate,
+		arg.TimeZone,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDashboardServiceRecordsRow{}
+	for rows.Next() {
+		var i ListDashboardServiceRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProfessionalID,
+			&i.ProfessionalName,
+			&i.ServiceID,
+			&i.ServiceName,
+			&i.CompletedAt,
+			&i.ChargedAmountCents,
+			&i.PaymentMethod,
+			&i.CommissionAmountCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFinancialRecords = `-- name: ListFinancialRecords :many
 SELECT record.id, record.appointment_id, record.professional_id, professional.name AS professional_name,
        record.service_id, service.name AS service_name, client.name AS client_name,
@@ -118,22 +205,27 @@ func (q *Queries) ListFinancialRecords(ctx context.Context, arg ListFinancialRec
 }
 
 const summarizeFinancialRecords = `-- name: SummarizeFinancialRecords :one
-SELECT count(*) FILTER (WHERE record.voided_at IS NULL)::bigint AS completed_count,
-       COALESCE(sum(record.charged_amount_cents) FILTER (WHERE record.voided_at IS NULL), 0)::bigint AS revenue_cents,
-       COALESCE(sum(record.commission_amount_cents) FILTER (WHERE record.voided_at IS NULL), 0)::bigint AS commission_cents
+SELECT count(*)::bigint AS completed_count,
+       COALESCE(sum(record.charged_amount_cents), 0)::bigint AS revenue_cents,
+       COALESCE(sum(record.commission_amount_cents), 0)::bigint AS commission_cents
 FROM service_records AS record
 WHERE record.establishment_id = $1
+  AND record.voided_at IS NULL
   AND ($2::uuid IS NULL OR record.professional_id = $2)
+  AND ($3::uuid IS NULL OR record.service_id = $3)
+  AND ($4::text IS NULL OR record.payment_method = $4)
   -- Bound the index scan in UTC, then check the civil date so repeated or skipped midnights stay in their day.
-  AND record.completed_at >= (($3::date - 1)::timestamp AT TIME ZONE 'UTC')
-  AND record.completed_at < (($4::date + 2)::timestamp AT TIME ZONE 'UTC')
-  AND (record.completed_at AT TIME ZONE $5::text)::date
-      BETWEEN $3::date AND $4::date
+  AND record.completed_at >= (($5::date - 1)::timestamp AT TIME ZONE 'UTC')
+  AND record.completed_at < (($6::date + 2)::timestamp AT TIME ZONE 'UTC')
+  AND (record.completed_at AT TIME ZONE $7::text)::date
+      BETWEEN $5::date AND $6::date
 `
 
 type SummarizeFinancialRecordsParams struct {
 	EstablishmentID pgtype.UUID `json:"establishment_id"`
 	ProfessionalID  pgtype.UUID `json:"professional_id"`
+	ServiceID       pgtype.UUID `json:"service_id"`
+	PaymentMethod   pgtype.Text `json:"payment_method"`
 	StartDate       pgtype.Date `json:"start_date"`
 	EndDate         pgtype.Date `json:"end_date"`
 	TimeZone        string      `json:"time_zone"`
@@ -145,11 +237,12 @@ type SummarizeFinancialRecordsRow struct {
 	CommissionCents int64 `json:"commission_cents"`
 }
 
-// Voided records stay listed but never count toward the indicators.
 func (q *Queries) SummarizeFinancialRecords(ctx context.Context, arg SummarizeFinancialRecordsParams) (SummarizeFinancialRecordsRow, error) {
 	row := q.db.QueryRow(ctx, summarizeFinancialRecords,
 		arg.EstablishmentID,
 		arg.ProfessionalID,
+		arg.ServiceID,
+		arg.PaymentMethod,
 		arg.StartDate,
 		arg.EndDate,
 		arg.TimeZone,

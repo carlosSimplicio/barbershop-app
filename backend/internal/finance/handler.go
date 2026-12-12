@@ -18,11 +18,12 @@ import (
 )
 
 type Handler struct {
-	service *Service
+	service   *Service
+	dashboard *DashboardService
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, dashboard *DashboardService) *Handler {
+	return &Handler{service: service, dashboard: dashboard}
 }
 
 func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters api.GetServiceRecordsParams) {
@@ -70,13 +71,17 @@ func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters a
 	}
 	httpContext.JSON(http.StatusOK, api.ServiceRecordsResponse{
 		StartDate: openapiTypes.Date{Time: page.Period.Start}, EndDate: openapiTypes.Date{Time: page.Period.End},
-		TimeZone: page.TimeZone,
-		Summary: api.ServiceRecordsSummary{
-			CompletedCount: page.Summary.CompletedCount, RevenueCents: page.Summary.RevenueCents,
-			CommissionCents: page.Summary.CommissionCents, AverageTicketCents: page.Summary.AverageTicketCents,
-		},
+		TimeZone:       page.TimeZone,
+		Summary:        summaryResponse(page.Summary),
 		ServiceRecords: records, Limit: query.Limit, Offset: page.Offset, HasMore: page.HasMore,
 	})
+}
+
+func summaryResponse(summary Summary) api.ServiceRecordsSummary {
+	return api.ServiceRecordsSummary{
+		CompletedCount: summary.CompletedCount, RevenueCents: summary.RevenueCents,
+		CommissionCents: summary.CommissionCents, AverageTicketCents: summary.AverageTicketCents,
+	}
 }
 
 func recordResponse(record Record) api.ServiceRecord {

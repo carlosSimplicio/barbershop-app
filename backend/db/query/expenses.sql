@@ -170,3 +170,9 @@ LEFT JOIN expense_categories AS new_custom
 WHERE change.establishment_id = sqlc.arg(establishment_id) AND change.expense_id = sqlc.arg(expense_id)
 ORDER BY change.new_version DESC
 LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;
+
+-- name: SumPaidExpenses :one
+SELECT COALESCE(sum(amount_cents), 0)::bigint AS total_cents
+FROM expenses
+WHERE establishment_id = sqlc.arg(establishment_id) AND status = 'paid'
+  AND paid_date BETWEEN sqlc.arg(start_date)::date AND sqlc.arg(end_date)::date;

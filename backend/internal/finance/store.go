@@ -27,21 +27,11 @@ func (store *PostgresStore) readRecords(ctx context.Context, scope recordsScope,
 	var page RecordsPage
 	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		queries := db.New(tx)
-		zone, err := queries.GetFinancialRecordsTimeZone(ctx, pgtype.UUID{Bytes: scope.Tenant, Valid: true})
-		if err != nil {
-			return fmt.Errorf("read financial records time zone: %w", err)
-		}
-		var period Period
-		if scope.Period != nil {
-			period = *scope.Period
-		} else {
-			location, err := time.LoadLocation(zone)
-			if err != nil {
-				return fmt.Errorf("load financial records time zone: %w", err)
-			}
-			period = DefaultPeriod(now(), location)
-		}
 		tenant := pgtype.UUID{Bytes: scope.Tenant, Valid: true}
+		period, zone, err := readFinancialPeriod(ctx, queries, tenant, scope.Period, now)
+		if err != nil {
+			return err
+		}
 		professional := pgtype.UUID{Bytes: scope.ProfessionalID.UUID, Valid: scope.ProfessionalID.Valid}
 		start, end := pgtype.Date{Time: period.Start, Valid: true}, pgtype.Date{Time: period.End, Valid: true}
 		totals, err := queries.SummarizeFinancialRecords(ctx, db.SummarizeFinancialRecordsParams{
@@ -68,6 +58,21 @@ func (store *PostgresStore) readRecords(ctx context.Context, scope recordsScope,
 		return nil
 	})
 	return page, err
+}
+
+func readFinancialPeriod(ctx context.Context, queries *db.Queries, tenant pgtype.UUID, requested *Period, now func() time.Time) (Period, string, error) {
+	zone, err := queries.GetFinancialRecordsTimeZone(ctx, tenant)
+	if err != nil {
+		return Period{}, "", fmt.Errorf("read financial records time zone: %w", err)
+	}
+	if requested != nil {
+		return *requested, zone, nil
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return Period{}, "", fmt.Errorf("load financial records time zone: %w", err)
+	}
+	return DefaultPeriod(now(), location), zone, nil
 }
 
 func recordFromRow(row db.ListFinancialRecordsRow) Record {

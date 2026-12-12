@@ -160,6 +160,7 @@ func run() error {
 	appointmentRescheduling := appointments.NewReschedulingService(appointmentStore, appointmentReschedulingQuota, rateKeys, entitlementService, time.Now)
 	financeStore := finance.NewPostgresStore(pool)
 	financialRecords := finance.NewService(financeStore, time.Now)
+	financialDashboard := finance.NewDashboardService(financeStore, time.Now)
 	expenseStore := expenses.NewPostgresStore(pool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, time.Now)
@@ -176,7 +177,7 @@ func run() error {
 		publicAvailabilityHandler,
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 		appointments.NewAgendaHandler(agendaService),
-		finance.NewHandler(financialRecords),
+		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)

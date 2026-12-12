@@ -2067,6 +2067,95 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /financial-dashboard:
+    get:
+      operationId: getFinancialDashboard
+      summary: Consulta indicadores e lançamentos do painel financeiro
+      description: >-
+        Exclusivo do proprietário, inclusive em modo somente leitura. Profissional, serviço e forma de pagamento
+        filtram os atendimentos por interseção. Despesas pagas e resultado líquido só aparecem na visão geral do período.
+      tags: [finance]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Primeiro dia civil, inclusivo. Envie junto com end_date. Omitir ambos usa o primeiro dia do mês até hoje.
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Último dia civil, inclusivo. O período admite até 366 dias no fuso do estabelecimento.
+        - name: professional_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Um UUID inexistente ou de outro estabelecimento resulta em atendimentos vazios.
+        - name: service_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Um UUID inexistente ou de outro estabelecimento resulta em atendimentos vazios.
+        - name: payment_method
+          in: query
+          schema:
+            $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+        - name: expense_limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: expense_offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Período efetivo, indicadores do período inteiro e páginas dos lançamentos válidos
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancialDashboardResponse"
+        "400":
+          description: Período, filtro ou paginação inválidos. Parâmetros de filtro devem ter um único valor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /service-records:
     get:
       operationId: getServiceRecords
@@ -4896,6 +4985,127 @@ components:
           type: string
         terms:
           $ref: "#/components/schemas/PublicAppointmentTerms"
+    FinancialDashboardResponse:
+      type: object
+      additionalProperties: false
+      required: [start_date, end_date, time_zone, summary, service_records]
+      properties:
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        summary:
+          $ref: "#/components/schemas/ServiceRecordsSummary"
+        service_records:
+          $ref: "#/components/schemas/FinancialDashboardServicePage"
+        expenses:
+          $ref: "#/components/schemas/FinancialDashboardExpenses"
+          description: Presente somente sem filtros de profissional, serviço ou forma de pagamento.
+    FinancialDashboardServicePage:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, has_more]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/FinancialDashboardServiceRecord"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
+    FinancialDashboardServiceRecord:
+      type: object
+      additionalProperties: false
+      required: [id, professional_id, professional_name, service_id, service_name, recognized_at, charged_amount_cents, commission_amount_cents]
+      properties:
+        id:
+          type: string
+          format: uuid
+        professional_id:
+          type: string
+          format: uuid
+        professional_name:
+          type: string
+        service_id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        recognized_at:
+          type: string
+          format: date-time
+        charged_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+        commission_amount_cents:
+          type: integer
+          format: int32
+          minimum: 0
+        payment_method:
+          $ref: "#/components/schemas/OperationalAgendaPaymentMethod"
+          description: Ausente em atendimentos gratuitos.
+    FinancialDashboardExpenses:
+      type: object
+      additionalProperties: false
+      required: [total_cents, net_income_cents, items, limit, offset, has_more]
+      properties:
+        total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Soma das despesas pagas no período inteiro.
+        net_income_cents:
+          type: integer
+          format: int64
+          description: Faturamento menos comissões e despesas pagas do período.
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/FinancialDashboardExpense"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
+    FinancialDashboardExpense:
+      type: object
+      additionalProperties: false
+      required: [id, description, category_name, paid_date, amount_cents]
+      properties:
+        id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        category_name:
+          type: string
+        paid_date:
+          type: string
+          format: date
+        amount_cents:
+          type: integer
+          format: int32
+          minimum: 1
     ServiceRecordsResponse:
       type: object
       additionalProperties: false

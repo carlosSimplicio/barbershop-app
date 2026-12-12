@@ -227,6 +227,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	publicAvailabilityHandler := availability.NewHandler(publicAvailability, integrationPool.Config().MaxConns)
 	financeStore := finance.NewPostgresStore(integrationPool)
 	financialRecords := finance.NewService(financeStore, availabilityClock)
+	financialDashboard := finance.NewDashboardService(financeStore, availabilityClock)
 	expenseStore := expenses.NewPostgresStore(integrationPool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, availabilityClock)
@@ -243,7 +244,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		publicAvailabilityHandler,
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 		appointments.NewAgendaHandler(agendaService),
-		finance.NewHandler(financialRecords),
+		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})

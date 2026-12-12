@@ -694,6 +694,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/financial-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta indicadores e lançamentos do painel financeiro
+         * @description Exclusivo do proprietário, inclusive em modo somente leitura. Profissional, serviço e forma de pagamento filtram os atendimentos por interseção. Despesas pagas e resultado líquido só aparecem na visão geral do período.
+         */
+        get: operations["getFinancialDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/service-records": {
         parameters: {
             query?: never;
@@ -1908,6 +1928,68 @@ export interface components {
             appointment: components["schemas"]["OperationalAgendaAppointment"];
             time_zone: string;
             terms: components["schemas"]["PublicAppointmentTerms"];
+        };
+        FinancialDashboardResponse: {
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            summary: components["schemas"]["ServiceRecordsSummary"];
+            service_records: components["schemas"]["FinancialDashboardServicePage"];
+            /** @description Presente somente sem filtros de profissional, serviço ou forma de pagamento. */
+            expenses?: components["schemas"]["FinancialDashboardExpenses"];
+        };
+        FinancialDashboardServicePage: {
+            items: components["schemas"]["FinancialDashboardServiceRecord"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
+        };
+        FinancialDashboardServiceRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            professional_id: string;
+            professional_name: string;
+            /** Format: uuid */
+            service_id: string;
+            service_name: string;
+            /** Format: date-time */
+            recognized_at: string;
+            /** Format: int32 */
+            charged_amount_cents: number;
+            /** Format: int32 */
+            commission_amount_cents: number;
+            /** @description Ausente em atendimentos gratuitos. */
+            payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+        };
+        FinancialDashboardExpenses: {
+            /**
+             * Format: int64
+             * @description Soma das despesas pagas no período inteiro.
+             */
+            total_cents: number;
+            /**
+             * Format: int64
+             * @description Faturamento menos comissões e despesas pagas do período.
+             */
+            net_income_cents: number;
+            items: components["schemas"]["FinancialDashboardExpense"][];
+            limit: number;
+            offset: number;
+            has_more: boolean;
+        };
+        FinancialDashboardExpense: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            category_name: string;
+            /** Format: date */
+            paid_date: string;
+            /** Format: int32 */
+            amount_cents: number;
         };
         ServiceRecordsResponse: {
             /**
@@ -4582,6 +4664,53 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getFinancialDashboard: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia civil, inclusivo. Envie junto com end_date. Omitir ambos usa o primeiro dia do mês até hoje. */
+                start_date?: string;
+                /** @description Último dia civil, inclusivo. O período admite até 366 dias no fuso do estabelecimento. */
+                end_date?: string;
+                /** @description Um UUID inexistente ou de outro estabelecimento resulta em atendimentos vazios. */
+                professional_id?: string;
+                /** @description Um UUID inexistente ou de outro estabelecimento resulta em atendimentos vazios. */
+                service_id?: string;
+                payment_method?: components["schemas"]["OperationalAgendaPaymentMethod"];
+                limit?: number;
+                offset?: number;
+                expense_limit?: number;
+                expense_offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Período efetivo, indicadores do período inteiro e páginas dos lançamentos válidos */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinancialDashboardResponse"];
+                };
+            };
+            /** @description Período, filtro ou paginação inválidos. Parâmetros de filtro devem ter um único valor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };
