@@ -9,3 +9,9 @@
   grid-column: 1 / -1;
   justify-self: start;
 }
+
+.consulted {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}

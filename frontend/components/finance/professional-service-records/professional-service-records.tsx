@@ -38,6 +38,9 @@ type ReadState =
 
 const integers = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 
+// Civil dates carry no instant, so they are formatted in the zone they are parsed in.
+const civilDates = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
+
 const voidedLabel = "Anulado";
 
 export function ProfessionalServiceRecords() {
@@ -149,7 +152,6 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
           },
         }
       : read;
-  const summary = lastPage?.summary;
   const timeZone = read.status === "success" ? read.page.time_zone : "";
 
   return (
@@ -178,33 +180,42 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
           Consultar
         </Button>
       </form>
-      {summary ? (
-        <MetricGroup
-          busy={loading}
-          label="Indicadores do período"
-          metrics={[
-            {
-              key: "count",
-              label: "Atendimentos concluídos",
-              value: integers.format(summary.completed_count),
-            },
-            {
-              key: "revenue",
-              label: "Faturamento",
-              value: formatOfferingPrice(summary.revenue_cents),
-            },
-            {
-              key: "commission",
-              label: "Comissões",
-              value: formatOfferingPrice(summary.commission_cents),
-            },
-            {
-              key: "ticket",
-              label: "Ticket médio",
-              value: formatOfferingPrice(summary.average_ticket_cents),
-            },
-          ]}
-        />
+      {lastPage ? (
+        <>
+          {/* The fields may hold dates that were not submitted yet. */}
+          <p className={styles.consulted}>
+            Período consultado: {civilDateLabel(lastPage.start_date)} a{" "}
+            {civilDateLabel(lastPage.end_date)}
+          </p>
+          <MetricGroup
+            busy={loading}
+            label="Indicadores do período"
+            metrics={[
+              {
+                key: "count",
+                label: "Atendimentos concluídos",
+                value: integers.format(lastPage.summary.completed_count),
+              },
+              {
+                key: "revenue",
+                label: "Faturamento",
+                value: formatOfferingPrice(lastPage.summary.revenue_cents),
+              },
+              {
+                key: "commission",
+                label: "Comissões",
+                value: formatOfferingPrice(lastPage.summary.commission_cents),
+              },
+              {
+                key: "ticket",
+                label: "Ticket médio",
+                value: formatOfferingPrice(
+                  lastPage.summary.average_ticket_cents,
+                ),
+              },
+            ]}
+          />
+        </>
       ) : null}
       <RecordListPanel
         ref={listRef}
@@ -237,6 +248,10 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
       />
     </>
   );
+}
+
+function civilDateLabel(date: string) {
+  return civilDates.format(new Date(`${date}T00:00:00Z`));
 }
 
 function ServiceRecordSummary({

@@ -335,6 +335,25 @@ test.each([
   },
 );
 
+test("identifica o período dos resultados quando os campos têm datas não consultadas", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(session("professional"))
+    .mockResolvedValueOnce(Response.json(page()))
+    .mockResolvedValueOnce(Response.json(page()));
+  renderPage();
+  const consulted = "Período consultado: 01/01/2027 a 04/01/2027";
+  expect(await screen.findByText(consulted)).toBeVisible();
+
+  const start = screen.getByLabelText("Data inicial");
+  fireEvent.change(start, { target: { value: "2026-11-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  await screen.findByText("Cliente fictício");
+  expect(start).toHaveValue("2026-11-01");
+  expect(screen.getByText(consulted)).toBeVisible();
+});
+
 test("mostra indicadores zerados e o estado vazio de um período sem atendimentos", async () => {
   vi.spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(session("professional"))
