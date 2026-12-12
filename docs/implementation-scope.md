@@ -193,7 +193,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Criar persistência para o histórico de alterações dos agendamentos.
 - [x] Criar persistência para revisões de reagendamento público, com versão da reserva, autoria do cliente e termos anteriores e novos.
 - [x] Persistir o histórico das transições de `scheduled` para `canceled` usadas pelo fluxo de bloqueios.
-- [ ] Criar persistência para atendimentos, receitas, comissões, despesas, categorias e auditoria financeira.
+- [x] Criar persistência para atendimentos, receitas, comissões, despesas, categorias e auditoria financeira.
 - [ ] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
 - [ ] Usar tipos monetários exatos e nunca ponto flutuante binário para valores financeiros.
 - [ ] Persistir instantes de forma inequívoca e aplicar o fuso IANA do estabelecimento nas regras locais.
@@ -299,7 +299,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir alteração do fuso enquanto o marcador operacional estiver ausente; a primeira criação de bloqueio fixa o fuso na mesma transação.
 - [x] Integrar o marcador operacional à primeira criação de agendamento público.
 - [x] Integrar o marcador operacional ao atendimento sem agendamento.
-- [ ] Integrar o marcador operacional às despesas.
+- [x] Integrar o marcador operacional às despesas.
 - [x] Configurar pela API antecedência mínima e prazo de alteração em minutos não negativos, horizonte futuro em dias positivos e ausência/`null` como ausência de restrição.
 - [x] Aplicar os limites de antecedência e horizonte na criação pública.
 - [x] Aplicar os limites configurados no cancelamento e reagendamento de clientes.
@@ -502,20 +502,20 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 18. Despesas
 
-- [ ] Criar despesas com descrição, categoria, valor e data prevista, sem forma de pagamento.
-- [ ] Implementar estados `planned`, `paid` e `canceled`.
+- [x] Criar despesas com descrição, categoria, valor e data prevista, sem forma de pagamento.
+- [x] Implementar estados `planned`, `paid` e `canceled`.
 - [ ] Permitir despesa prevista com data atual ou futura sem incluí-la nos totais.
-- [ ] Permitir criação direta como `paid` somente com data real atual ou passada.
-- [ ] Permitir que somente o proprietário marque uma despesa como paga e informe a data real.
-- [ ] Não alterar automaticamente o estado quando a data prevista chegar.
-- [ ] Calcular alerta de atraso para despesa `planned` com data prevista passada, sem criar outro estado ou notificação.
-- [ ] Permitir somente ao proprietário criar, editar e cancelar despesas.
-- [ ] Exigir justificativa e auditoria em edição ou cancelamento.
+- [x] Permitir criação direta como `paid` somente com data real atual ou passada.
+- [x] Permitir que somente o proprietário marque uma despesa como paga e informe a data real.
+- [x] Não alterar automaticamente o estado quando a data prevista chegar.
+- [x] Calcular alerta de atraso para despesa `planned` com data prevista passada, sem criar outro estado ou notificação.
+- [x] Permitir somente ao proprietário criar, editar e cancelar despesas.
+- [x] Registrar auditoria em edição e cancelamento, com justificativa obrigatória somente no cancelamento e ao desfazer o pagamento.
 - [ ] Excluir despesas canceladas dos totais sem exclusão física.
-- [ ] Criar categorias padrão imutáveis: aluguel, água, energia, internet/telefone, materiais e insumos, manutenção, marketing, impostos e taxas e outros.
-- [ ] Permitir categorias personalizadas limitadas ao estabelecimento.
-- [ ] Desativar categoria personalizada já usada em vez de excluí-la.
-- [ ] Não implementar recorrência de despesas no MVP.
+- [x] Criar categorias padrão imutáveis: aluguel, água, energia, internet/telefone, materiais e insumos, manutenção, marketing, impostos e taxas e outros.
+- [x] Permitir categorias personalizadas limitadas ao estabelecimento.
+- [x] Desativar categoria personalizada já usada em vez de excluí-la.
+- [x] Não implementar recorrência de despesas no MVP.
 
 ## 19. Painel financeiro
 

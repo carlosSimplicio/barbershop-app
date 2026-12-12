@@ -8,34 +8,19 @@ import {
   isAgendaReceipt,
   isAgendaTimeZone,
 } from "@/lib/appointments/agenda-display";
-import {
-  isBookingDate,
-  isBookingInstant,
-  isRecord,
-} from "@/lib/establishment/public-booking";
+import { isBookingInstant, isRecord } from "@/lib/establishment/public-booking";
 import type { components } from "@/types/generated/api";
+
+import { isEffectivePeriod, type FinancialPeriod } from "./period";
 
 export type ServiceRecordsPage =
   components["schemas"]["ServiceRecordsResponse"];
 export type ServiceRecord = components["schemas"]["ServiceRecord"];
 export type ServiceRecordsSummary =
   components["schemas"]["ServiceRecordsSummary"];
-export type ServicePeriod = { start: string; end: string };
 export type ServiceRecordsQuery = {
-  period?: ServicePeriod; // Absent asks for the current month up to today.
+  period?: FinancialPeriod; // Absent asks for the current month up to today.
   offset: number;
-};
-export type ServicePeriodErrors = Partial<Record<keyof ServicePeriod, string>>;
-
-/** Mirrors the backend limit: one year, leap years included. */
-export const MAX_SERVICE_PERIOD_DAYS = 366;
-const millisecondsPerDay = 86_400_000;
-
-export const servicePeriodMessages = {
-  startRequired: "Informe a data inicial do período.",
-  endRequired: "Informe a data final do período.",
-  order: "Informe uma data final igual ou posterior à inicial.",
-  tooLong: `Informe um período de até ${MAX_SERVICE_PERIOD_DAYS} dias.`,
 };
 
 export function listServiceRecords(
@@ -55,35 +40,6 @@ export function listServiceRecords(
   });
 }
 
-/** Convenience validation only; the backend keeps the authoritative rules. */
-export function validateServicePeriod(
-  period: ServicePeriod,
-): ServicePeriodErrors {
-  const errors: ServicePeriodErrors = {};
-  if (!isBookingDate(period.start))
-    errors.start = servicePeriodMessages.startRequired;
-  if (!isBookingDate(period.end))
-    errors.end = servicePeriodMessages.endRequired;
-  if (errors.start || errors.end) return errors;
-  const days = periodDays(period);
-  if (days < 1) errors.end = servicePeriodMessages.order;
-  else if (days > MAX_SERVICE_PERIOD_DAYS)
-    errors.end = servicePeriodMessages.tooLong;
-  return errors;
-}
-
-function hasPeriodErrors(period: ServicePeriod) {
-  return Object.keys(validateServicePeriod(period)).length > 0;
-}
-
-function periodDays({ start, end }: ServicePeriod) {
-  return (
-    (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) /
-      millisecondsPerDay +
-    1
-  );
-}
-
 export function isServiceRecordsPage(
   page: unknown,
   query: ServiceRecordsQuery,
@@ -91,12 +47,7 @@ export function isServiceRecordsPage(
 ): page is ServiceRecordsPage {
   if (
     !isRecord(page) ||
-    typeof page.start_date !== "string" ||
-    typeof page.end_date !== "string" ||
-    hasPeriodErrors({ start: page.start_date, end: page.end_date }) ||
-    (query.period !== undefined &&
-      (page.start_date !== query.period.start ||
-        page.end_date !== query.period.end)) ||
+    !isEffectivePeriod(page.start_date, page.end_date, query.period) ||
     !isAgendaTimeZone(page.time_zone) ||
     page.limit !== DEFAULT_PAGE_SIZE ||
     page.offset !== query.offset ||

@@ -14,6 +14,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CreateExpenseRequestStatus.
+const (
+	CreateExpenseRequestStatusPaid    CreateExpenseRequestStatus = "paid"
+	CreateExpenseRequestStatusPlanned CreateExpenseRequestStatus = "planned"
+)
+
+// Valid indicates whether the value is a known member of the CreateExpenseRequestStatus enum.
+func (e CreateExpenseRequestStatus) Valid() bool {
+	switch e {
+	case CreateExpenseRequestStatusPaid:
+		return true
+	case CreateExpenseRequestStatusPlanned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateProfessionalScheduleBlockResponseStatus.
 const (
 	CreateProfessionalScheduleBlockResponseStatusCancelled CreateProfessionalScheduleBlockResponseStatus = "cancelled"
@@ -53,6 +71,72 @@ func (e EstablishmentLogoMetadataContentType) Valid() bool {
 	case Imagepng:
 		return true
 	case Imagewebp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExpenseCategoryKind.
+const (
+	Custom  ExpenseCategoryKind = "custom"
+	Default ExpenseCategoryKind = "default"
+)
+
+// Valid indicates whether the value is a known member of the ExpenseCategoryKind enum.
+func (e ExpenseCategoryKind) Valid() bool {
+	switch e {
+	case Custom:
+		return true
+	case Default:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExpenseHistoryItemKind.
+const (
+	ExpenseHistoryItemKindCanceled        ExpenseHistoryItemKind = "canceled"
+	ExpenseHistoryItemKindCreated         ExpenseHistoryItemKind = "created"
+	ExpenseHistoryItemKindEdited          ExpenseHistoryItemKind = "edited"
+	ExpenseHistoryItemKindPaid            ExpenseHistoryItemKind = "paid"
+	ExpenseHistoryItemKindPaymentReverted ExpenseHistoryItemKind = "payment_reverted"
+)
+
+// Valid indicates whether the value is a known member of the ExpenseHistoryItemKind enum.
+func (e ExpenseHistoryItemKind) Valid() bool {
+	switch e {
+	case ExpenseHistoryItemKindCanceled:
+		return true
+	case ExpenseHistoryItemKindCreated:
+		return true
+	case ExpenseHistoryItemKindEdited:
+		return true
+	case ExpenseHistoryItemKindPaid:
+		return true
+	case ExpenseHistoryItemKindPaymentReverted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExpenseStatus.
+const (
+	ExpenseStatusCanceled ExpenseStatus = "canceled"
+	ExpenseStatusPaid     ExpenseStatus = "paid"
+	ExpenseStatusPlanned  ExpenseStatus = "planned"
+)
+
+// Valid indicates whether the value is a known member of the ExpenseStatus enum.
+func (e ExpenseStatus) Valid() bool {
+	switch e {
+	case ExpenseStatusCanceled:
+		return true
+	case ExpenseStatusPaid:
+		return true
+	case ExpenseStatusPlanned:
 		return true
 	default:
 		return false
@@ -523,6 +607,38 @@ type CommissionRule struct {
 	union json.RawMessage
 }
 
+// CreateExpenseCategoryRequest defines model for CreateExpenseCategoryRequest.
+type CreateExpenseCategoryRequest struct {
+	// Name Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
+	Name ExpenseCategoryName `json:"name"`
+}
+
+// CreateExpenseRequest defines model for CreateExpenseRequest.
+type CreateExpenseRequest struct {
+	// AmountCents Valor em centavos.
+	AmountCents ExpenseAmount `json:"amount_cents"`
+
+	// CategoryId Código de uma categoria padrão ou UUID de uma personalizada.
+	CategoryId  ExpenseCategoryReference `json:"category_id"`
+	Description ExpenseDescription       `json:"description"`
+
+	// OperationKey UUID v4 da tentativa. Repita-o com os mesmos dados para recuperar a confirmação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// PaidDate Data real do pagamento, atual ou passada, a partir de 2000-01-01. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+	PaidDate *openapi_types.Date `json:"paid_date,omitempty"`
+
+	// PlannedDate Data prevista. Atual ou futura em despesa prevista. Em despesa paga, a partir de 2000-01-01, inclusive passada.
+	PlannedDate openapi_types.Date         `json:"planned_date"`
+	Status      CreateExpenseRequestStatus `json:"status"`
+
+	// TimeZone Fuso IANA usado no preenchimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// CreateExpenseRequestStatus defines model for CreateExpenseRequest.Status.
+type CreateExpenseRequestStatus string
+
 // CreateProfessionalRequest defines model for CreateProfessionalRequest.
 type CreateProfessionalRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -708,6 +824,156 @@ type EstablishmentTrial struct {
 	EndsAt   time.Time   `json:"ends_at"`
 	StartsAt time.Time   `json:"starts_at"`
 	Status   TrialStatus `json:"status"`
+}
+
+// Expense defines model for Expense.
+type Expense struct {
+	// AmountCents Valor em centavos.
+	AmountCents        ExpenseAmount      `json:"amount_cents"`
+	CanceledAt         *time.Time         `json:"canceled_at,omitempty"`
+	CancellationReason *string            `json:"cancellation_reason,omitempty"`
+	Category           ExpenseCategory    `json:"category"`
+	Description        ExpenseDescription `json:"description"`
+	Id                 openapi_types.UUID `json:"id"`
+
+	// Overdue Verdadeiro somente em despesa prevista cuja data já passou no fuso do estabelecimento.
+	Overdue bool `json:"overdue"`
+
+	// PaidDate Data real do pagamento. Uma despesa cancelada conserva a que tinha.
+	PaidDate    *openapi_types.Date `json:"paid_date,omitempty"`
+	PlannedDate openapi_types.Date  `json:"planned_date"`
+	Status      ExpenseStatus       `json:"status"`
+
+	// Version Versão opaca exigida nas alterações.
+	Version string `json:"version"`
+}
+
+// ExpenseAmount Valor em centavos.
+type ExpenseAmount = int32
+
+// ExpenseCategoriesResponse defines model for ExpenseCategoriesResponse.
+type ExpenseCategoriesResponse struct {
+	// CanWrite Direito atual de administrar categorias e despesas.
+	CanWrite   bool              `json:"can_write"`
+	Categories []ExpenseCategory `json:"categories"`
+}
+
+// ExpenseCategory defines model for ExpenseCategory.
+type ExpenseCategory struct {
+	// Active Sempre verdadeiro nas categorias padrão.
+	Active bool `json:"active"`
+
+	// Id Código da categoria padrão, como rent, ou UUID da personalizada.
+	Id   string              `json:"id"`
+	Kind ExpenseCategoryKind `json:"kind"`
+	Name string              `json:"name"`
+}
+
+// ExpenseCategoryKind defines model for ExpenseCategory.Kind.
+type ExpenseCategoryKind string
+
+// ExpenseCategoryName Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
+type ExpenseCategoryName = string
+
+// ExpenseCategoryReference Código de uma categoria padrão ou UUID de uma personalizada.
+type ExpenseCategoryReference = string
+
+// ExpenseConfirmation defines model for ExpenseConfirmation.
+type ExpenseConfirmation struct {
+	Expense Expense `json:"expense"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// ExpenseDescription defines model for ExpenseDescription.
+type ExpenseDescription = string
+
+// ExpenseHistoryItem defines model for ExpenseHistoryItem.
+type ExpenseHistoryItem struct {
+	Actor OperationalAgendaHistoryActor `json:"actor"`
+
+	// After Valores registrados na alteração. A categoria mostra o nome e o estado atuais. Na criação, não há valores anteriores.
+	After ExpenseHistoryValues `json:"after"`
+
+	// Before Valores registrados na alteração. A categoria mostra o nome e o estado atuais. Na criação, não há valores anteriores.
+	Before    *ExpenseHistoryValues  `json:"before,omitempty"`
+	ChangedAt time.Time              `json:"changed_at"`
+	Id        openapi_types.UUID     `json:"id"`
+	Kind      ExpenseHistoryItemKind `json:"kind"`
+
+	// Reason Justificativa, presente ao desfazer o pagamento e ao cancelar.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// ExpenseHistoryItemKind defines model for ExpenseHistoryItem.Kind.
+type ExpenseHistoryItemKind string
+
+// ExpenseHistoryResponse defines model for ExpenseHistoryResponse.
+type ExpenseHistoryResponse struct {
+	ExpenseId openapi_types.UUID   `json:"expense_id"`
+	HasMore   bool                 `json:"has_more"`
+	Items     []ExpenseHistoryItem `json:"items"`
+	Limit     int                  `json:"limit"`
+	Offset    int                  `json:"offset"`
+	TimeZone  string               `json:"time_zone"`
+}
+
+// ExpenseHistoryValues Valores registrados na alteração. A categoria mostra o nome e o estado atuais. Na criação, não há valores anteriores.
+type ExpenseHistoryValues struct {
+	// AmountCents Valor em centavos.
+	AmountCents ExpenseAmount       `json:"amount_cents"`
+	Category    ExpenseCategory     `json:"category"`
+	Description ExpenseDescription  `json:"description"`
+	PaidDate    *openapi_types.Date `json:"paid_date,omitempty"`
+	PlannedDate openapi_types.Date  `json:"planned_date"`
+	Status      ExpenseStatus       `json:"status"`
+}
+
+// ExpensePaymentInput defines model for ExpensePaymentInput.
+type ExpensePaymentInput struct {
+	// PaidDate Data real do pagamento, atual ou passada no fuso do estabelecimento, a partir de 2000-01-01.
+	PaidDate openapi_types.Date `json:"paid_date"`
+
+	// Version Versão exibida da despesa.
+	Version ExpenseVersion `json:"version"`
+}
+
+// ExpenseReasonInput defines model for ExpenseReasonInput.
+type ExpenseReasonInput struct {
+	// Reason Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+	Reason string `json:"reason"`
+
+	// Version Versão exibida da despesa.
+	Version ExpenseVersion `json:"version"`
+}
+
+// ExpenseStatus defines model for ExpenseStatus.
+type ExpenseStatus string
+
+// ExpenseVersion Versão exibida da despesa.
+type ExpenseVersion = string
+
+// ExpensesResponse defines model for ExpensesResponse.
+type ExpensesResponse struct {
+	CanWrite bool `json:"can_write"`
+
+	// EndDate Último dia do período efetivo. Presente somente com status paid.
+	EndDate  *openapi_types.Date `json:"end_date,omitempty"`
+	Expenses []Expense           `json:"expenses"`
+	HasMore  bool                `json:"has_more"`
+	Limit    int                 `json:"limit"`
+	Offset   int                 `json:"offset"`
+
+	// StartDate Primeiro dia do período efetivo. Presente somente com status paid.
+	StartDate *openapi_types.Date `json:"start_date,omitempty"`
+	Status    ExpenseStatus       `json:"status"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+
+	// Today Dia atual no fuso do estabelecimento, usado para indicar atrasos.
+	Today openapi_types.Date `json:"today"`
 }
 
 // FieldError defines model for FieldError.
@@ -1588,6 +1854,33 @@ type ServiceStatusRequest struct {
 // TrialStatus defines model for TrialStatus.
 type TrialStatus string
 
+// UpdateExpenseCategoryRequest defines model for UpdateExpenseCategoryRequest.
+type UpdateExpenseCategoryRequest struct {
+	Active *bool `json:"active,omitempty"`
+
+	// Name Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
+	Name *ExpenseCategoryName `json:"name,omitempty"`
+}
+
+// UpdateExpenseRequest defines model for UpdateExpenseRequest.
+type UpdateExpenseRequest struct {
+	// AmountCents Valor em centavos.
+	AmountCents *ExpenseAmount `json:"amount_cents,omitempty"`
+
+	// CategoryId Código de uma categoria padrão ou UUID de uma personalizada.
+	CategoryId  *ExpenseCategoryReference `json:"category_id,omitempty"`
+	Description *ExpenseDescription       `json:"description,omitempty"`
+
+	// PaidDate Aceita somente em despesa paga, atual ou passada, a partir de 2000-01-01.
+	PaidDate *openapi_types.Date `json:"paid_date,omitempty"`
+
+	// PlannedDate Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua. Em despesa paga, a partir de 2000-01-01.
+	PlannedDate *openapi_types.Date `json:"planned_date,omitempty"`
+
+	// Version Versão exibida da despesa.
+	Version ExpenseVersion `json:"version"`
+}
+
 // UpdateProfessionalRequest defines model for UpdateProfessionalRequest.
 type UpdateProfessionalRequest struct {
 	// Name Nome obrigatório, sem NUL; remove espaços nas extremidades. Omitido, nulo ou vazio é recusado.
@@ -1777,6 +2070,19 @@ type GetOperationalAppointmentHistoryParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetExpensesParams defines parameters for GetExpenses.
+type GetExpensesParams struct {
+	Status ExpenseStatus `form:"status" json:"status"`
+	Limit  *int          `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int          `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetExpenseHistoryParams defines parameters for GetExpenseHistory.
+type GetExpenseHistoryParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetProfessionalsParams defines parameters for GetProfessionals.
 type GetProfessionalsParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1891,6 +2197,27 @@ type PutEstablishmentLogoMultipartRequestBody = EstablishmentLogoUploadRequest
 
 // PatchEstablishmentSettingsJSONRequestBody defines body for PatchEstablishmentSettings for application/json ContentType.
 type PatchEstablishmentSettingsJSONRequestBody = EstablishmentSettingsPatchRequest
+
+// PostExpenseCategoryJSONRequestBody defines body for PostExpenseCategory for application/json ContentType.
+type PostExpenseCategoryJSONRequestBody = CreateExpenseCategoryRequest
+
+// PatchExpenseCategoryJSONRequestBody defines body for PatchExpenseCategory for application/json ContentType.
+type PatchExpenseCategoryJSONRequestBody = UpdateExpenseCategoryRequest
+
+// PostExpenseJSONRequestBody defines body for PostExpense for application/json ContentType.
+type PostExpenseJSONRequestBody = CreateExpenseRequest
+
+// PatchExpenseJSONRequestBody defines body for PatchExpense for application/json ContentType.
+type PatchExpenseJSONRequestBody = UpdateExpenseRequest
+
+// PostExpenseCancellationJSONRequestBody defines body for PostExpenseCancellation for application/json ContentType.
+type PostExpenseCancellationJSONRequestBody = ExpenseReasonInput
+
+// PostExpensePaymentJSONRequestBody defines body for PostExpensePayment for application/json ContentType.
+type PostExpensePaymentJSONRequestBody = ExpensePaymentInput
+
+// PostExpensePaymentReversalJSONRequestBody defines body for PostExpensePaymentReversal for application/json ContentType.
+type PostExpensePaymentReversalJSONRequestBody = ExpenseReasonInput
 
 // PostProfessionalsJSONRequestBody defines body for PostProfessionals for application/json ContentType.
 type PostProfessionalsJSONRequestBody = CreateProfessionalRequest
@@ -2423,6 +2750,36 @@ type ServerInterface interface {
 	// PatchEstablishmentSettings Atualiza os dados públicos e limites do estabelecimento
 	// (PATCH /establishment/settings)
 	PatchEstablishmentSettings(c *gin.Context)
+	// GetExpenseCategories Lista as categorias de despesas padrão e personalizadas
+	// (GET /expense-categories)
+	GetExpenseCategories(c *gin.Context)
+	// PostExpenseCategory Cria uma categoria personalizada de despesas
+	// (POST /expense-categories)
+	PostExpenseCategory(c *gin.Context)
+	// PatchExpenseCategory Renomeia, desativa ou reativa uma categoria personalizada
+	// (PATCH /expense-categories/{category_id})
+	PatchExpenseCategory(c *gin.Context, categoryId openapi_types.UUID)
+	// GetExpenses Lista as despesas previstas, pagas ou canceladas
+	// (GET /expenses)
+	GetExpenses(c *gin.Context, params GetExpensesParams)
+	// PostExpense Cadastra uma despesa prevista ou já paga
+	// (POST /expenses)
+	PostExpense(c *gin.Context)
+	// PatchExpense Edita os dados de uma despesa prevista ou paga
+	// (PATCH /expenses/{expense_id})
+	PatchExpense(c *gin.Context, expenseId openapi_types.UUID)
+	// PostExpenseCancellation Cancela uma despesa prevista ou paga
+	// (POST /expenses/{expense_id}/cancellation)
+	PostExpenseCancellation(c *gin.Context, expenseId openapi_types.UUID)
+	// GetExpenseHistory Consulta o histórico de alterações de uma despesa
+	// (GET /expenses/{expense_id}/history)
+	GetExpenseHistory(c *gin.Context, expenseId openapi_types.UUID, params GetExpenseHistoryParams)
+	// PostExpensePayment Marca uma despesa prevista como paga
+	// (POST /expenses/{expense_id}/payment)
+	PostExpensePayment(c *gin.Context, expenseId openapi_types.UUID)
+	// PostExpensePaymentReversal Desfaz o pagamento de uma despesa
+	// (POST /expenses/{expense_id}/payment-reversal)
+	PostExpensePaymentReversal(c *gin.Context, expenseId openapi_types.UUID)
 	// GetHealth Verifica se a API esta em execucao
 	// (GET /health)
 	GetHealth(c *gin.Context)
@@ -3122,6 +3479,257 @@ func (siw *ServerInterfaceWrapper) PatchEstablishmentSettings(c *gin.Context) {
 	}
 
 	siw.Handler.PatchEstablishmentSettings(c)
+}
+
+// GetExpenseCategories operation middleware
+func (siw *ServerInterfaceWrapper) GetExpenseCategories(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetExpenseCategories(c)
+}
+
+// PostExpenseCategory operation middleware
+func (siw *ServerInterfaceWrapper) PostExpenseCategory(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpenseCategory(c)
+}
+
+// PatchExpenseCategory operation middleware
+func (siw *ServerInterfaceWrapper) PatchExpenseCategory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "category_id" -------------
+	var categoryId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "category_id", c.Param("category_id"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter category_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PatchExpenseCategory(c, categoryId)
+}
+
+// GetExpenses operation middleware
+func (siw *ServerInterfaceWrapper) GetExpenses(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetExpensesParams
+
+	// ------------- Required query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetExpenses(c, params)
+}
+
+// PostExpense operation middleware
+func (siw *ServerInterfaceWrapper) PostExpense(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpense(c)
+}
+
+// PatchExpense operation middleware
+func (siw *ServerInterfaceWrapper) PatchExpense(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PatchExpense(c, expenseId)
+}
+
+// PostExpenseCancellation operation middleware
+func (siw *ServerInterfaceWrapper) PostExpenseCancellation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpenseCancellation(c, expenseId)
+}
+
+// GetExpenseHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetExpenseHistory(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetExpenseHistoryParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetExpenseHistory(c, expenseId, params)
+}
+
+// PostExpensePayment operation middleware
+func (siw *ServerInterfaceWrapper) PostExpensePayment(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpensePayment(c, expenseId)
+}
+
+// PostExpensePaymentReversal operation middleware
+func (siw *ServerInterfaceWrapper) PostExpensePaymentReversal(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expense_id" -------------
+	var expenseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expense_id", c.Param("expense_id"), &expenseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter expense_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpensePaymentReversal(c, expenseId)
 }
 
 // GetHealth operation middleware
@@ -4334,6 +4942,16 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/establishment/logo", wrapper.PutEstablishmentLogo)
 	router.GET(options.BaseURL+"/establishment/settings", wrapper.GetEstablishmentSettings)
 	router.PATCH(options.BaseURL+"/establishment/settings", wrapper.PatchEstablishmentSettings)
+	router.GET(options.BaseURL+"/expense-categories", wrapper.GetExpenseCategories)
+	router.POST(options.BaseURL+"/expense-categories", wrapper.PostExpenseCategory)
+	router.PATCH(options.BaseURL+"/expense-categories/:category_id", wrapper.PatchExpenseCategory)
+	router.GET(options.BaseURL+"/expenses", wrapper.GetExpenses)
+	router.POST(options.BaseURL+"/expenses", wrapper.PostExpense)
+	router.PATCH(options.BaseURL+"/expenses/:expense_id", wrapper.PatchExpense)
+	router.POST(options.BaseURL+"/expenses/:expense_id/cancellation", wrapper.PostExpenseCancellation)
+	router.GET(options.BaseURL+"/expenses/:expense_id/history", wrapper.GetExpenseHistory)
+	router.POST(options.BaseURL+"/expenses/:expense_id/payment", wrapper.PostExpensePayment)
+	router.POST(options.BaseURL+"/expenses/:expense_id/payment-reversal", wrapper.PostExpensePaymentReversal)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)

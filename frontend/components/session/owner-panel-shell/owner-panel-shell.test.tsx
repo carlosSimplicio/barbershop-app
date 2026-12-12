@@ -85,3 +85,15 @@ test("does not mark a navigation link current on the panel entry page", () => {
     screen.getByRole("link", { name: "Configurações" }),
   ).not.toHaveAttribute("aria-current");
 });
+
+test("marks the expenses entry current on the expenses page", () => {
+  render(
+    <OwnerPanelShell activePage="expenses">
+      <h1>Despesas</h1>
+    </OwnerPanelShell>,
+  );
+
+  const link = screen.getByRole("link", { name: "Despesas" });
+  expect(link).toHaveAttribute("href", "/painel/despesas");
+  expect(link).toHaveAttribute("aria-current", "page");
+});

@@ -1,0 +1,38 @@
+.group {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.option {
+  min-height: var(--control-touch-target);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.option:hover {
+  color: var(--color-ink);
+}
+
+/* The border identifies the current option without depending on the background. */
+.option[aria-pressed="true"] {
+  border-color: currentcolor;
+  background: var(--color-accent);
+  color: var(--color-primary-hover);
+}
+
+.option:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}

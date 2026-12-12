@@ -27,7 +27,7 @@ func TestRequestedPeriodValidatesTheCivilRange(t *testing.T) {
 		{"start without end", date(2026, 12, 11), nil, nil, errEndDateRequired},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := requestedPeriod(test.start, test.end)
+			got, err := RequestedPeriod(test.start, test.end)
 			if !errors.Is(err, test.err) {
 				t.Fatalf("error = %v, want %v", err, test.err)
 			}
@@ -41,11 +41,11 @@ func TestRequestedPeriodValidatesTheCivilRange(t *testing.T) {
 func TestMaxPeriodSpansAYearWithLeapDay(t *testing.T) {
 	start := time.Date(2023, 3, 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 0, MaxPeriodDays-1)
-	if _, err := requestedPeriod(&start, &end); err != nil {
+	if _, err := RequestedPeriod(&start, &end); err != nil {
 		t.Fatalf("period of %d days rejected: %v", MaxPeriodDays, err)
 	}
 	end = end.AddDate(0, 0, 1)
-	if _, err := requestedPeriod(&start, &end); !errors.Is(err, errPeriodTooLong) {
+	if _, err := RequestedPeriod(&start, &end); !errors.Is(err, errPeriodTooLong) {
 		t.Fatalf("period of %d days error = %v, want %v", MaxPeriodDays+1, err, errPeriodTooLong)
 	}
 }
@@ -72,7 +72,7 @@ func TestDefaultPeriodUsesTheEstablishmentCivilDate(t *testing.T) {
 		{"local midnight of the new month", time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC), noronha, "2027-01-01", "2027-01-01"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			period := defaultPeriod(test.now, test.location)
+			period := DefaultPeriod(test.now, test.location)
 			if got := period.Start.Format(time.DateOnly); got != test.start {
 				t.Fatalf("start = %s, want %s", got, test.start)
 			}

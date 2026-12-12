@@ -2133,6 +2133,513 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /expenses:
+    get:
+      operationId: getExpenses
+      summary: Lista as despesas previstas, pagas ou canceladas
+      description: Exclusivo do proprietário e disponível em modo somente leitura. Previstas vão da data prevista mais antiga para a mais recente. Pagas vão do pagamento mais recente para o mais antigo, dentro do período. Canceladas começam pelo cancelamento mais recente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExpenseStatus"
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Primeiro dia de pagamento, inclusivo. Aceito somente com status paid, em um único valor e junto com end_date. Omitir ambos seleciona o período do primeiro dia do mês atual até hoje.
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Último dia de pagamento, inclusivo. Aceito somente com status paid, em um único valor e junto com start_date. O período tem no máximo 366 dias.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de despesas do estado solicitado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpensesResponse"
+        "400":
+          description: Estado, período ou paginação inválidos. Uma data com outro estado recebe unexpected_period.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postExpense
+      summary: Cadastra uma despesa prevista ou já paga
+      description: Exclusivo do proprietário. As datas são civis e comparadas com o dia atual no fuso do estabelecimento. A primeira despesa fixa o fuso.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExpenseRequest"
+      responses:
+        "201":
+          description: Despesa cadastrada, ou seu estado atual quando recuperada pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          description: Dados inválidos. Cada campo recusado recebe validation_failed, inclusive uma categoria inativa ou inexistente (category_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: O fuso mudou (time_zone_changed) ou a chave já foi usada com outros dados (operation_conflict).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}/payment:
+    post:
+      operationId: postExpensePayment
+      summary: Marca uma despesa prevista como paga
+      description: Exclusivo do proprietário. Conserva a data prevista. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpensePaymentInput"
+      responses:
+        "200":
+          description: Despesa com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A versão é obsoleta ou o estado não aceita a ação (expense_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}/payment-reversal:
+    post:
+      operationId: postExpensePaymentReversal
+      summary: Desfaz o pagamento de uma despesa
+      description: Exclusivo do proprietário. Remove a data de pagamento e conserva a prevista, então a despesa pode voltar atrasada. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseReasonInput"
+      responses:
+        "200":
+          description: Despesa com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A versão é obsoleta ou o estado não aceita a ação (expense_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}/cancellation:
+    post:
+      operationId: postExpenseCancellation
+      summary: Cancela uma despesa prevista ou paga
+      description: Exclusivo do proprietário e definitivo. Preserva os valores e a data de pagamento. Repetir a solicitação com os mesmos dados devolve o resultado enquanto ele for a versão vigente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseReasonInput"
+      responses:
+        "200":
+          description: Despesa com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A versão é obsoleta ou o estado não aceita a ação (expense_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}:
+    patch:
+      operationId: patchExpense
+      summary: Edita os dados de uma despesa prevista ou paga
+      description: Exclusivo do proprietário. Campos omitidos permanecem inalterados e null é recusado. Não altera o estado nem recebe justificativa. Enviar os valores atuais com a versão vigente devolve a despesa sem nova versão. Repetir uma edição com o mesmo autor, a mesma versão, os mesmos campos e valores normalizados devolve o resultado enquanto ele for a versão vigente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateExpenseRequest"
+      responses:
+        "200":
+          description: Despesa com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A versão é obsoleta ou o estado não aceita a ação (expense_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expenses/{expense_id}/history:
+    get:
+      operationId: getExpenseHistory
+      summary: Consulta o histórico de alterações de uma despesa
+      description: Exclusivo do proprietário e disponível em modo somente leitura. Vai da alteração mais recente para a mais antiga.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: expense_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseHistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Despesa ausente ou de outro estabelecimento
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expense-categories:
+    get:
+      operationId: getExpenseCategories
+      summary: Lista as categorias de despesas padrão e personalizadas
+      description: Exclusivo do proprietário. Inclui categorias ativas e inativas, primeiro as padrão e depois as personalizadas por nome. Continua disponível em modo somente leitura.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Categorias do estabelecimento, com direito atual de escrita
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategoriesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      operationId: postExpenseCategory
+      summary: Cria uma categoria personalizada de despesas
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExpenseCategoryRequest"
+      responses:
+        "201":
+          description: Categoria criada, ativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Nome já usado por uma categoria padrão ou do estabelecimento, inclusive inativa (category_name_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /expense-categories/{category_id}:
+    patch:
+      operationId: patchExpenseCategory
+      summary: Renomeia, desativa ou reativa uma categoria personalizada
+      description: Campos omitidos permanecem inalterados e null é recusado. Enviar os valores atuais confirma a categoria sem erro. Categorias padrão não podem ser alteradas.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: category_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateExpenseCategoryRequest"
+      responses:
+        "200":
+          description: Categoria com os valores vigentes
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Nome já usado por uma categoria padrão ou do estabelecimento, inclusive inativa (category_name_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /professionals:
     get:
       operationId: getProfessionals
@@ -4495,6 +5002,293 @@ components:
           type: string
           format: date-time
           description: Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
+    CreateExpenseRequest:
+      type: object
+      additionalProperties: false
+      required: [operation_key, description, category_id, amount_cents, planned_date, status, time_zone]
+      properties:
+        operation_key:
+          type: string
+          format: uuid
+          description: UUID v4 da tentativa. Repita-o com os mesmos dados para recuperar a confirmação.
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category_id:
+          $ref: "#/components/schemas/ExpenseCategoryReference"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+          description: Data prevista. Atual ou futura em despesa prevista. Em despesa paga, a partir de 2000-01-01, inclusive passada.
+        paid_date:
+          type: string
+          format: date
+          description: Data real do pagamento, atual ou passada, a partir de 2000-01-01. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+        status:
+          type: string
+          enum: [planned, paid]
+        time_zone:
+          type: string
+          description: Fuso IANA usado no preenchimento.
+    ExpenseDescription:
+      type: string
+      minLength: 1
+      maxLength: 120
+    ExpenseCategoryReference:
+      type: string
+      description: Código de uma categoria padrão ou UUID de uma personalizada.
+    ExpenseAmount:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 999999999
+      description: Valor em centavos.
+    ExpenseStatus:
+      type: string
+      enum: [planned, paid, canceled]
+    Expense:
+      type: object
+      additionalProperties: false
+      required: [id, version, description, category, amount_cents, planned_date, status, overdue]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: string
+          description: Versão opaca exigida nas alterações.
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category:
+          $ref: "#/components/schemas/ExpenseCategory"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+        paid_date:
+          type: string
+          format: date
+          description: Data real do pagamento. Uma despesa cancelada conserva a que tinha.
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        overdue:
+          type: boolean
+          description: Verdadeiro somente em despesa prevista cuja data já passou no fuso do estabelecimento.
+        canceled_at:
+          type: string
+          format: date-time
+        cancellation_reason:
+          type: string
+    ExpensesResponse:
+      type: object
+      additionalProperties: false
+      required: [status, expenses, today, time_zone, can_write, limit, offset, has_more]
+      properties:
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        expenses:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Expense"
+        today:
+          type: string
+          format: date
+          description: Dia atual no fuso do estabelecimento, usado para indicar atrasos.
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        start_date:
+          type: string
+          format: date
+          description: Primeiro dia do período efetivo. Presente somente com status paid.
+        end_date:
+          type: string
+          format: date
+          description: Último dia do período efetivo. Presente somente com status paid.
+        can_write:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
+    ExpenseHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [expense_id, time_zone, limit, offset, has_more, items]
+      properties:
+        expense_id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+        limit:
+          type: integer
+        offset:
+          type: integer
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpenseHistoryItem"
+    ExpenseHistoryItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, changed_at, actor, after]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [created, edited, paid, payment_reverted, canceled]
+        changed_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/OperationalAgendaHistoryActor"
+        reason:
+          type: string
+          description: Justificativa, presente ao desfazer o pagamento e ao cancelar.
+        before:
+          $ref: "#/components/schemas/ExpenseHistoryValues"
+        after:
+          $ref: "#/components/schemas/ExpenseHistoryValues"
+    ExpenseHistoryValues:
+      type: object
+      additionalProperties: false
+      description: Valores registrados na alteração. A categoria mostra o nome e o estado atuais. Na criação, não há valores anteriores.
+      required: [description, category, amount_cents, planned_date, status]
+      properties:
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category:
+          $ref: "#/components/schemas/ExpenseCategory"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+        paid_date:
+          type: string
+          format: date
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+    ExpenseVersion:
+      type: string
+      description: Versão exibida da despesa.
+    ExpensePaymentInput:
+      type: object
+      additionalProperties: false
+      required: [version, paid_date]
+      properties:
+        version:
+          $ref: "#/components/schemas/ExpenseVersion"
+        paid_date:
+          type: string
+          format: date
+          description: Data real do pagamento, atual ou passada no fuso do estabelecimento, a partir de 2000-01-01.
+    UpdateExpenseRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version:
+          $ref: "#/components/schemas/ExpenseVersion"
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category_id:
+          $ref: "#/components/schemas/ExpenseCategoryReference"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+          description: Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua. Em despesa paga, a partir de 2000-01-01.
+        paid_date:
+          type: string
+          format: date
+          description: Aceita somente em despesa paga, atual ou passada, a partir de 2000-01-01.
+    ExpenseReasonInput:
+      type: object
+      additionalProperties: false
+      required: [version, reason]
+      properties:
+        version:
+          $ref: "#/components/schemas/ExpenseVersion"
+        reason:
+          type: string
+          minLength: 1
+          description: Justificativa interna obrigatória. Espaços nas extremidades são removidos.
+    ExpenseConfirmation:
+      type: object
+      additionalProperties: false
+      required: [expense, time_zone]
+      properties:
+        expense:
+          $ref: "#/components/schemas/Expense"
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+    ExpenseCategoriesResponse:
+      type: object
+      additionalProperties: false
+      required: [categories, can_write]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExpenseCategory"
+        can_write:
+          type: boolean
+          description: Direito atual de administrar categorias e despesas.
+    ExpenseCategory:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, active]
+      properties:
+        id:
+          type: string
+          description: Código da categoria padrão, como rent, ou UUID da personalizada.
+        kind:
+          type: string
+          enum: [default, custom]
+        name:
+          type: string
+        active:
+          type: boolean
+          description: Sempre verdadeiro nas categorias padrão.
+    CreateExpenseCategoryRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/ExpenseCategoryName"
+    UpdateExpenseCategoryRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          $ref: "#/components/schemas/ExpenseCategoryName"
+        active:
+          type: boolean
+    ExpenseCategoryName:
+      type: string
+      minLength: 1
+      maxLength: 60
+      description: Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
     OperationalAgendaResponse:
       type: object
       additionalProperties: false

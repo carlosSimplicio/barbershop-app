@@ -2,7 +2,8 @@
 package finance
 
 import (
-	"errors"
+	"fmt"
+	"net/url"
 	"time"
 )
 
@@ -11,11 +12,22 @@ const MaxPeriodDays = 366
 
 const hoursPerDay = 24
 
+// PeriodError is a refusal of one of the dates of a period, with the message every financial view shows.
+type PeriodError struct {
+	Field   string
+	Code    string
+	Message string
+}
+
+func (refusal *PeriodError) Error() string {
+	return "invalid financial period " + refusal.Field + ": " + refusal.Code
+}
+
 var (
-	errStartDateRequired = errors.New("financial period start date is required")
-	errEndDateRequired   = errors.New("financial period end date is required")
-	errPeriodOrder       = errors.New("financial period ends before it starts")
-	errPeriodTooLong     = errors.New("financial period is longer than allowed")
+	errStartDateRequired = &PeriodError{"start_date", "required", "Informe a data inicial do período."}
+	errEndDateRequired   = &PeriodError{"end_date", "required", "Informe a data final do período."}
+	errPeriodOrder       = &PeriodError{"end_date", "invalid_period", "Informe uma data final igual ou posterior à inicial."}
+	errPeriodTooLong     = &PeriodError{"end_date", "period_too_long", fmt.Sprintf("Informe um período de até %d dias.", MaxPeriodDays)}
 )
 
 // Period is an inclusive range of civil dates in the establishment's time zone.
@@ -25,9 +37,24 @@ type Period struct {
 	End   time.Time
 }
 
-// requestedPeriod validates the optional dates of a query. A nil period means the default one,
+// ReadPeriodDate reads an optional civil date from a query. An absent parameter returns nil.
+func ReadPeriodDate(values url.Values, field string) (*time.Time, error) {
+	dates, present := values[field]
+	if !present {
+		return nil, nil
+	}
+	if len(dates) == 1 {
+		date, err := time.Parse(time.DateOnly, dates[0])
+		if err == nil && date.Format(time.DateOnly) == dates[0] {
+			return &date, nil
+		}
+	}
+	return nil, &PeriodError{field, "invalid_date", "Informe uma única data válida no formato AAAA-MM-DD."}
+}
+
+// RequestedPeriod validates the optional dates of a query. A nil period means the default one,
 // which depends on the establishment's current civil date.
-func requestedPeriod(start, end *time.Time) (*Period, error) {
+func RequestedPeriod(start, end *time.Time) (*Period, error) {
 	switch {
 	case start == nil && end == nil:
 		return nil, nil
@@ -46,8 +73,8 @@ func requestedPeriod(start, end *time.Time) (*Period, error) {
 	return &period, nil
 }
 
-// defaultPeriod runs from the first day of the current month to the current day, both in the given zone.
-func defaultPeriod(now time.Time, location *time.Location) Period {
+// DefaultPeriod runs from the first day of the current month to the current day, both in the given zone.
+func DefaultPeriod(now time.Time, location *time.Location) Period {
 	year, month, day := now.In(location).Date()
 	return Period{
 		Start: time.Date(year, month, 1, 0, 0, 0, 0, time.UTC),

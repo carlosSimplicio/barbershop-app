@@ -7,12 +7,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/httpserver"
 	"barbershop-app/backend/internal/platform/pagination"
+	"barbershop-app/backend/internal/platform/ptbr"
 	api "barbershop-app/backend/openapi/generated"
 
 	"github.com/gin-gonic/gin"
@@ -87,9 +87,9 @@ func writeCatalogError(httpContext *gin.Context, err error) {
 	case errors.Is(err, ErrInvalidName):
 		writeFieldError(httpContext, "name", "invalid_name", fmt.Sprintf("Informe um nome com até %d caracteres.", MaxNameCodePoints))
 	case errors.Is(err, ErrInvalidPrice):
-		writeFieldError(httpContext, "price_cents", "invalid_price", fmt.Sprintf("Informe um preço de %s a %s.", formatBRLBound(MinPriceCents), formatBRLBound(MaxPriceCents)))
+		writeFieldError(httpContext, "price_cents", "invalid_price", fmt.Sprintf("Informe um preço de %s a %s.", ptbr.FormatBRL(MinPriceCents), ptbr.FormatBRL(MaxPriceCents)))
 	case errors.Is(err, ErrInvalidDuration):
-		writeFieldError(httpContext, "duration_minutes", "invalid_duration", fmt.Sprintf("Informe de %s a %s minutos inteiros.", formatIntegerBound(MinDurationMinutes), formatIntegerBound(MaxDurationMinutes)))
+		writeFieldError(httpContext, "duration_minutes", "invalid_duration", fmt.Sprintf("Informe de %s a %s minutos inteiros.", ptbr.FormatInteger(MinDurationMinutes), ptbr.FormatInteger(MaxDurationMinutes)))
 	case errors.Is(err, ErrInvalidStatus):
 		writeFieldError(httpContext, "active", "invalid_status", "Informe o estado ativo do serviço.")
 	case errors.Is(err, ErrInvalidRequest):
@@ -98,18 +98,6 @@ func writeCatalogError(httpContext *gin.Context, err error) {
 		slog.Error("catalog_operation_failed", "request_id", httpserver.RequestID(httpContext))
 		writeError(httpContext, http.StatusInternalServerError, "internal_error", "Não foi possível concluir a operação.")
 	}
-}
-
-func formatIntegerBound(value int64) string {
-	digits := strconv.FormatInt(value, 10)
-	for position := len(digits) - 3; position > 0; position -= 3 {
-		digits = digits[:position] + "." + digits[position:]
-	}
-	return digits
-}
-
-func formatBRLBound(cents int64) string {
-	return fmt.Sprintf("R$ %s,%02d", formatIntegerBound(cents/100), cents%100)
 }
 
 func writeError(httpContext *gin.Context, status int, code, message string) {

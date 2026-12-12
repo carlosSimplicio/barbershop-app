@@ -6,6 +6,7 @@ import (
 	"barbershop-app/backend/internal/availability"
 	"barbershop-app/backend/internal/catalog"
 	"barbershop-app/backend/internal/establishment"
+	"barbershop-app/backend/internal/expenses"
 	"barbershop-app/backend/internal/finance"
 	"barbershop-app/backend/internal/health"
 	"barbershop-app/backend/internal/onboarding"
@@ -30,11 +31,12 @@ type Handler struct {
 	authentication       *auth.Handler
 	onboarding           *onboarding.Handler
 	establishment        *establishment.Handler
+	expenses             *expenses.Handler
 	finance              *finance.Handler
 	professionals        *professionals.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler, financeHandler *finance.Handler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler, financeHandler *finance.Handler, expensesHandler *expenses.Handler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -49,6 +51,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		appointments:         appointmentsHandler,
 		agenda:               agendaHandler,
 		finance:              financeHandler,
+		expenses:             expensesHandler,
 	}
 }
 
@@ -318,4 +321,44 @@ func (handler *Handler) PatchProfessionalScheduleBlock(httpContext *gin.Context,
 
 func (handler *Handler) PostProfessionalScheduleBlockCancellation(httpContext *gin.Context, professionalID, blockID uuid.UUID) {
 	handler.scheduleBlocks.PostProfessionalScheduleBlockCancellation(httpContext, professionalID, blockID)
+}
+
+func (handler *Handler) GetExpenseCategories(httpContext *gin.Context) {
+	handler.expenses.GetExpenseCategories(httpContext)
+}
+
+func (handler *Handler) PostExpenseCategory(httpContext *gin.Context) {
+	handler.expenses.PostExpenseCategory(httpContext)
+}
+
+func (handler *Handler) PatchExpenseCategory(httpContext *gin.Context, categoryID uuid.UUID) {
+	handler.expenses.PatchExpenseCategory(httpContext, categoryID)
+}
+
+func (handler *Handler) PostExpense(httpContext *gin.Context) {
+	handler.expenses.PostExpense(httpContext)
+}
+
+func (handler *Handler) GetExpenses(httpContext *gin.Context, parameters api.GetExpensesParams) {
+	handler.expenses.GetExpenses(httpContext, parameters)
+}
+
+func (handler *Handler) PostExpensePayment(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PostExpensePayment(httpContext, expenseID)
+}
+
+func (handler *Handler) PostExpensePaymentReversal(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PostExpensePaymentReversal(httpContext, expenseID)
+}
+
+func (handler *Handler) PatchExpense(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PatchExpense(httpContext, expenseID)
+}
+
+func (handler *Handler) PostExpenseCancellation(httpContext *gin.Context, expenseID uuid.UUID) {
+	handler.expenses.PostExpenseCancellation(httpContext, expenseID)
+}
+
+func (handler *Handler) GetExpenseHistory(httpContext *gin.Context, expenseID uuid.UUID, parameters api.GetExpenseHistoryParams) {
+	handler.expenses.GetExpenseHistory(httpContext, expenseID, parameters)
 }

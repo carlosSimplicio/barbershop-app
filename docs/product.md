@@ -276,19 +276,28 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Permita cadastrar uma despesa prevista com data atual ou futura. Despesas `planned` não compõem os totais financeiros.
 - Para uma despesa já quitada, permita a criação direta como `paid`, desde que a data real do pagamento seja atual ou passada.
 - Uma despesa com data futura deve ser criada como `planned` e nunca como `paid`.
+- A despesa criada como `planned` tem data prevista atual ou futura. Na criada como `paid`, a data prevista pode ser passada ou futura. As datas são civis e comparadas com o dia atual no fuso do estabelecimento.
+- O valor vai de R$ 0,01 a R$ 9.999.999,99, e a descrição tem até 120 caracteres. O cadastro aceita somente categoria ativa.
+- O proprietário cadastra despesas em “Despesas”. Repetir a mesma tentativa com os mesmos dados recupera a despesa, sem duplicá-la.
+- O proprietário consulta despesas por estado, em páginas, inclusive com o acesso expirado. As previstas incluem todas, da data prevista mais antiga para a mais recente, para que nenhuma atrasada fique oculta. As pagas seguem a data de pagamento, da mais recente para a mais antiga, com o mesmo período padrão e limite de 366 dias de “Meus atendimentos”. As canceladas começam pelo cancelamento mais recente.
 - A chegada da data prevista não altera o estado automaticamente. Somente o proprietário pode marcar a despesa como `paid` e informar a data real do pagamento.
 - Destaque no painel como atrasada toda despesa ainda `planned` cuja data prevista já passou no fuso do estabelecimento. Esse alerta é calculado e não cria outro estado.
 - Não envie notificação externa sobre o atraso no MVP.
-- A data real de pagamento não pode estar no futuro. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
+- A data real de pagamento não pode estar no futuro. Em despesa paga, a data do pagamento e a prevista são aceitas a partir de 01/01/2000, no cadastro, no pagamento e na edição, para recusar anos digitados incompletos, como 0026. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
+- Marcar como `paid` exige somente a data do pagamento, sem justificativa. O proprietário pode desfazer o pagamento com justificativa: a despesa volta para `planned`, perde a data de pagamento e conserva a prevista, então pode voltar já atrasada. As duas ações ficam no histórico.
 - Somente o proprietário pode criar ou editar despesas.
-- Ao editar uma despesa, exija justificativa e preserve autor, data, valores anteriores e novos no histórico de auditoria.
+- A edição não exige justificativa. Preserve autor, data, valores anteriores e novos no histórico de auditoria. Salvar dados iguais não gera nova entrada. O proprietário consulta o histórico de cada despesa, da alteração mais recente para a mais antiga.
+- A edição altera descrição, categoria, valor e data prevista e, em despesa paga, a data de pagamento. Ela não altera o estado. Em despesa prevista, uma data prevista nova não pode estar no passado, mas uma despesa atrasada pode conservar a sua. A despesa pode conservar uma categoria desativada, mas não trocar para uma.
 - Não sobrescreva silenciosamente lançamentos de despesas já contabilizados.
 - O proprietário pode cancelar uma despesa lançada por engano, mas não excluí-la fisicamente.
-- Cancelamento exige justificativa e registra autor e data; a despesa cancelada permanece no histórico e deixa de compor os totais financeiros.
+- Cancelamento exige justificativa e registra autor e data; a despesa cancelada permanece no histórico e deixa de compor os totais financeiros. O cancelamento vale para despesa prevista ou paga, preserva os valores e a data de pagamento e é definitivo: uma despesa cancelada não aceita outra alteração.
 - Cada despesa é lançada individualmente no MVP; não gere recorrências automaticamente.
 - Ofereça categorias padrão de despesas definidas pelo sistema.
 - Categorias padrão iniciais: `rent` (aluguel), `water` (água), `electricity` (energia), `internet_phone` (internet/telefone), `supplies` (materiais e insumos), `maintenance` (manutenção), `marketing`, `taxes_fees` (impostos e taxas) e `other` (outros).
 - Permita que o proprietário crie categorias personalizadas restritas ao próprio estabelecimento.
+- Pela API, o proprietário consulta as categorias padrão e personalizadas e cria, renomeia, desativa e reativa as personalizadas, sem justificativa. A consulta continua disponível com o acesso expirado. Categorias personalizadas não são excluídas, mesmo sem uso, e os registros anteriores mostram o nome atual.
+- O nome da categoria personalizada tem até 60 caracteres e é único no estabelecimento, sem diferenciar maiúsculas de minúsculas. A regra considera também as categorias padrão e as inativas.
+- Criar uma categoria não fixa o fuso do estabelecimento. A primeira despesa fixa.
 - Categorias padrão não podem ser renomeadas ou excluídas pelo estabelecimento.
 - Categorias personalizadas já usadas em lançamentos devem ser desativadas, não excluídas, preservando o histórico.
 - Categorias inativas não aparecem em novos lançamentos, mas continuam visíveis nos registros anteriores.
@@ -346,6 +355,10 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Use o nome do estabelecimento como base para o texto alternativo do logo quando não houver descrição mais adequada.
 - Página pública e agenda operacional são mobile-first.
 - “Meus atendimentos”, a visão financeira do profissional, é mobile-first.
+- Em `/painel/despesas`, “Despesas”, exclusiva do proprietário e disponível na navegação do painel, alterna entre “Previstas”, “Pagas” e “Canceladas”. “Previstas” abre por padrão e identifica as atrasadas com o texto “Atrasada”. “Pagas” oferece o período e o mantém ao trocar de lista. “Canceladas” mostra o instante e a justificativa. A página não mostra totais. Com o acesso expirado, continua disponível para consulta.
+- “Categorias”, no cabeçalho de “Despesas”, abre uma modal com as categorias padrão, sem ações, e as personalizadas, com “Renomear” e “Desativar” ou “Reativar”. O proprietário também cria categorias ali. Um nome repetido é apontado no campo e preserva o texto digitado. Em modo somente leitura, as ações ficam indisponíveis.
+- “Nova despesa” abre o cadastro em “Despesas”. Marcar “Já foi paga” pede a data do pagamento, que começa com o dia atual do estabelecimento, e a data prevista a acompanha até ser editada. O campo de valor orienta a digitar sem separador de milhar, com até duas casas decimais. “Editar”, em despesas previstas e pagas, começa com os valores atuais, não pede justificativa e mostra a data de pagamento somente em despesa paga. As opções trazem as categorias ativas e, na edição, a categoria inativa atual, identificada como tal. Depois do cadastro, a página mostra a lista do estado criado, e a confirmação avisa quando o pagamento está fora do período retornado pela nova consulta. Uma falha sem resultado conhecido conserva o rascunho mesmo depois de fechar a modal, e “Repetir tentativa” reenvia os dados originais sem duplicar a despesa, mesmo se a categoria foi desativada. Se a API recusar a repetição por causa dos dados ou do fuso, a tentativa deixa de ser incerta. “Descartar” abandona o rascunho e libera um cadastro em branco. Se a despesa mudou desde a consulta, a edição orienta a atualizar a lista.
+- Cada despesa oferece as ações da sua situação: prevista permite “Marcar como paga”, “Editar” e “Cancelar despesa”; paga permite “Desfazer pagamento”, “Editar” e “Cancelar despesa”; cancelada oferece somente “Histórico”, disponível em todas. Em modo somente leitura, resta “Histórico”. “Marcar como paga” começa com o dia atual do estabelecimento. Desfazer o pagamento e cancelar pedem justificativa, e o cancelamento avisa que é definitivo. Uma falha preserva o preenchimento para nova tentativa, e uma despesa alterada em outro lugar orienta a atualizar a lista. Depois de cada alteração, a lista atual é atualizada, e a confirmação do pagamento avisa quando a data está fora do período consultado. “Histórico” mostra cada alteração com autor, instante, valores que mudaram e justificativa, e o cadastro com os valores iniciais.
 - Demais áreas administrativas e financeiras priorizam desktop, mas permanecem responsivas.
 - Evite versões duplicadas quando um componente responsivo atender aos dois contextos.
 - Componentes próprios devem preservar alvos de toque adequados, navegação por teclado, foco visível, contraste e rótulos acessíveis.

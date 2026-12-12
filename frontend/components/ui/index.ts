@@ -9,6 +9,10 @@ export {
   formatBrazilianPhoneNumber,
   type BrazilianPhoneFieldProps,
 } from "./brazilian-phone-field/brazilian-phone-field";
+export {
+  CheckboxField,
+  type CheckboxFieldProps,
+} from "./checkbox-field/checkbox-field";
 export { Field, type FieldProps } from "./field/field";
 export { FileField, type FileFieldProps } from "./file-field/file-field";
 export { Feedback, type FeedbackProps } from "./feedback/feedback";
@@ -39,6 +43,10 @@ export {
   RecordSummary,
   type RecordSummaryProps,
 } from "./record-summary/record-summary";
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+} from "./segmented-control/segmented-control";
 export { Select, type SelectProps } from "./select/select";
 export {
   SelectField,

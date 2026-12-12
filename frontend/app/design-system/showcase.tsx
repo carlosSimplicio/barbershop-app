@@ -8,6 +8,7 @@ import {
   AffixedInput,
   BrazilianPhoneField,
   Button,
+  CheckboxField,
   Field,
   FileField,
   Feedback,
@@ -20,6 +21,7 @@ import {
   RecordList,
   RecordListPanel,
   RecordSummary,
+  SegmentedControl,
   type RecordListView,
   SelectField,
   TextareaField,
@@ -221,6 +223,8 @@ export function DesignSystemShowcase() {
               label="Texto"
               placeholder="Ex.: Estúdio Aurora"
             />
+            <CheckboxField label="Opção que muda o formulário" />
+            <CheckboxField label="Opção indisponível" disabled />
             <BrazilianPhoneField
               hint="DDD e número com máscara para telefone fixo ou celular."
               id="showcase-phone"
@@ -427,6 +431,16 @@ export function DesignSystemShowcase() {
           </p>
           <RecordListPanelExample />
           <p>
+            A situação tem os tons neutro, de sucesso e de alerta. O texto
+            sempre a identifica; a cor apenas a reforça.
+          </p>
+          <RecordSummary
+            title="Registro em atraso"
+            status={{ label: "Atrasada", tone: "danger" }}
+          >
+            <span>Situação que pede atenção.</span>
+          </RecordSummary>
+          <p>
             A consulta pública compõe RecordList e RecordSummary com botões
             secundários para paginar por cursor. Páginas já carregadas são
             reapresentadas sem nova requisição. O carregamento e a página atual
@@ -440,6 +454,14 @@ export function DesignSystemShowcase() {
             continuar visível. Selecione “Lista longa” para conferir o
             comportamento.
           </p>
+        </Showcase>
+        <Showcase title="Alternância de visão">
+          <p>
+            SegmentedControl alterna entre poucas visões do mesmo conteúdo. O
+            grupo tem rótulo acessível, e a opção atual é informada como
+            pressionada. Em telas estreitas, as opções quebram de linha.
+          </p>
+          <SegmentedControlExample />
         </Showcase>
         <Showcase title="Indicadores somente leitura">
           <p>
@@ -639,6 +661,21 @@ function ScheduleBlockImpactExample() {
         />
       ) : null}
     </>
+  );
+}
+
+function SegmentedControlExample() {
+  const [value, setValue] = useState<"planned" | "paid">("planned");
+  return (
+    <SegmentedControl
+      label="Visão de exemplo"
+      options={[
+        { value: "planned", label: "Previstas" },
+        { value: "paid", label: "Pagas" },
+      ]}
+      value={value}
+      onChange={setValue}
+    />
   );
 }
 

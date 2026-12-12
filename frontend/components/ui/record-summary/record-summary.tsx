@@ -8,7 +8,7 @@ export type RecordSummaryProps = {
   actions?: ReactNode;
   status?: {
     label: string;
-    tone?: "neutral" | "success";
+    tone?: "neutral" | "success" | "danger";
   };
 };
 

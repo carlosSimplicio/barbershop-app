@@ -2,16 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { FormEvent } from "react";
 
 import { AgendaReceiptSummary } from "@/components/appointments/agenda-workspace/agenda-receipt-summary";
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import {
-  Button,
   MetricGroup,
   RecordListPanel,
   RecordSummary,
-  TextField,
   type RecordListView,
 } from "@/components/ui";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
@@ -23,24 +20,19 @@ import { formatOfferingPrice } from "@/lib/catalog/money";
 import {
   isServiceRecordsPage,
   listServiceRecords,
-  validateServicePeriod,
-  type ServicePeriod,
-  type ServicePeriodErrors,
   type ServiceRecord,
   type ServiceRecordsPage,
   type ServiceRecordsQuery,
 } from "@/lib/finance/service-records";
 
-import styles from "./professional-service-records.module.css";
+import { ConsultedPeriod } from "../period-filter/consulted-period";
+import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
 
 type ReadState =
   | { status: "loading" | "error" | "unauthorized" }
   | { status: "success"; page: ServiceRecordsPage };
 
 const integers = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
-
-// Civil dates carry no instant, so they are formatted in the zone they are parsed in.
-const civilDates = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 
 const voidedLabel = "Anulado";
 
@@ -67,15 +59,12 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
   const [read, setRead] = useState<ReadState>({ status: "loading" });
   // The indicators keep the last confirmed values, marked busy, while another period loads.
   const [lastPage, setLastPage] = useState<ServiceRecordsPage | null>(null);
-  const [draft, setDraft] = useState<ServicePeriod>({ start: "", end: "" });
-  const [draftEdited, setDraftEdited] = useState(false);
-  const [errors, setErrors] = useState<ServicePeriodErrors>({});
+  const periodDraft = usePeriodDraft();
   const listRef = useRef<HTMLElement>(null);
-  // The fields show the effective period until the professional edits them.
   const showPage = useEffectEvent((page: ServiceRecordsPage) => {
     setRead({ status: "success", page });
     setLastPage(page);
-    if (!draftEdited) setDraft({ start: page.start_date, end: page.end_date });
+    periodDraft.showEffective({ start: page.start_date, end: page.end_date });
   });
 
   // After a failure the last values must not return as current while a retry loads.
@@ -139,20 +128,6 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
     setQuery(next);
   }
 
-  function submitPeriod(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const nextErrors = validateServicePeriod(draft);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    loadQuery({ period: { ...draft }, offset: FIRST_PAGE_OFFSET });
-  }
-
-  function editDraft(field: keyof ServicePeriod, value: string) {
-    setDraftEdited(true);
-    setDraft((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
-  }
-
   if (read.status === "unauthorized") return null;
 
   const loading = read.status === "loading";
@@ -172,37 +147,16 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
 
   return (
     <>
-      <form
-        aria-label="Período"
-        className={styles.period}
-        noValidate
-        onSubmit={submitPeriod}
-      >
-        <TextField
-          label="Data inicial"
-          type="date"
-          value={draft.start}
-          error={errors.start}
-          onChange={(event) => editDraft("start", event.currentTarget.value)}
-        />
-        <TextField
-          label="Data final"
-          type="date"
-          value={draft.end}
-          error={errors.end}
-          onChange={(event) => editDraft("end", event.currentTarget.value)}
-        />
-        <Button className={styles.submit} type="submit">
-          Consultar
-        </Button>
-      </form>
+      <PeriodFilter
+        draft={periodDraft}
+        onConsult={(period) => loadQuery({ period, offset: FIRST_PAGE_OFFSET })}
+      />
       {lastPage ? (
         <>
-          {/* The fields may hold dates that were not submitted yet. */}
-          <p className={styles.consulted}>
-            Período consultado: {civilDateLabel(lastPage.start_date)} a{" "}
-            {civilDateLabel(lastPage.end_date)}
-          </p>
+          <ConsultedPeriod
+            start={lastPage.start_date}
+            end={lastPage.end_date}
+          />
           <MetricGroup
             busy={loading}
             label="Indicadores do período"
@@ -264,10 +218,6 @@ function ServiceRecordsContent({ professionalId }: { professionalId: string }) {
       />
     </>
   );
-}
-
-function civilDateLabel(date: string) {
-  return civilDates.format(new Date(`${date}T00:00:00Z`));
 }
 
 function ServiceRecordSummary({

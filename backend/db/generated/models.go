@@ -148,6 +148,74 @@ type EstablishmentTrial struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
+type Expense struct {
+	ID                  pgtype.UUID        `json:"id"`
+	EstablishmentID     pgtype.UUID        `json:"establishment_id"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	Version             int64              `json:"version"`
+	CreatedBy           pgtype.UUID        `json:"created_by"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	CanceledAt          pgtype.Timestamptz `json:"canceled_at"`
+	CanceledBy          pgtype.UUID        `json:"canceled_by"`
+	CancellationReason  pgtype.Text        `json:"cancellation_reason"`
+}
+
+type ExpenseCategory struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	Name            string             `json:"name"`
+	NameKey         string             `json:"name_key"`
+	Active          bool               `json:"active"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ExpenseChange struct {
+	ID                          pgtype.UUID        `json:"id"`
+	EstablishmentID             pgtype.UUID        `json:"establishment_id"`
+	ExpenseID                   pgtype.UUID        `json:"expense_id"`
+	Kind                        string             `json:"kind"`
+	ChangedBy                   pgtype.UUID        `json:"changed_by"`
+	ChangedAt                   pgtype.Timestamptz `json:"changed_at"`
+	Reason                      pgtype.Text        `json:"reason"`
+	PreviousVersion             pgtype.Int8        `json:"previous_version"`
+	NewVersion                  int64              `json:"new_version"`
+	PreviousDescription         pgtype.Text        `json:"previous_description"`
+	PreviousDefaultCategoryCode pgtype.Text        `json:"previous_default_category_code"`
+	PreviousCategoryID          pgtype.UUID        `json:"previous_category_id"`
+	PreviousAmountCents         pgtype.Int4        `json:"previous_amount_cents"`
+	PreviousPlannedDate         pgtype.Date        `json:"previous_planned_date"`
+	PreviousPaidDate            pgtype.Date        `json:"previous_paid_date"`
+	PreviousStatus              pgtype.Text        `json:"previous_status"`
+	NewDescription              string             `json:"new_description"`
+	NewDefaultCategoryCode      pgtype.Text        `json:"new_default_category_code"`
+	NewCategoryID               pgtype.UUID        `json:"new_category_id"`
+	NewAmountCents              int32              `json:"new_amount_cents"`
+	NewPlannedDate              pgtype.Date        `json:"new_planned_date"`
+	NewPaidDate                 pgtype.Date        `json:"new_paid_date"`
+	NewStatus                   string             `json:"new_status"`
+	EditRequestDigest           []byte             `json:"edit_request_digest"`
+}
+
+type ExpenseCreationOperation struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+	ExpenseID       pgtype.UUID `json:"expense_id"`
+	RequestDigest   []byte      `json:"request_digest"`
+}
+
+type ExpenseDefaultCategory struct {
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Position int16  `json:"position"`
+}
+
 type PasswordRecoveryToken struct {
 	ID            pgtype.UUID        `json:"id"`
 	UserID        pgtype.UUID        `json:"user_id"`

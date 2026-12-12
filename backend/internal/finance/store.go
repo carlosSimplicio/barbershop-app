@@ -39,7 +39,7 @@ func (store *PostgresStore) readRecords(ctx context.Context, scope recordsScope,
 			if err != nil {
 				return fmt.Errorf("load financial records time zone: %w", err)
 			}
-			period = defaultPeriod(now(), location)
+			period = DefaultPeriod(now(), location)
 		}
 		tenant := pgtype.UUID{Bytes: scope.Tenant, Valid: true}
 		professional := pgtype.UUID{Bytes: scope.ProfessionalID.UUID, Valid: scope.ProfessionalID.Valid}
