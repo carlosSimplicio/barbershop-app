@@ -445,6 +445,7 @@
 - `MetricGroup` apresenta indicadores somente leitura como uma lista de definições identificada, com cartões de rótulo visível e valor já formatado que se reorganizam em uma coluna em telas estreitas. `busy` marca o grupo como ocupado enquanto uma nova consulta mantém os valores anteriores.
 - `DataTable`, em `components/ui`, apresenta uma tabela semântica com legenda e cabeçalhos de coluna. A legenda identifica também a região de rolagem horizontal, alcançável por teclado. Colunas numéricas alinham valores à direita com algarismos tabulares. O consumidor fornece cabeçalhos e conteúdo; a tabela não controla consultas ou paginação.
 - `PageNavigation` compartilha os controles e os limites de paginação de `RecordListPanel` e das tabelas financeiras. O workspace do proprietário mantém o período efetivo em cada navegação e retorna à página anterior quando uma página posterior fica vazia após alterações nos registros.
+- Ao paginar no Financeiro, o grupo de resultados permanece montado e marcado como ocupado. Os botões de paginação ficam temporariamente desabilitados e o foco fica na navegação da tabela acionada. Se a consulta falhar enquanto essa navegação ainda tem o foco, ele segue para “Tentar novamente”.
 - Alterações visuais em componentes existentes devem atualizar simultaneamente o design system e todos os usos afetados, sem divergência conhecida entre documentação e implementação.
 
 ### Renderização e API

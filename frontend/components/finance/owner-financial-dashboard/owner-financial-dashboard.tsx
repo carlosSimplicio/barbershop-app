@@ -26,7 +26,8 @@ import { DashboardServiceTable } from "./dashboard-service-table";
 import styles from "./owner-financial-dashboard.module.css";
 
 type ReadState =
-  | { status: "loading" | "error" | "unauthorized" }
+  | { status: "loading"; dashboard?: FinancialDashboard }
+  | { status: "error" | "unauthorized" }
   | { status: "success"; dashboard: FinancialDashboard };
 
 const counters = new Intl.NumberFormat("pt-BR");
@@ -50,7 +51,10 @@ function DashboardContent() {
   const [query, setQuery] = useState<DashboardQuery>(firstPages);
   const [read, setRead] = useState<ReadState>({ status: "loading" });
   const pending = useRef<AbortController | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const serviceNavigation = useRef<HTMLElement>(null);
+  const expenseNavigation = useRef<HTMLElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const focusRetry = useRef(false);
 
   const showResult = useEffectEvent((dashboard: FinancialDashboard) => {
     periodDraft.showEffective({
@@ -64,6 +68,19 @@ function DashboardContent() {
     void reload();
     router.replace("/testes");
   });
+  const showError = useEffectEvent(() => {
+    const focused = document.activeElement;
+    focusRetry.current =
+      focused === serviceNavigation.current ||
+      focused === expenseNavigation.current;
+    setRead({ status: "error" });
+  });
+
+  useEffect(() => {
+    if (read.status === "error" && focusRetry.current) {
+      retryButton.current?.focus();
+    }
+  }, [read.status]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,17 +120,17 @@ function DashboardContent() {
           showResult(result.data);
           return;
         }
-        setRead({ status: "error" });
+        showError();
       })
       .catch(() => {
-        if (!controller.signal.aborted) setRead({ status: "error" });
+        if (!controller.signal.aborted) showError();
       });
     return () => controller.abort();
   }, [query]);
 
-  function load(next: DashboardQuery) {
+  function load(next: DashboardQuery, dashboard?: FinancialDashboard) {
     pending.current?.abort();
-    setRead({ status: "loading" });
+    setRead({ status: "loading", dashboard });
     setQuery({ ...next });
   }
 
@@ -133,10 +150,15 @@ function DashboardContent() {
 
   function changePage(
     offset: Partial<Pick<DashboardQuery, "serviceOffset" | "expenseOffset">>,
+    navigation: HTMLElement | null,
   ) {
-    heading.current?.focus();
-    load({ ...queryWithEffectivePeriod(), ...offset });
+    if (read.status !== "success") return;
+    navigation?.focus({ preventScroll: true });
+    load({ ...queryWithEffectivePeriod(), ...offset }, read.dashboard);
   }
+
+  const dashboard = "dashboard" in read ? read.dashboard : undefined;
+  const loading = read.status === "loading";
 
   return (
     <section
@@ -144,9 +166,7 @@ function DashboardContent() {
       aria-labelledby="financial-dashboard-heading"
     >
       <header className={styles.heading}>
-        <h1 id="financial-dashboard-heading" ref={heading} tabIndex={-1}>
-          Financeiro
-        </h1>
+        <h1 id="financial-dashboard-heading">Financeiro</h1>
         <Button
           type="button"
           variant="secondary"
@@ -168,43 +188,53 @@ function DashboardContent() {
           onChange={setFilterDraft}
         />
       </PeriodFilter>
-      {read.status === "loading" ? (
-        <p role="status">Carregando financeiro…</p>
-      ) : null}
+      {loading ? <p role="status">Carregando financeiro…</p> : null}
       {read.status === "error" ? (
         <Feedback
           variant="error"
           title="Não foi possível consultar o financeiro"
-          action={<Button onClick={refresh}>Tentar novamente</Button>}
+          action={
+            <Button ref={retryButton} onClick={refresh}>
+              Tentar novamente
+            </Button>
+          }
         >
           Tente consultar novamente.
         </Feedback>
       ) : null}
-      {read.status === "success" ? (
-        <>
+      {dashboard ? (
+        <div aria-busy={loading} className={styles.results}>
           <ConsultedPeriod
-            start={read.dashboard.start_date}
-            end={read.dashboard.end_date}
+            start={dashboard.start_date}
+            end={dashboard.end_date}
           />
-          {query.filters && !read.dashboard.expenses ? (
+          {query.filters && !dashboard.expenses ? (
             <ConsultedDashboardFilters filters={query.filters} />
           ) : null}
           <MetricGroup
             label="Indicadores do período"
-            metrics={dashboardMetrics(read.dashboard)}
+            metrics={dashboardMetrics(dashboard)}
           />
           <DashboardServiceTable
-            page={read.dashboard.service_records}
-            timeZone={read.dashboard.time_zone}
-            onPageChange={(serviceOffset) => changePage({ serviceOffset })}
+            page={dashboard.service_records}
+            timeZone={dashboard.time_zone}
+            busy={loading}
+            navigationRef={serviceNavigation}
+            onPageChange={(serviceOffset) =>
+              changePage({ serviceOffset }, serviceNavigation.current)
+            }
           />
-          {read.dashboard.expenses ? (
+          {dashboard.expenses ? (
             <DashboardExpenseTable
-              page={read.dashboard.expenses}
-              onPageChange={(expenseOffset) => changePage({ expenseOffset })}
+              page={dashboard.expenses}
+              busy={loading}
+              navigationRef={expenseNavigation}
+              onPageChange={(expenseOffset) =>
+                changePage({ expenseOffset }, expenseNavigation.current)
+              }
             />
           ) : null}
-        </>
+        </div>
       ) : null}
     </section>
   );

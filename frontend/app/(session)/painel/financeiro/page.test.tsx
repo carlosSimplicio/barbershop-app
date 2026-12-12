@@ -304,8 +304,11 @@ test("detalha pagos e gratuitos no fuso retornado e pagina somente os atendiment
   const pagination = screen.getByRole("navigation", {
     name: "Paginação dos atendimentos",
   });
-  fireEvent.click(within(pagination).getByRole("button", { name: "Próxima" }));
+  const next = within(pagination).getByRole("button", { name: "Próxima" });
+  next.focus();
+  fireEvent.click(next);
   expect(await screen.findByText("Retoque")).toBeVisible();
+  expect(pagination).toHaveFocus();
   expect(screen.getByText("Página 2")).toBeVisible();
   expect(screen.getByText(/R\$\s*228,00/)).toBeVisible();
   expect(query(fetch.mock.calls[2][0])).toEqual({
@@ -392,24 +395,28 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
     amount_cents: 9000,
     paid_date: "2027-01-03",
   };
-  const fetch = mockFetch(
-    initial,
-    laterServices,
-    {
-      ...laterServices,
-      expenses: {
-        ...expenses,
-        items: [lastExpense],
-        offset: 20,
-        has_more: false,
-      },
+  const laterExpenses = {
+    ...laterServices,
+    expenses: {
+      ...expenses,
+      items: [lastExpense],
+      offset: 20,
+      has_more: false,
     },
-    {
-      ...laterServices,
-      expenses: { ...expenses, items: [], offset: 20, has_more: false },
-    },
-    laterServices,
-  );
+  };
+  let resolveExpenses: (result: Response) => void = () => {};
+  const fetch = mockFetch(initial, laterServices)
+    .mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (resolveExpenses = resolve)),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...laterServices,
+        expenses: { ...expenses, items: [], offset: 20, has_more: false },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json(laterServices))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
   renderPage();
   const table = await screen.findByRole("table", {
     name: "Despesas pagas do período",
@@ -417,17 +424,27 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
   expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
     /Aluguel fictício.*Aluguel.*04\/01\/2027.*R\$\s*1\.500,00/,
   );
-  const next = (label: string) =>
-    within(screen.getByRole("navigation", { name: label })).getByRole(
-      "button",
-      { name: "Próxima" },
-    );
-  fireEvent.click(next("Paginação dos atendimentos"));
-  await waitFor(() =>
-    expect(next("Paginação dos atendimentos")).toBeDisabled(),
+  const servicePagination = screen.getByRole("navigation", {
+    name: "Paginação dos atendimentos",
+  });
+  const expensePagination = screen.getByRole("navigation", {
+    name: "Paginação das despesas",
+  });
+  fireEvent.click(
+    within(servicePagination).getByRole("button", { name: "Próxima" }),
   );
-  fireEvent.click(next("Paginação das despesas"));
+  await within(servicePagination).findByText("Página 2");
+  const nextExpense = within(expensePagination).getByRole("button", {
+    name: "Próxima",
+  });
+  nextExpense.focus();
+  fireEvent.click(nextExpense);
+  expect(expensePagination).toHaveFocus();
+  expect(nextExpense).toBeDisabled();
+  expect(screen.getByText("Carregando financeiro…")).toBeVisible();
+  await act(async () => resolveExpenses(Response.json(laterExpenses)));
   expect(await screen.findByText("Água fictícia")).toBeVisible();
+  expect(expensePagination).toHaveFocus();
   expect(screen.getByText(/R\$\s*30\.090,00/)).toBeVisible();
   expect(query(fetch.mock.calls[3][0])).toMatchObject({
     start_date: initial.start_date,
@@ -441,6 +458,14 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
     offset: "20",
     expense_offset: "0",
   });
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Paginação das despesas" }),
+    ).getByRole("button", { name: "Próxima" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Tentar novamente" }),
+  ).toHaveFocus();
 });
 
 test("combina filtros, inclui opções inativas de outras páginas e volta à visão geral", async () => {

@@ -1,4 +1,5 @@
-.workspace {
+.workspace,
+.results {
   display: grid;
   min-width: 0;
   gap: var(--space-4);

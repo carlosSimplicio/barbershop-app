@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 import { DataTable, PageNavigation } from "@/components/ui";
 import {
   agendaInstantLabel,
@@ -9,12 +11,16 @@ import type { FinancialDashboard } from "@/lib/finance/financial-dashboard";
 type DashboardServiceTableProps = {
   page: FinancialDashboard["service_records"];
   timeZone: string;
+  busy: boolean;
+  navigationRef: Ref<HTMLElement>;
   onPageChange: (offset: number) => void;
 };
 
 export function DashboardServiceTable({
   page,
   timeZone,
+  busy,
+  navigationRef,
   onPageChange,
 }: DashboardServiceTableProps) {
   return (
@@ -60,6 +66,8 @@ export function DashboardServiceTable({
       <PageNavigation
         label="Paginação dos atendimentos"
         page={page}
+        busy={busy}
+        ref={navigationRef}
         onPageChange={onPageChange}
       />
     </>
