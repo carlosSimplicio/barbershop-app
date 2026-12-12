@@ -714,6 +714,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cadastra uma despesa prevista ou já paga
+         * @description Exclusivo do proprietário. As datas são civis e comparadas com o dia atual no fuso do estabelecimento. A primeira despesa fixa o fuso.
+         */
+        post: operations["postExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expense-categories": {
         parameters: {
             query?: never;
@@ -1863,6 +1883,67 @@ export interface components {
              * @description Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
              */
             voided_at?: string;
+        };
+        CreateExpenseRequest: {
+            /**
+             * Format: uuid
+             * @description UUID v4 da tentativa. Repita-o com os mesmos dados para recuperar a confirmação.
+             */
+            operation_key: string;
+            description: components["schemas"]["ExpenseDescription"];
+            category_id: components["schemas"]["ExpenseCategoryReference"];
+            amount_cents: components["schemas"]["ExpenseAmount"];
+            /**
+             * Format: date
+             * @description Data prevista. Atual ou futura em despesa prevista e livre em despesa paga.
+             */
+            planned_date: string;
+            /**
+             * Format: date
+             * @description Data real do pagamento, atual ou passada. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+             */
+            paid_date?: string;
+            /** @enum {string} */
+            status: "planned" | "paid";
+            /** @description Fuso IANA usado no preenchimento. */
+            time_zone: string;
+        };
+        ExpenseDescription: string;
+        /** @description Código de uma categoria padrão ou UUID de uma personalizada. */
+        ExpenseCategoryReference: string;
+        /**
+         * Format: int32
+         * @description Valor em centavos.
+         */
+        ExpenseAmount: number;
+        /** @enum {string} */
+        ExpenseStatus: "planned" | "paid" | "canceled";
+        Expense: {
+            /** Format: uuid */
+            id: string;
+            /** @description Versão opaca exigida nas alterações. */
+            version: string;
+            description: components["schemas"]["ExpenseDescription"];
+            category: components["schemas"]["ExpenseCategory"];
+            amount_cents: components["schemas"]["ExpenseAmount"];
+            /** Format: date */
+            planned_date: string;
+            /**
+             * Format: date
+             * @description Data real do pagamento. Uma despesa cancelada conserva a que tinha.
+             */
+            paid_date?: string;
+            status: components["schemas"]["ExpenseStatus"];
+            /** @description Verdadeiro somente em despesa prevista cuja data já passou no fuso do estabelecimento. */
+            overdue: boolean;
+            /** Format: date-time */
+            canceled_at?: string;
+            cancellation_reason?: string;
+        };
+        ExpenseConfirmation: {
+            expense: components["schemas"]["Expense"];
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
         };
         ExpenseCategoriesResponse: {
             categories: components["schemas"]["ExpenseCategory"][];
@@ -4350,6 +4431,61 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExpenseRequest"];
+            };
+        };
+        responses: {
+            /** @description Despesa cadastrada, ou seu estado atual quando recuperada pela mesma tentativa */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseConfirmation"];
+                };
+            };
+            /** @description Dados inválidos. Cada campo recusado recebe validation_failed, inclusive uma categoria inativa ou inexistente (category_unavailable). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description O fuso mudou (time_zone_changed) ou a chave já foi usada com outros dados (operation_conflict). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Corpo acima do tamanho aceito. Código request_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalServerError"];
         };
     };

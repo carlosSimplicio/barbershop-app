@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"unicode/utf8"
@@ -22,10 +21,11 @@ const maxBodyBytes = 8 * 1024
 
 type Handler struct {
 	categories *CategoryService
+	expenses   *Service
 }
 
-func NewHandler(categories *CategoryService) *Handler {
-	return &Handler{categories: categories}
+func NewHandler(categories *CategoryService, expenses *Service) *Handler {
+	return &Handler{categories: categories, expenses: expenses}
 }
 
 func (handler *Handler) GetExpenseCategories(httpContext *gin.Context) {
@@ -136,21 +136,26 @@ func categoryResponse(item category) api.ExpenseCategory {
 
 func writeExpenseError(httpContext *gin.Context, err error) {
 	var tooLarge *http.MaxBytesError
+	var refusal *fieldError
 	switch {
 	case errors.As(err, &tooLarge):
 		writeError(httpContext, http.StatusRequestEntityTooLarge, "request_too_large", "Os dados enviados excedem o tamanho aceito.")
 	case errors.Is(err, errInvalidRequest):
 		writeError(httpContext, http.StatusBadRequest, "invalid_request", "Verifique os dados informados.")
-	case errors.Is(err, errInvalidCategoryName):
-		writeFieldError(httpContext, http.StatusBadRequest, "name", "invalid_name", fmt.Sprintf("Informe um nome com até %d caracteres.", MaxCategoryNameCodePoints))
-	case errors.Is(err, errInvalidCategoryStatus):
-		writeFieldError(httpContext, http.StatusBadRequest, "active", "invalid_status", "Informe o estado ativo da categoria.")
+	case errors.As(err, &refusal):
+		writeFieldError(httpContext, http.StatusBadRequest, refusal.Field, refusal.Code, refusal.Message)
 	case errors.Is(err, errCategoryNameUnavailable):
 		writeFieldError(httpContext, http.StatusConflict, "name", "category_name_unavailable", "Já existe uma categoria com este nome.")
 	case errors.Is(err, errForbidden):
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode administrar despesas.")
 	case errors.Is(err, entitlements.ErrReadOnly):
 		writeError(httpContext, http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura.")
+	case errors.Is(err, errStalePrincipal):
+		writeError(httpContext, http.StatusUnauthorized, "authentication_required", "Entre novamente para continuar.")
+	case errors.Is(err, errTimeZoneChanged):
+		writeError(httpContext, http.StatusConflict, "time_zone_changed", "O fuso do estabelecimento mudou. Confira as datas da despesa.")
+	case errors.Is(err, errOperationConflict):
+		writeError(httpContext, http.StatusConflict, "operation_conflict", "Esta tentativa já foi confirmada com outros dados.")
 	case errors.Is(err, errCategoryNotFound):
 		writeError(httpContext, http.StatusNotFound, "not_found", "Categoria não encontrada.")
 	default:

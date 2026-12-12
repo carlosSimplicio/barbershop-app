@@ -36,6 +36,140 @@ func (q *Queries) CreateExpenseCategory(ctx context.Context, arg CreateExpenseCa
 	return i, err
 }
 
+const getExpense = `-- name: GetExpense :one
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = $1 AND expense.id = $2
+`
+
+type GetExpenseParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ID              pgtype.UUID `json:"id"`
+}
+
+type GetExpenseRow struct {
+	ID                  pgtype.UUID        `json:"id"`
+	Version             int64              `json:"version"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	CategoryName        string             `json:"category_name"`
+	CategoryActive      bool               `json:"category_active"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	CanceledAt          pgtype.Timestamptz `json:"canceled_at"`
+	CancellationReason  pgtype.Text        `json:"cancellation_reason"`
+}
+
+func (q *Queries) GetExpense(ctx context.Context, arg GetExpenseParams) (GetExpenseRow, error) {
+	row := q.db.QueryRow(ctx, getExpense, arg.EstablishmentID, arg.ID)
+	var i GetExpenseRow
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.Description,
+		&i.DefaultCategoryCode,
+		&i.CategoryID,
+		&i.CategoryName,
+		&i.CategoryActive,
+		&i.AmountCents,
+		&i.PlannedDate,
+		&i.PaidDate,
+		&i.Status,
+		&i.CanceledAt,
+		&i.CancellationReason,
+	)
+	return i, err
+}
+
+const getExpenseCreation = `-- name: GetExpenseCreation :one
+SELECT expense_id, request_digest
+FROM expense_creation_operations
+WHERE establishment_id = $1 AND operation_key = $2
+`
+
+type GetExpenseCreationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+}
+
+type GetExpenseCreationRow struct {
+	ExpenseID     pgtype.UUID `json:"expense_id"`
+	RequestDigest []byte      `json:"request_digest"`
+}
+
+func (q *Queries) GetExpenseCreation(ctx context.Context, arg GetExpenseCreationParams) (GetExpenseCreationRow, error) {
+	row := q.db.QueryRow(ctx, getExpenseCreation, arg.EstablishmentID, arg.OperationKey)
+	var i GetExpenseCreationRow
+	err := row.Scan(&i.ExpenseID, &i.RequestDigest)
+	return i, err
+}
+
+const getExpenseDefaultCategory = `-- name: GetExpenseDefaultCategory :one
+SELECT code
+FROM expense_default_categories
+WHERE code = $1
+`
+
+func (q *Queries) GetExpenseDefaultCategory(ctx context.Context, code string) (string, error) {
+	row := q.db.QueryRow(ctx, getExpenseDefaultCategory, code)
+	var code_2 string
+	err := row.Scan(&code_2)
+	return code_2, err
+}
+
+const insertExpense = `-- name: InsertExpense :one
+INSERT INTO expenses (
+    establishment_id, description, default_category_code, category_id, amount_cents,
+    planned_date, paid_date, status, created_by, created_at
+)
+VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9, $10
+)
+RETURNING id
+`
+
+type InsertExpenseParams struct {
+	EstablishmentID     pgtype.UUID        `json:"establishment_id"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	CreatedBy           pgtype.UUID        `json:"created_by"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertExpense,
+		arg.EstablishmentID,
+		arg.Description,
+		arg.DefaultCategoryCode,
+		arg.CategoryID,
+		arg.AmountCents,
+		arg.PlannedDate,
+		arg.PaidDate,
+		arg.Status,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listExpenseCategories = `-- name: ListExpenseCategories :many
 SELECT id, name, active
 FROM expense_categories
@@ -99,6 +233,106 @@ func (q *Queries) ListExpenseDefaultCategories(ctx context.Context) ([]ListExpen
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockActiveExpenseCategory = `-- name: LockActiveExpenseCategory :one
+SELECT id
+FROM expense_categories
+WHERE establishment_id = $1 AND id = $2 AND active
+FOR SHARE
+`
+
+type LockActiveExpenseCategoryParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ID              pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) LockActiveExpenseCategory(ctx context.Context, arg LockActiveExpenseCategoryParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActiveExpenseCategory, arg.EstablishmentID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const recordExpenseChange = `-- name: RecordExpenseChange :execrows
+INSERT INTO expense_changes (
+    establishment_id, expense_id, kind, changed_by, changed_at, reason, previous_version, new_version,
+    previous_description, previous_default_category_code, previous_category_id, previous_amount_cents,
+    previous_planned_date, previous_paid_date, previous_status,
+    new_description, new_default_category_code, new_category_id, new_amount_cents,
+    new_planned_date, new_paid_date, new_status
+)
+SELECT expense.establishment_id, expense.id, $1, $2, $3, $4,
+       $5, expense.version,
+       $6, $7, $8, $9,
+       $10, $11, $12,
+       expense.description, expense.default_category_code, expense.category_id, expense.amount_cents,
+       expense.planned_date, expense.paid_date, expense.status
+FROM expenses AS expense
+WHERE expense.establishment_id = $13 AND expense.id = $14
+`
+
+type RecordExpenseChangeParams struct {
+	Kind                        string             `json:"kind"`
+	ChangedBy                   pgtype.UUID        `json:"changed_by"`
+	ChangedAt                   pgtype.Timestamptz `json:"changed_at"`
+	Reason                      pgtype.Text        `json:"reason"`
+	PreviousVersion             pgtype.Int8        `json:"previous_version"`
+	PreviousDescription         pgtype.Text        `json:"previous_description"`
+	PreviousDefaultCategoryCode pgtype.Text        `json:"previous_default_category_code"`
+	PreviousCategoryID          pgtype.UUID        `json:"previous_category_id"`
+	PreviousAmountCents         pgtype.Int4        `json:"previous_amount_cents"`
+	PreviousPlannedDate         pgtype.Date        `json:"previous_planned_date"`
+	PreviousPaidDate            pgtype.Date        `json:"previous_paid_date"`
+	PreviousStatus              pgtype.Text        `json:"previous_status"`
+	EstablishmentID             pgtype.UUID        `json:"establishment_id"`
+	ExpenseID                   pgtype.UUID        `json:"expense_id"`
+}
+
+// The new values come from the expense itself, so the history always matches what was stored.
+func (q *Queries) RecordExpenseChange(ctx context.Context, arg RecordExpenseChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordExpenseChange,
+		arg.Kind,
+		arg.ChangedBy,
+		arg.ChangedAt,
+		arg.Reason,
+		arg.PreviousVersion,
+		arg.PreviousDescription,
+		arg.PreviousDefaultCategoryCode,
+		arg.PreviousCategoryID,
+		arg.PreviousAmountCents,
+		arg.PreviousPlannedDate,
+		arg.PreviousPaidDate,
+		arg.PreviousStatus,
+		arg.EstablishmentID,
+		arg.ExpenseID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const recordExpenseCreation = `-- name: RecordExpenseCreation :exec
+INSERT INTO expense_creation_operations (establishment_id, operation_key, expense_id, request_digest)
+VALUES ($1, $2, $3, $4)
+`
+
+type RecordExpenseCreationParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	OperationKey    pgtype.UUID `json:"operation_key"`
+	ExpenseID       pgtype.UUID `json:"expense_id"`
+	RequestDigest   []byte      `json:"request_digest"`
+}
+
+func (q *Queries) RecordExpenseCreation(ctx context.Context, arg RecordExpenseCreationParams) error {
+	_, err := q.db.Exec(ctx, recordExpenseCreation,
+		arg.EstablishmentID,
+		arg.OperationKey,
+		arg.ExpenseID,
+		arg.RequestDigest,
+	)
+	return err
 }
 
 const updateExpenseCategory = `-- name: UpdateExpenseCategory :one

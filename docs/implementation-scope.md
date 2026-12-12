@@ -299,7 +299,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Permitir alteração do fuso enquanto o marcador operacional estiver ausente; a primeira criação de bloqueio fixa o fuso na mesma transação.
 - [x] Integrar o marcador operacional à primeira criação de agendamento público.
 - [x] Integrar o marcador operacional ao atendimento sem agendamento.
-- [ ] Integrar o marcador operacional às despesas.
+- [x] Integrar o marcador operacional às despesas.
 - [x] Configurar pela API antecedência mínima e prazo de alteração em minutos não negativos, horizonte futuro em dias positivos e ausência/`null` como ausência de restrição.
 - [x] Aplicar os limites de antecedência e horizonte na criação pública.
 - [x] Aplicar os limites configurados no cancelamento e reagendamento de clientes.

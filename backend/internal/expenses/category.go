@@ -17,8 +17,6 @@ import (
 var (
 	errForbidden               = errors.New("expenses are outside the principal's scope")
 	errInvalidRequest          = errors.New("invalid expense request")
-	errInvalidCategoryName     = errors.New("invalid expense category name")
-	errInvalidCategoryStatus   = errors.New("invalid expense category status")
 	errCategoryNameUnavailable = errors.New("expense category name is already in use")
 	errCategoryNotFound        = errors.New("expense category not found")
 )

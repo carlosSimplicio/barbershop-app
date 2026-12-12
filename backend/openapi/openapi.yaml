@@ -2133,6 +2133,56 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /expenses:
+    post:
+      operationId: postExpense
+      summary: Cadastra uma despesa prevista ou já paga
+      description: Exclusivo do proprietário. As datas são civis e comparadas com o dia atual no fuso do estabelecimento. A primeira despesa fixa o fuso.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExpenseRequest"
+      responses:
+        "201":
+          description: Despesa cadastrada, ou seu estado atual quando recuperada pela mesma tentativa
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseConfirmation"
+        "400":
+          description: Dados inválidos. Cada campo recusado recebe validation_failed, inclusive uma categoria inativa ou inexistente (category_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: O fuso mudou (time_zone_changed) ou a chave já foi usada com outros dados (operation_conflict).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Corpo acima do tamanho aceito. Código request_too_large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /expense-categories:
     get:
       operationId: getExpenseCategories
@@ -4618,6 +4668,95 @@ components:
           type: string
           format: date-time
           description: Instante UTC da anulação, presente somente quando o registro foi anulado. Os valores são os originais e não compõem os indicadores.
+    CreateExpenseRequest:
+      type: object
+      additionalProperties: false
+      required: [operation_key, description, category_id, amount_cents, planned_date, status, time_zone]
+      properties:
+        operation_key:
+          type: string
+          format: uuid
+          description: UUID v4 da tentativa. Repita-o com os mesmos dados para recuperar a confirmação.
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category_id:
+          $ref: "#/components/schemas/ExpenseCategoryReference"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+          description: Data prevista. Atual ou futura em despesa prevista e livre em despesa paga.
+        paid_date:
+          type: string
+          format: date
+          description: Data real do pagamento, atual ou passada. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+        status:
+          type: string
+          enum: [planned, paid]
+        time_zone:
+          type: string
+          description: Fuso IANA usado no preenchimento.
+    ExpenseDescription:
+      type: string
+      minLength: 1
+      maxLength: 120
+    ExpenseCategoryReference:
+      type: string
+      description: Código de uma categoria padrão ou UUID de uma personalizada.
+    ExpenseAmount:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 999999999
+      description: Valor em centavos.
+    ExpenseStatus:
+      type: string
+      enum: [planned, paid, canceled]
+    Expense:
+      type: object
+      additionalProperties: false
+      required: [id, version, description, category, amount_cents, planned_date, status, overdue]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: string
+          description: Versão opaca exigida nas alterações.
+        description:
+          $ref: "#/components/schemas/ExpenseDescription"
+        category:
+          $ref: "#/components/schemas/ExpenseCategory"
+        amount_cents:
+          $ref: "#/components/schemas/ExpenseAmount"
+        planned_date:
+          type: string
+          format: date
+        paid_date:
+          type: string
+          format: date
+          description: Data real do pagamento. Uma despesa cancelada conserva a que tinha.
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        overdue:
+          type: boolean
+          description: Verdadeiro somente em despesa prevista cuja data já passou no fuso do estabelecimento.
+        canceled_at:
+          type: string
+          format: date-time
+        cancellation_reason:
+          type: string
+    ExpenseConfirmation:
+      type: object
+      additionalProperties: false
+      required: [expense, time_zone]
+      properties:
+        expense:
+          $ref: "#/components/schemas/Expense"
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
     ExpenseCategoriesResponse:
       type: object
       additionalProperties: false

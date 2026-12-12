@@ -334,3 +334,7 @@ func (handler *Handler) PostExpenseCategory(httpContext *gin.Context) {
 func (handler *Handler) PatchExpenseCategory(httpContext *gin.Context, categoryID uuid.UUID) {
 	handler.expenses.PatchExpenseCategory(httpContext, categoryID)
 }
+
+func (handler *Handler) PostExpense(httpContext *gin.Context) {
+	handler.expenses.PostExpense(httpContext)
+}

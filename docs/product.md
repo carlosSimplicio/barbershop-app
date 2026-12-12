@@ -276,6 +276,9 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Permita cadastrar uma despesa prevista com data atual ou futura. Despesas `planned` não compõem os totais financeiros.
 - Para uma despesa já quitada, permita a criação direta como `paid`, desde que a data real do pagamento seja atual ou passada.
 - Uma despesa com data futura deve ser criada como `planned` e nunca como `paid`.
+- A despesa criada como `planned` tem data prevista atual ou futura. Na criada como `paid`, a data prevista é livre, inclusive passada. As datas são civis e comparadas com o dia atual no fuso do estabelecimento.
+- O valor vai de R$ 0,01 a R$ 9.999.999,99, e a descrição tem até 120 caracteres. O cadastro aceita somente categoria ativa.
+- O proprietário cadastra despesas pela API. Repetir a mesma tentativa com os mesmos dados recupera a despesa, sem duplicá-la.
 - A chegada da data prevista não altera o estado automaticamente. Somente o proprietário pode marcar a despesa como `paid` e informar a data real do pagamento.
 - Destaque no painel como atrasada toda despesa ainda `planned` cuja data prevista já passou no fuso do estabelecimento. Esse alerta é calculado e não cria outro estado.
 - Não envie notificação externa sobre o atraso no MVP.
@@ -291,7 +294,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Permita que o proprietário crie categorias personalizadas restritas ao próprio estabelecimento.
 - Pela API, o proprietário consulta as categorias padrão e personalizadas e cria, renomeia, desativa e reativa as personalizadas, sem justificativa. A consulta continua disponível com o acesso expirado. Categorias personalizadas não são excluídas, mesmo sem uso, e os registros anteriores mostram o nome atual.
 - O nome da categoria personalizada tem até 60 caracteres e é único no estabelecimento, sem diferenciar maiúsculas de minúsculas. A regra considera também as categorias padrão e as inativas.
-- Criar uma categoria não fixa o fuso do estabelecimento.
+- Criar uma categoria não fixa o fuso do estabelecimento. A primeira despesa fixa.
 - Categorias padrão não podem ser renomeadas ou excluídas pelo estabelecimento.
 - Categorias personalizadas já usadas em lançamentos devem ser desativadas, não excluídas, preservando o histórico.
 - Categorias inativas não aparecem em novos lançamentos, mas continuam visíveis nos registros anteriores.

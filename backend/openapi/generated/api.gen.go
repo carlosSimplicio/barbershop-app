@@ -14,6 +14,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CreateExpenseRequestStatus.
+const (
+	CreateExpenseRequestStatusPaid    CreateExpenseRequestStatus = "paid"
+	CreateExpenseRequestStatusPlanned CreateExpenseRequestStatus = "planned"
+)
+
+// Valid indicates whether the value is a known member of the CreateExpenseRequestStatus enum.
+func (e CreateExpenseRequestStatus) Valid() bool {
+	switch e {
+	case CreateExpenseRequestStatusPaid:
+		return true
+	case CreateExpenseRequestStatusPlanned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateProfessionalScheduleBlockResponseStatus.
 const (
 	CreateProfessionalScheduleBlockResponseStatusCancelled CreateProfessionalScheduleBlockResponseStatus = "cancelled"
@@ -71,6 +89,27 @@ func (e ExpenseCategoryKind) Valid() bool {
 	case Custom:
 		return true
 	case Default:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExpenseStatus.
+const (
+	ExpenseStatusCanceled ExpenseStatus = "canceled"
+	ExpenseStatusPaid     ExpenseStatus = "paid"
+	ExpenseStatusPlanned  ExpenseStatus = "planned"
+)
+
+// Valid indicates whether the value is a known member of the ExpenseStatus enum.
+func (e ExpenseStatus) Valid() bool {
+	switch e {
+	case ExpenseStatusCanceled:
+		return true
+	case ExpenseStatusPaid:
+		return true
+	case ExpenseStatusPlanned:
 		return true
 	default:
 		return false
@@ -547,6 +586,32 @@ type CreateExpenseCategoryRequest struct {
 	Name ExpenseCategoryName `json:"name"`
 }
 
+// CreateExpenseRequest defines model for CreateExpenseRequest.
+type CreateExpenseRequest struct {
+	// AmountCents Valor em centavos.
+	AmountCents ExpenseAmount `json:"amount_cents"`
+
+	// CategoryId Código de uma categoria padrão ou UUID de uma personalizada.
+	CategoryId  ExpenseCategoryReference `json:"category_id"`
+	Description ExpenseDescription       `json:"description"`
+
+	// OperationKey UUID v4 da tentativa. Repita-o com os mesmos dados para recuperar a confirmação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// PaidDate Data real do pagamento, atual ou passada. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+	PaidDate *openapi_types.Date `json:"paid_date,omitempty"`
+
+	// PlannedDate Data prevista. Atual ou futura em despesa prevista e livre em despesa paga.
+	PlannedDate openapi_types.Date         `json:"planned_date"`
+	Status      CreateExpenseRequestStatus `json:"status"`
+
+	// TimeZone Fuso IANA usado no preenchimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// CreateExpenseRequestStatus defines model for CreateExpenseRequest.Status.
+type CreateExpenseRequestStatus string
+
 // CreateProfessionalRequest defines model for CreateProfessionalRequest.
 type CreateProfessionalRequest struct {
 	Email openapi_types.Email `json:"email"`
@@ -734,6 +799,31 @@ type EstablishmentTrial struct {
 	Status   TrialStatus `json:"status"`
 }
 
+// Expense defines model for Expense.
+type Expense struct {
+	// AmountCents Valor em centavos.
+	AmountCents        ExpenseAmount      `json:"amount_cents"`
+	CanceledAt         *time.Time         `json:"canceled_at,omitempty"`
+	CancellationReason *string            `json:"cancellation_reason,omitempty"`
+	Category           ExpenseCategory    `json:"category"`
+	Description        ExpenseDescription `json:"description"`
+	Id                 openapi_types.UUID `json:"id"`
+
+	// Overdue Verdadeiro somente em despesa prevista cuja data já passou no fuso do estabelecimento.
+	Overdue bool `json:"overdue"`
+
+	// PaidDate Data real do pagamento. Uma despesa cancelada conserva a que tinha.
+	PaidDate    *openapi_types.Date `json:"paid_date,omitempty"`
+	PlannedDate openapi_types.Date  `json:"planned_date"`
+	Status      ExpenseStatus       `json:"status"`
+
+	// Version Versão opaca exigida nas alterações.
+	Version string `json:"version"`
+}
+
+// ExpenseAmount Valor em centavos.
+type ExpenseAmount = int32
+
 // ExpenseCategoriesResponse defines model for ExpenseCategoriesResponse.
 type ExpenseCategoriesResponse struct {
 	// CanWrite Direito atual de administrar categorias e despesas.
@@ -757,6 +847,23 @@ type ExpenseCategoryKind string
 
 // ExpenseCategoryName Nome sem espaços nas extremidades, único no estabelecimento sem diferenciar maiúsculas de minúsculas.
 type ExpenseCategoryName = string
+
+// ExpenseCategoryReference Código de uma categoria padrão ou UUID de uma personalizada.
+type ExpenseCategoryReference = string
+
+// ExpenseConfirmation defines model for ExpenseConfirmation.
+type ExpenseConfirmation struct {
+	Expense Expense `json:"expense"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+}
+
+// ExpenseDescription defines model for ExpenseDescription.
+type ExpenseDescription = string
+
+// ExpenseStatus defines model for ExpenseStatus.
+type ExpenseStatus string
 
 // FieldError defines model for FieldError.
 type FieldError struct {
@@ -1954,6 +2061,9 @@ type PostExpenseCategoryJSONRequestBody = CreateExpenseCategoryRequest
 // PatchExpenseCategoryJSONRequestBody defines body for PatchExpenseCategory for application/json ContentType.
 type PatchExpenseCategoryJSONRequestBody = UpdateExpenseCategoryRequest
 
+// PostExpenseJSONRequestBody defines body for PostExpense for application/json ContentType.
+type PostExpenseJSONRequestBody = CreateExpenseRequest
+
 // PostProfessionalsJSONRequestBody defines body for PostProfessionals for application/json ContentType.
 type PostProfessionalsJSONRequestBody = CreateProfessionalRequest
 
@@ -2494,6 +2604,9 @@ type ServerInterface interface {
 	// PatchExpenseCategory Renomeia, desativa ou reativa uma categoria personalizada
 	// (PATCH /expense-categories/{category_id})
 	PatchExpenseCategory(c *gin.Context, categoryId openapi_types.UUID)
+	// PostExpense Cadastra uma despesa prevista ou já paga
+	// (POST /expenses)
+	PostExpense(c *gin.Context)
 	// GetHealth Verifica se a API esta em execucao
 	// (GET /health)
 	GetHealth(c *gin.Context)
@@ -3244,6 +3357,19 @@ func (siw *ServerInterfaceWrapper) PatchExpenseCategory(c *gin.Context) {
 	}
 
 	siw.Handler.PatchExpenseCategory(c, categoryId)
+}
+
+// PostExpense operation middleware
+func (siw *ServerInterfaceWrapper) PostExpense(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostExpense(c)
 }
 
 // GetHealth operation middleware
@@ -4459,6 +4585,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/expense-categories", wrapper.GetExpenseCategories)
 	router.POST(options.BaseURL+"/expense-categories", wrapper.PostExpenseCategory)
 	router.PATCH(options.BaseURL+"/expense-categories/:category_id", wrapper.PatchExpenseCategory)
+	router.POST(options.BaseURL+"/expenses", wrapper.PostExpense)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)
 	router.POST(options.BaseURL+"/professionals", wrapper.PostProfessionals)

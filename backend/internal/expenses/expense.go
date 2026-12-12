@@ -1,0 +1,112 @@
+package expenses
+
+import (
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+)
+
+const (
+	statusPlanned  = "planned"
+	statusPaid     = "paid"
+	statusCanceled = "canceled"
+)
+
+const (
+	changeCreated = "created"
+)
+
+var (
+	errStalePrincipal    = errors.New("expense author is no longer authorized")
+	errTimeZoneChanged   = errors.New("establishment time zone changed")
+	errOperationConflict = errors.New("expense operation key was used with other data")
+)
+
+// categoryReference points to a default category by code or to a custom one by ID.
+type categoryReference struct {
+	DefaultCode string
+	ID          uuid.UUID
+}
+
+// expenseValues holds what the owner informs. Dates are civil dates kept at UTC midnight.
+type expenseValues struct {
+	Description string
+	Category    categoryReference
+	AmountCents int64
+	PlannedDate time.Time
+	PaidDate    *time.Time // Nil unless the expense was paid.
+	Status      string
+}
+
+type expense struct {
+	ID                 uuid.UUID
+	Version            int64
+	Description        string
+	Category           category
+	AmountCents        int32
+	PlannedDate        time.Time
+	PaidDate           *time.Time
+	Status             string
+	Overdue            bool
+	CanceledAt         *time.Time
+	CancellationReason string
+}
+
+type expenseConfirmation struct {
+	Expense  expense
+	TimeZone string
+}
+
+// parseCategoryReference accepts any code PostgreSQL can look up. Unknown ones are refused with the unavailable categories.
+func parseCategoryReference(value string) (categoryReference, error) {
+	if value == "" || strings.ContainsRune(value, 0) {
+		return categoryReference{}, errCategoryUnavailable
+	}
+	if id, err := uuid.Parse(value); err == nil {
+		return categoryReference{ID: id}, nil
+	}
+	return categoryReference{DefaultCode: value}, nil
+}
+
+// normalizeValues applies every rule that does not depend on the current day or on stored data.
+func normalizeValues(values expenseValues) (expenseValues, error) {
+	if !utf8.ValidString(values.Description) {
+		return expenseValues{}, errInvalidDescription
+	}
+	values.Description = strings.TrimSpace(values.Description)
+	if values.Description == "" || strings.ContainsRune(values.Description, 0) || utf8.RuneCountInString(values.Description) > MaxDescriptionCodePoints {
+		return expenseValues{}, errInvalidDescription
+	}
+	if values.AmountCents < MinAmountCents || values.AmountCents > MaxAmountCents {
+		return expenseValues{}, errInvalidAmount
+	}
+	switch {
+	case values.Status != statusPlanned && values.Status != statusPaid:
+		return expenseValues{}, errInvalidStatus
+	case values.Status == statusPaid && values.PaidDate == nil:
+		return expenseValues{}, errPaidDateRequired
+	case values.Status == statusPlanned && values.PaidDate != nil:
+		return expenseValues{}, errUnexpectedPaidDate
+	}
+	return values, nil
+}
+
+// validateNewDates applies the rules of a new expense. The planned date of a paid one is free.
+func validateNewDates(values expenseValues, today time.Time) error {
+	if values.Status == statusPlanned && values.PlannedDate.Before(today) {
+		return errPastPlannedDate
+	}
+	if values.PaidDate != nil && values.PaidDate.After(today) {
+		return errFuturePaidDate
+	}
+	return nil
+}
+
+// civilToday returns the current civil date of the establishment at UTC midnight, like the dates it is compared with.
+func civilToday(now time.Time, location *time.Location) time.Time {
+	year, month, day := now.In(location).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}

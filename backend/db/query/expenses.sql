@@ -26,3 +26,64 @@ UPDATE expense_categories SET
         THEN statement_timestamp() ELSE updated_at END
 WHERE id = sqlc.arg(id) AND establishment_id = sqlc.arg(establishment_id)
 RETURNING id, name, active;
+
+-- name: GetExpenseDefaultCategory :one
+SELECT code
+FROM expense_default_categories
+WHERE code = sqlc.arg(code);
+
+-- name: LockActiveExpenseCategory :one
+SELECT id
+FROM expense_categories
+WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(id) AND active
+FOR SHARE;
+
+-- name: GetExpenseCreation :one
+SELECT expense_id, request_digest
+FROM expense_creation_operations
+WHERE establishment_id = sqlc.arg(establishment_id) AND operation_key = sqlc.arg(operation_key);
+
+-- name: RecordExpenseCreation :exec
+INSERT INTO expense_creation_operations (establishment_id, operation_key, expense_id, request_digest)
+VALUES (sqlc.arg(establishment_id), sqlc.arg(operation_key), sqlc.arg(expense_id), sqlc.arg(request_digest));
+
+-- name: InsertExpense :one
+INSERT INTO expenses (
+    establishment_id, description, default_category_code, category_id, amount_cents,
+    planned_date, paid_date, status, created_by, created_at
+)
+VALUES (
+    sqlc.arg(establishment_id), sqlc.arg(description), sqlc.narg(default_category_code), sqlc.narg(category_id), sqlc.arg(amount_cents),
+    sqlc.arg(planned_date), sqlc.narg(paid_date), sqlc.arg(status), sqlc.arg(created_by), sqlc.arg(created_at)
+)
+RETURNING id;
+
+-- name: RecordExpenseChange :execrows
+-- The new values come from the expense itself, so the history always matches what was stored.
+INSERT INTO expense_changes (
+    establishment_id, expense_id, kind, changed_by, changed_at, reason, previous_version, new_version,
+    previous_description, previous_default_category_code, previous_category_id, previous_amount_cents,
+    previous_planned_date, previous_paid_date, previous_status,
+    new_description, new_default_category_code, new_category_id, new_amount_cents,
+    new_planned_date, new_paid_date, new_status
+)
+SELECT expense.establishment_id, expense.id, sqlc.arg(kind), sqlc.arg(changed_by), sqlc.arg(changed_at), sqlc.narg(reason),
+       sqlc.narg(previous_version), expense.version,
+       sqlc.narg(previous_description), sqlc.narg(previous_default_category_code), sqlc.narg(previous_category_id), sqlc.narg(previous_amount_cents),
+       sqlc.narg(previous_planned_date), sqlc.narg(previous_paid_date), sqlc.narg(previous_status),
+       expense.description, expense.default_category_code, expense.category_id, expense.amount_cents,
+       expense.planned_date, expense.paid_date, expense.status
+FROM expenses AS expense
+WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.id = sqlc.arg(expense_id);
+
+-- name: GetExpense :one
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.id = sqlc.arg(id);

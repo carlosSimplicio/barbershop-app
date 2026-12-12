@@ -162,6 +162,7 @@ func run() error {
 	financialRecords := finance.NewService(financeStore, time.Now)
 	expenseStore := expenses.NewPostgresStore(pool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
+	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, time.Now)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -176,7 +177,7 @@ func run() error {
 		appointments.NewHandler(bookingOptions, appointmentCreation, appointmentLookup, appointmentCancellation, appointmentRescheduling, publicAvailabilityHandler.RunLookup),
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords),
-		expenses.NewHandler(expenseCategories),
+		expenses.NewHandler(expenseCategories, expenseService),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())
