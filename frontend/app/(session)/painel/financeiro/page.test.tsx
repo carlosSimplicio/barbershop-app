@@ -136,6 +136,12 @@ test("abre a visão geral com o período retornado e mostra os indicadores", asy
     "aria-current",
     "page",
   );
+  expect(
+    screen
+      .getByRole("heading", { level: 1, name: "Financeiro" })
+      .closest("header"),
+  ).toContainElement(screen.getByRole("button", { name: "Atualizar" }));
+  expect(screen.getByText("Painel do estabelecimento")).toBeVisible();
   expect(screen.getByLabelText("Data inicial")).toHaveValue("2027-01-01");
   expect(screen.getByText("Resultado líquido")).toBeVisible();
   expect(screen.getByText("Nenhuma despesa paga neste período.")).toBeVisible();

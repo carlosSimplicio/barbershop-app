@@ -1,21 +1,7 @@
-.workspace,
 .results {
   display: grid;
   min-width: 0;
   gap: var(--space-4);
-}
-
-.heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.heading h1 {
-  margin: 0;
-  font-size: clamp(2rem, 4vw, 3rem);
 }
 
 .catalogFilter {

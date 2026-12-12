@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
+import { OwnerPanelPage } from "@/components/session/owner-panel-shell/owner-panel-page";
 import { Button, Feedback, MetricGroup, type Metric } from "@/components/ui";
 import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
 import { formatOfferingPrice } from "@/lib/catalog/money";
@@ -174,21 +175,19 @@ function DashboardContent() {
   const loading = read.status === "loading";
 
   return (
-    <section
-      className={styles.workspace}
-      aria-labelledby="financial-dashboard-heading"
-    >
-      <header className={styles.heading}>
-        <h1 id="financial-dashboard-heading">Financeiro</h1>
+    <OwnerPanelPage
+      title="Financeiro"
+      description="Confira os indicadores do período e os lançamentos que os compõem."
+      actions={
         <Button
-          type="button"
           variant="secondary"
           disabled={read.status !== "success"}
           onClick={refresh}
         >
           Atualizar
         </Button>
-      </header>
+      }
+    >
       <PeriodFilter
         draft={periodDraft}
         label="Filtros financeiros"
@@ -249,7 +248,7 @@ function DashboardContent() {
           ) : null}
         </div>
       ) : null}
-    </section>
+    </OwnerPanelPage>
   );
 }
 
