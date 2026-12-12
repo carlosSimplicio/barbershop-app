@@ -366,6 +366,25 @@ test("começa o pagamento no dia atual e avisa quando a data fica fora do perío
   ).toBeVisible();
 });
 
+test("usa o dia da lista atualizada para o período padrão das pagas", async () => {
+  const before = "2027-01-31";
+  const after = "2027-02-01";
+  const api = fakeExpensesApi({
+    [lists]: () => Response.json(expensesPage("planned", { today: before })),
+    [payment]: () => confirmation({ ...paidExpense, paid_date: before }),
+  });
+  await renderExpenses();
+  const dialog = await openAction(pay);
+  expect(dialog.getByLabelText("Data do pagamento")).toHaveValue(before);
+  api.set(lists, () =>
+    Response.json(expensesPage("planned", { today: after, expenses: [] })),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmar" }));
+  expect(
+    await dialog.findByText(/Paga em 31\/01\/2027, fora do período consultado/),
+  ).toBeVisible();
+});
+
 test.each([
   ["de outra despesa", { expense_id: "other" }],
   ["de outra página", { offset: 20 }],

@@ -541,12 +541,52 @@ test("confere a confirmação com o período escolhido e não oferece edição n
     fireEvent.click(dialog.getByLabelText("Já foi paga"));
     fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
     await dialog.findByText("Despesa cadastrada");
+    await screen.findByText("Período consultado: 01/12/2026 a 31/12/2026");
     expect(dialog.queryByText(/fora do período consultado/) !== null).toBe(
       outside,
     );
     fireEvent.click(dialog.getByRole("button", { name: "Fechar" }));
     await screen.findByRole("list", { name: "Despesas pagas" });
   }
+});
+
+test("confere a data paga com o período efetivo após a virada do mês", async () => {
+  const api = formApi();
+  const before = "2027-01-31";
+  const after = "2027-02-01";
+  api.set(lists, (_, url) =>
+    Response.json(
+      url.searchParams.get("status") === "planned"
+        ? expensesPage("planned", { today: before })
+        : expensesPage("paid", {
+            today: after,
+            start_date: after,
+            end_date: after,
+            expenses: [],
+          }),
+    ),
+  );
+  api.set(create, () =>
+    confirmation(
+      { ...paidExpense, planned_date: before, paid_date: before },
+      201,
+    ),
+  );
+  const now = vi.spyOn(Date, "now");
+  now.mockReturnValue(Date.parse("2027-02-01T02:59:00Z"));
+  await renderExpenses();
+  const dialog = await openCreation();
+  fill(dialog, basics);
+  fireEvent.click(dialog.getByLabelText("Já foi paga"));
+  expect(dialog.getByLabelText("Data do pagamento")).toHaveValue(before);
+
+  now.mockReturnValue(Date.parse("2027-02-01T03:01:00Z"));
+  fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
+  await dialog.findByText("Despesa cadastrada");
+  await screen.findByText("Período consultado: 01/02/2027 a 01/02/2027");
+  expect(
+    dialog.getByText(/Paga em 31\/01\/2027, fora do período consultado/),
+  ).toBeVisible();
 });
 
 test("começa o pagamento no dia atual quando a página ficou aberta depois da meia-noite", async () => {

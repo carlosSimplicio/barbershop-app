@@ -260,7 +260,7 @@ function ExpensesContent() {
             pending={form.expense ? undefined : pending}
             today={form.today}
             timeZone={establishment.timeZone}
-            paidPeriod={chosenPeriod ?? currentMonth(form.today)}
+            paidPeriod={period}
             readOnly={readOnly}
             triggerRef={form.expense ? actionRef : createRef}
             fallbackFocusRef={listRef}
@@ -279,7 +279,9 @@ function ExpensesContent() {
         {change ? (
           <ExpenseChangeDialog
             {...change}
-            paidPeriod={chosenPeriod ?? currentMonth(change.today)}
+            paidPeriod={
+              chosenPeriod ?? (page ? currentMonth(page.today) : undefined)
+            }
             readOnly={readOnly}
             triggerRef={actionRef}
             fallbackFocusRef={listRef}

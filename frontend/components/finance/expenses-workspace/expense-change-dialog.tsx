@@ -36,7 +36,7 @@ type ExpenseChangeDialogProps = ExpenseAccessCallbacks & {
   expense: Expense;
   today: string;
   /** Period the list of paid expenses shows. */
-  paidPeriod: FinancialPeriod;
+  paidPeriod?: FinancialPeriod;
   readOnly: boolean;
   triggerRef: RefObject<HTMLElement | null>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -279,7 +279,7 @@ function focusField(form: HTMLFormElement | null) {
 function savedDescription(
   kind: ExpenseChangeKind,
   expense: Expense,
-  period: FinancialPeriod,
+  period?: FinancialPeriod,
 ) {
   switch (kind) {
     case "payment":

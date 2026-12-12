@@ -60,7 +60,7 @@ type ExpenseFormModalProps = ExpenseAccessCallbacks & {
   today: string;
   timeZone: string;
   /** Period the list of paid expenses shows. */
-  paidPeriod: FinancialPeriod;
+  paidPeriod?: FinancialPeriod;
   readOnly: boolean;
   triggerRef: RefObject<HTMLElement | null>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
@@ -408,7 +408,7 @@ export function ExpenseFormModal({
   );
 }
 
-function savedDescription(expense: Expense, period: FinancialPeriod) {
+function savedDescription(expense: Expense, period?: FinancialPeriod) {
   return expense.paid_date
     ? paidDescription(expense.paid_date, period)
     : `Prevista para ${civilDateLabel(expense.planned_date)}.`;

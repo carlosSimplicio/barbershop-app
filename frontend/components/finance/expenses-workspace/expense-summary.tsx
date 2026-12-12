@@ -68,9 +68,9 @@ function expenseBadge(expense: Expense): RecordSummaryProps["status"] {
 }
 
 /** Confirms a payment and says how to find it when the consulted period leaves it out. */
-export function paidDescription(paidDate: string, period: FinancialPeriod) {
+export function paidDescription(paidDate: string, period?: FinancialPeriod) {
   const date = civilDateLabel(paidDate);
-  return paidDate < period.start || paidDate > period.end
+  return period && (paidDate < period.start || paidDate > period.end)
     ? `Paga em ${date}, fora do período consultado. Altere o período para encontrá-la.`
     : `Paga em ${date}.`;
 }
