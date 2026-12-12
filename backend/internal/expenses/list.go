@@ -56,13 +56,20 @@ func (service *Service) list(ctx context.Context, principal auth.Principal, inpu
 	default:
 		return expensePage{}, errInvalidListStatus
 	}
-	if query.Limit < pagination.MinLimit || query.Limit > pagination.MaxLimit {
-		return expensePage{}, errInvalidLimit
-	}
-	if query.Offset < pagination.MinOffset || query.Offset > pagination.MaxOffset {
-		return expensePage{}, errInvalidOffset
+	if err := validatePage(query.Limit, query.Offset); err != nil {
+		return expensePage{}, err
 	}
 	return service.store.readExpenses(ctx, tenant, query, service.now, service.access.RequireWriteWithStore)
+}
+
+func validatePage(limit, offset int) error {
+	if limit < pagination.MinLimit || limit > pagination.MaxLimit {
+		return errInvalidLimit
+	}
+	if offset < pagination.MinOffset || offset > pagination.MaxOffset {
+		return errInvalidOffset
+	}
+	return nil
 }
 
 func unexpectedPeriod(field string) error {

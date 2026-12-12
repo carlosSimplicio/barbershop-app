@@ -358,3 +358,7 @@ func (handler *Handler) PatchExpense(httpContext *gin.Context, expenseID uuid.UU
 func (handler *Handler) PostExpenseCancellation(httpContext *gin.Context, expenseID uuid.UUID) {
 	handler.expenses.PostExpenseCancellation(httpContext, expenseID)
 }
+
+func (handler *Handler) GetExpenseHistory(httpContext *gin.Context, expenseID uuid.UUID, parameters api.GetExpenseHistoryParams) {
+	handler.expenses.GetExpenseHistory(httpContext, expenseID, parameters)
+}

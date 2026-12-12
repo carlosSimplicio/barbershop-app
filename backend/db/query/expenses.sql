@@ -145,3 +145,28 @@ WHERE establishment_id = sqlc.arg(establishment_id) AND id = sqlc.arg(id) AND ve
 SELECT kind, changed_by, reason, previous_version
 FROM expense_changes
 WHERE establishment_id = sqlc.arg(establishment_id) AND expense_id = sqlc.arg(expense_id) AND new_version = sqlc.arg(new_version);
+
+-- name: ListExpenseHistory :many
+-- Categories show their current name. Versions stay ordered even if the clock moves backward.
+SELECT change.id, change.kind, change.changed_at, COALESCE(change.reason, '')::text AS reason, actor.role AS actor_role,
+       (change.previous_version IS NOT NULL)::boolean AS has_previous,
+       COALESCE(change.previous_description, '')::text AS previous_description, change.previous_default_category_code, change.previous_category_id,
+       COALESCE(previous_default.name, previous_custom.name, '')::text AS previous_category_name,
+       COALESCE(previous_custom.active, true)::boolean AS previous_category_active,
+       COALESCE(change.previous_amount_cents, 0)::integer AS previous_amount_cents, change.previous_planned_date, change.previous_paid_date,
+       COALESCE(change.previous_status, '')::text AS previous_status,
+       change.new_description, change.new_default_category_code, change.new_category_id,
+       COALESCE(new_default.name, new_custom.name, '')::text AS new_category_name,
+       COALESCE(new_custom.active, true)::boolean AS new_category_active,
+       change.new_amount_cents, change.new_planned_date, change.new_paid_date, change.new_status
+FROM expense_changes AS change
+JOIN users AS actor ON (actor.id, actor.establishment_id) = (change.changed_by, change.establishment_id)
+LEFT JOIN expense_default_categories AS previous_default ON previous_default.code = change.previous_default_category_code
+LEFT JOIN expense_categories AS previous_custom
+  ON (previous_custom.id, previous_custom.establishment_id) = (change.previous_category_id, change.establishment_id)
+LEFT JOIN expense_default_categories AS new_default ON new_default.code = change.new_default_category_code
+LEFT JOIN expense_categories AS new_custom
+  ON (new_custom.id, new_custom.establishment_id) = (change.new_category_id, change.establishment_id)
+WHERE change.establishment_id = sqlc.arg(establishment_id) AND change.expense_id = sqlc.arg(expense_id)
+ORDER BY change.new_version DESC
+LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;

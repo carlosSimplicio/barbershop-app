@@ -818,6 +818,26 @@ export interface paths {
         patch: operations["patchExpense"];
         trace?: never;
     };
+    "/expenses/{expense_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta o histórico de alterações de uma despesa
+         * @description Exclusivo do proprietário e disponível em modo somente leitura. Vai da alteração mais recente para a mais antiga.
+         */
+        get: operations["getExpenseHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expense-categories": {
         parameters: {
             query?: never;
@@ -2048,6 +2068,39 @@ export interface components {
             limit: number;
             offset: number;
             has_more: boolean;
+        };
+        ExpenseHistoryResponse: {
+            /** Format: uuid */
+            expense_id: string;
+            time_zone: string;
+            limit: number;
+            offset: number;
+            has_more: boolean;
+            items: components["schemas"]["ExpenseHistoryItem"][];
+        };
+        ExpenseHistoryItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "created" | "edited" | "paid" | "payment_reverted" | "canceled";
+            /** Format: date-time */
+            changed_at: string;
+            actor: components["schemas"]["OperationalAgendaHistoryActor"];
+            /** @description Justificativa, presente ao desfazer o pagamento e ao cancelar. */
+            reason?: string;
+            before?: components["schemas"]["ExpenseHistoryValues"];
+            after: components["schemas"]["ExpenseHistoryValues"];
+        };
+        /** @description Valores registrados na alteração. A categoria mostra o nome e o estado atuais. Na criação, não há valores anteriores. */
+        ExpenseHistoryValues: {
+            description: components["schemas"]["ExpenseDescription"];
+            category: components["schemas"]["ExpenseCategory"];
+            amount_cents: components["schemas"]["ExpenseAmount"];
+            /** Format: date */
+            planned_date: string;
+            /** Format: date */
+            paid_date?: string;
+            status: components["schemas"]["ExpenseStatus"];
         };
         /** @description Versão exibida da despesa. */
         ExpenseVersion: string;
@@ -4860,6 +4913,45 @@ export interface operations {
             };
             /** @description Corpo acima do tamanho aceito. Código request_too_large. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getExpenseHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                expense_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Histórico paginado do mais recente ao mais antigo, disponível em modo somente leitura. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseHistoryResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Despesa ausente ou de outro estabelecimento */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

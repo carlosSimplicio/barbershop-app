@@ -337,6 +337,116 @@ func (q *Queries) ListExpenseDefaultCategories(ctx context.Context) ([]ListExpen
 	return items, nil
 }
 
+const listExpenseHistory = `-- name: ListExpenseHistory :many
+SELECT change.id, change.kind, change.changed_at, COALESCE(change.reason, '')::text AS reason, actor.role AS actor_role,
+       (change.previous_version IS NOT NULL)::boolean AS has_previous,
+       COALESCE(change.previous_description, '')::text AS previous_description, change.previous_default_category_code, change.previous_category_id,
+       COALESCE(previous_default.name, previous_custom.name, '')::text AS previous_category_name,
+       COALESCE(previous_custom.active, true)::boolean AS previous_category_active,
+       COALESCE(change.previous_amount_cents, 0)::integer AS previous_amount_cents, change.previous_planned_date, change.previous_paid_date,
+       COALESCE(change.previous_status, '')::text AS previous_status,
+       change.new_description, change.new_default_category_code, change.new_category_id,
+       COALESCE(new_default.name, new_custom.name, '')::text AS new_category_name,
+       COALESCE(new_custom.active, true)::boolean AS new_category_active,
+       change.new_amount_cents, change.new_planned_date, change.new_paid_date, change.new_status
+FROM expense_changes AS change
+JOIN users AS actor ON (actor.id, actor.establishment_id) = (change.changed_by, change.establishment_id)
+LEFT JOIN expense_default_categories AS previous_default ON previous_default.code = change.previous_default_category_code
+LEFT JOIN expense_categories AS previous_custom
+  ON (previous_custom.id, previous_custom.establishment_id) = (change.previous_category_id, change.establishment_id)
+LEFT JOIN expense_default_categories AS new_default ON new_default.code = change.new_default_category_code
+LEFT JOIN expense_categories AS new_custom
+  ON (new_custom.id, new_custom.establishment_id) = (change.new_category_id, change.establishment_id)
+WHERE change.establishment_id = $1 AND change.expense_id = $2
+ORDER BY change.new_version DESC
+LIMIT ($4::integer + 1) OFFSET $3::integer
+`
+
+type ListExpenseHistoryParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	ExpenseID       pgtype.UUID `json:"expense_id"`
+	PageOffset      int32       `json:"page_offset"`
+	PageLimit       int32       `json:"page_limit"`
+}
+
+type ListExpenseHistoryRow struct {
+	ID                          pgtype.UUID        `json:"id"`
+	Kind                        string             `json:"kind"`
+	ChangedAt                   pgtype.Timestamptz `json:"changed_at"`
+	Reason                      string             `json:"reason"`
+	ActorRole                   string             `json:"actor_role"`
+	HasPrevious                 bool               `json:"has_previous"`
+	PreviousDescription         string             `json:"previous_description"`
+	PreviousDefaultCategoryCode pgtype.Text        `json:"previous_default_category_code"`
+	PreviousCategoryID          pgtype.UUID        `json:"previous_category_id"`
+	PreviousCategoryName        string             `json:"previous_category_name"`
+	PreviousCategoryActive      bool               `json:"previous_category_active"`
+	PreviousAmountCents         int32              `json:"previous_amount_cents"`
+	PreviousPlannedDate         pgtype.Date        `json:"previous_planned_date"`
+	PreviousPaidDate            pgtype.Date        `json:"previous_paid_date"`
+	PreviousStatus              string             `json:"previous_status"`
+	NewDescription              string             `json:"new_description"`
+	NewDefaultCategoryCode      pgtype.Text        `json:"new_default_category_code"`
+	NewCategoryID               pgtype.UUID        `json:"new_category_id"`
+	NewCategoryName             string             `json:"new_category_name"`
+	NewCategoryActive           bool               `json:"new_category_active"`
+	NewAmountCents              int32              `json:"new_amount_cents"`
+	NewPlannedDate              pgtype.Date        `json:"new_planned_date"`
+	NewPaidDate                 pgtype.Date        `json:"new_paid_date"`
+	NewStatus                   string             `json:"new_status"`
+}
+
+// Categories show their current name. Versions stay ordered even if the clock moves backward.
+func (q *Queries) ListExpenseHistory(ctx context.Context, arg ListExpenseHistoryParams) ([]ListExpenseHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listExpenseHistory,
+		arg.EstablishmentID,
+		arg.ExpenseID,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpenseHistoryRow{}
+	for rows.Next() {
+		var i ListExpenseHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ChangedAt,
+			&i.Reason,
+			&i.ActorRole,
+			&i.HasPrevious,
+			&i.PreviousDescription,
+			&i.PreviousDefaultCategoryCode,
+			&i.PreviousCategoryID,
+			&i.PreviousCategoryName,
+			&i.PreviousCategoryActive,
+			&i.PreviousAmountCents,
+			&i.PreviousPlannedDate,
+			&i.PreviousPaidDate,
+			&i.PreviousStatus,
+			&i.NewDescription,
+			&i.NewDefaultCategoryCode,
+			&i.NewCategoryID,
+			&i.NewCategoryName,
+			&i.NewCategoryActive,
+			&i.NewAmountCents,
+			&i.NewPlannedDate,
+			&i.NewPaidDate,
+			&i.NewStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPaidExpenses = `-- name: ListPaidExpenses :many
 SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
        COALESCE(default_category.name, custom_category.name, '')::text AS category_name,

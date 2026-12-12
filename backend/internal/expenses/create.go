@@ -30,6 +30,7 @@ type createInput struct {
 }
 
 type expenseStore interface {
+	readHistory(context.Context, uuid.UUID, historyQuery) (historyPage, error)
 	changeExpense(context.Context, writeScope, expenseReference, expenseChange, func() time.Time, writeCheck) (expenseConfirmation, error)
 	readExpenses(context.Context, uuid.UUID, listQuery, func() time.Time, writeCheck) (expensePage, error)
 	createExpense(context.Context, writeScope, createInput, []byte, func() time.Time, writeCheck) (expenseConfirmation, error)

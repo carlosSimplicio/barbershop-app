@@ -72,20 +72,79 @@ func readListInput(httpContext *gin.Context, parameters api.GetExpensesParams) (
 	if err != nil {
 		return listInput{}, errMalformedQuery
 	}
-	input := listInput{Status: string(parameters.Status), Limit: pagination.DefaultLimit, Offset: pagination.DefaultOffset}
+	input := listInput{Status: string(parameters.Status)}
+	input.Limit, input.Offset = readPage(parameters.Limit, parameters.Offset)
 	if input.StartDate, err = finance.ReadPeriodDate(values, "start_date"); err != nil {
 		return listInput{}, err
 	}
 	if input.EndDate, err = finance.ReadPeriodDate(values, "end_date"); err != nil {
 		return listInput{}, err
 	}
-	if parameters.Limit != nil {
-		input.Limit = *parameters.Limit
-	}
-	if parameters.Offset != nil {
-		input.Offset = *parameters.Offset
-	}
 	return input, nil
+}
+
+func readPage(informedLimit, informedOffset *int) (limit, offset int) {
+	limit, offset = pagination.DefaultLimit, pagination.DefaultOffset
+	if informedLimit != nil {
+		limit = *informedLimit
+	}
+	if informedOffset != nil {
+		offset = *informedOffset
+	}
+	return limit, offset
+}
+
+func (handler *Handler) GetExpenseHistory(httpContext *gin.Context, id uuid.UUID, parameters api.GetExpenseHistoryParams) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	query := historyQuery{ExpenseID: id}
+	query.Limit, query.Offset = readPage(parameters.Limit, parameters.Offset)
+	page, err := handler.expenses.history(httpContext.Request.Context(), principal, query)
+	if err != nil {
+		writeExpenseError(httpContext, err)
+		return
+	}
+	response := api.ExpenseHistoryResponse{
+		ExpenseId: id, TimeZone: page.TimeZone, Limit: query.Limit, Offset: query.Offset, HasMore: page.HasMore,
+		Items: make([]api.ExpenseHistoryItem, 0, len(page.Items)),
+	}
+	for _, item := range page.Items {
+		response.Items = append(response.Items, historyItemResponse(item))
+	}
+	httpContext.JSON(http.StatusOK, response)
+}
+
+func historyItemResponse(item historyItem) api.ExpenseHistoryItem {
+	role := api.OperationalAgendaHistoryActorRole(item.ActorRole)
+	response := api.ExpenseHistoryItem{
+		Id: item.ID, Kind: api.ExpenseHistoryItemKind(item.Kind), ChangedAt: item.ChangedAt, After: historyValuesResponse(item.After),
+		Actor: api.OperationalAgendaHistoryActor{Source: "staff", Role: &role},
+	}
+	if item.Reason != "" {
+		response.Reason = &item.Reason
+	}
+	if item.Before != nil {
+		before := historyValuesResponse(*item.Before)
+		response.Before = &before
+	}
+	return response
+}
+
+func historyValuesResponse(values expense) api.ExpenseHistoryValues {
+	return api.ExpenseHistoryValues{
+		Description: values.Description, Category: categoryResponse(values.Category), AmountCents: values.AmountCents,
+		PlannedDate: openapiTypes.Date{Time: values.PlannedDate}, PaidDate: optionalDateResponse(values.PaidDate), Status: api.ExpenseStatus(values.Status),
+	}
+}
+
+func optionalDateResponse(date *time.Time) *openapiTypes.Date {
+	if date == nil {
+		return nil
+	}
+	return &openapiTypes.Date{Time: *date}
 }
 
 func readCreateInput(httpContext *gin.Context) (createInput, error) {
@@ -251,10 +310,7 @@ func expenseResponse(item expense) api.Expense {
 	response := api.Expense{
 		Id: item.ID, Version: strconv.FormatInt(item.Version, 10), Description: item.Description, Category: categoryResponse(item.Category),
 		AmountCents: item.AmountCents, PlannedDate: openapiTypes.Date{Time: item.PlannedDate}, Status: api.ExpenseStatus(item.Status),
-		Overdue: item.Overdue, CanceledAt: item.CanceledAt,
-	}
-	if item.PaidDate != nil {
-		response.PaidDate = &openapiTypes.Date{Time: *item.PaidDate}
+		PaidDate: optionalDateResponse(item.PaidDate), Overdue: item.Overdue, CanceledAt: item.CanceledAt,
 	}
 	if item.CancellationReason != "" {
 		response.CancellationReason = &item.CancellationReason

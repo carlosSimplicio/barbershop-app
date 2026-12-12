@@ -187,13 +187,8 @@ func expenseFromRow(row db.GetExpenseRow, today time.Time) expense {
 		ID: row.ID.Bytes, Version: row.Version, Description: row.Description, AmountCents: row.AmountCents,
 		PlannedDate: row.PlannedDate.Time, Status: row.Status, CancellationReason: row.CancellationReason.String,
 		Overdue:  row.Status == statusPlanned && row.PlannedDate.Time.Before(today),
-		Category: category{DefaultCode: row.DefaultCategoryCode.String, Name: row.CategoryName, Active: row.CategoryActive},
-	}
-	if row.CategoryID.Valid {
-		result.Category.ID = row.CategoryID.Bytes
-	}
-	if row.PaidDate.Valid {
-		result.PaidDate = &row.PaidDate.Time
+		Category: categoryFromColumns(row.DefaultCategoryCode, row.CategoryID, row.CategoryName, row.CategoryActive),
+		PaidDate: optionalDate(row.PaidDate),
 	}
 	if row.CanceledAt.Valid {
 		canceledAt := row.CanceledAt.Time.UTC()

@@ -286,7 +286,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - A data real de pagamento não pode estar no futuro. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
 - Marcar como `paid` exige somente a data do pagamento, sem justificativa. O proprietário pode desfazer o pagamento com justificativa: a despesa volta para `planned`, perde a data de pagamento e conserva a prevista, então pode voltar já atrasada. As duas ações ficam no histórico e já estão disponíveis pela API.
 - Somente o proprietário pode criar ou editar despesas.
-- A edição não exige justificativa. Preserve autor, data, valores anteriores e novos no histórico de auditoria. Salvar dados iguais não gera nova entrada.
+- A edição não exige justificativa. Preserve autor, data, valores anteriores e novos no histórico de auditoria. Salvar dados iguais não gera nova entrada. O proprietário consulta pela API o histórico de cada despesa, da alteração mais recente para a mais antiga.
 - A edição altera descrição, categoria, valor e data prevista e, em despesa paga, a data de pagamento. Ela não altera o estado. Em despesa prevista, uma data prevista nova não pode estar no passado, mas uma despesa atrasada pode conservar a sua. A despesa pode conservar uma categoria desativada, mas não trocar para uma.
 - Não sobrescreva silenciosamente lançamentos de despesas já contabilizados.
 - O proprietário pode cancelar uma despesa lançada por engano, mas não excluí-la fisicamente.
