@@ -333,18 +333,28 @@ test("mantém o resultado ocupado ao atualizar e o descarta após uma falha", as
     .mockImplementationOnce(
       () => new Promise<Response>((resolve) => (resolveRefresh = resolve)),
     )
-    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(dashboard()));
   renderPage();
   const metrics = await screen.findByLabelText("Indicadores do período");
   expect(metrics).toHaveAttribute("aria-busy", "false");
-  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+  const refresh = screen.getByRole("button", { name: "Atualizar" });
+  refresh.focus();
+  fireEvent.click(refresh);
+  expect(refresh).toBeEnabled();
+  expect(refresh).toHaveFocus();
   expect(metrics).toBeVisible();
   expect(metrics).toHaveAttribute("aria-busy", "true");
   await act(async () => resolveRefresh(Response.json(dashboard())));
   expect(metrics).toHaveAttribute("aria-busy", "false");
-  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
-  await screen.findByRole("button", { name: "Tentar novamente" });
+  fireEvent.click(refresh);
+  const retry = await screen.findByRole("button", { name: "Tentar novamente" });
   expect(screen.queryByLabelText("Indicadores do período")).toBeNull();
+  retry.focus();
+  fireEvent.click(retry);
+  expect(refresh).toHaveFocus();
+  expect(await screen.findByLabelText("Indicadores do período")).toBeVisible();
+  expect(refresh).toHaveFocus();
 });
 
 test("informa quando o período não tem atendimentos válidos", async () => {

@@ -63,6 +63,7 @@ function DashboardContent() {
   const pending = useRef<AbortController | null>(null);
   const serviceNavigation = useRef<HTMLElement>(null);
   const expenseNavigation = useRef<HTMLElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
   const focusRetry = useRef(false);
 
@@ -165,6 +166,12 @@ function DashboardContent() {
     load(queryWithEffectivePeriod(), dashboard);
   }
 
+  function retry() {
+    // The retry button leaves the page while loading, so focus moves to an action that stays.
+    refreshButton.current?.focus({ preventScroll: true });
+    refresh();
+  }
+
   function changePage(
     offset: Partial<Pick<DashboardQuery, "serviceOffset" | "expenseOffset">>,
     navigation: HTMLElement | null,
@@ -181,11 +188,7 @@ function DashboardContent() {
       title="Financeiro"
       description="Confira os indicadores do período e os lançamentos que os compõem."
       actions={
-        <Button
-          variant="secondary"
-          disabled={read.status !== "success"}
-          onClick={refresh}
-        >
+        <Button ref={refreshButton} variant="secondary" onClick={refresh}>
           Atualizar
         </Button>
       }
@@ -208,7 +211,7 @@ function DashboardContent() {
           variant="error"
           title="Não foi possível consultar o financeiro"
           action={
-            <Button ref={retryButton} onClick={refresh}>
+            <Button ref={retryButton} onClick={retry}>
               Tentar novamente
             </Button>
           }
