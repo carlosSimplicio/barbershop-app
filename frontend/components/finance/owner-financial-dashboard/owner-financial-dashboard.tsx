@@ -30,6 +30,11 @@ type ReadState =
   | { status: "error" | "unauthorized" }
   | { status: "success"; dashboard: FinancialDashboard };
 
+type DashboardRequest = {
+  query: DashboardQuery;
+  recoverEmptyPages: boolean;
+};
+
 const counters = new Intl.NumberFormat("pt-BR");
 const firstPages = {
   serviceOffset: FIRST_PAGE_OFFSET,
@@ -48,7 +53,11 @@ function DashboardContent() {
   const { reload } = useAuthSession();
   const periodDraft = usePeriodDraft();
   const [filterDraft, setFilterDraft] = useState<DashboardFilters>({});
-  const [query, setQuery] = useState<DashboardQuery>(firstPages);
+  const [request, setRequest] = useState<DashboardRequest>({
+    query: firstPages,
+    recoverEmptyPages: true,
+  });
+  const { query, recoverEmptyPages } = request;
   const [read, setRead] = useState<ReadState>({ status: "loading" });
   const pending = useRef<AbortController | null>(null);
   const serviceNavigation = useRef<HTMLElement>(null);
@@ -111,10 +120,14 @@ function DashboardContent() {
             ? offsetAfterEmptyPage(result.data.expenses)
             : query.expenseOffset;
           if (
-            serviceOffset !== query.serviceOffset ||
-            expenseOffset !== query.expenseOffset
+            recoverEmptyPages &&
+            (serviceOffset !== query.serviceOffset ||
+              expenseOffset !== query.expenseOffset)
           ) {
-            setQuery({ ...query, serviceOffset, expenseOffset });
+            setRequest({
+              query: { ...query, serviceOffset, expenseOffset },
+              recoverEmptyPages: false,
+            });
             return;
           }
           showResult(result.data);
@@ -126,12 +139,12 @@ function DashboardContent() {
         if (!controller.signal.aborted) showError();
       });
     return () => controller.abort();
-  }, [query]);
+  }, [query, recoverEmptyPages]);
 
   function load(next: DashboardQuery, dashboard?: FinancialDashboard) {
     pending.current?.abort();
     setRead({ status: "loading", dashboard });
-    setQuery({ ...next });
+    setRequest({ query: next, recoverEmptyPages: true });
   }
 
   if (read.status === "unauthorized") return null;
@@ -242,11 +255,9 @@ function DashboardContent() {
 
 function offsetAfterEmptyPage(page: {
   items: readonly unknown[];
-  limit: number;
   offset: number;
 }) {
-  if (page.items.length > 0) return page.offset;
-  return Math.max(FIRST_PAGE_OFFSET, page.offset - page.limit);
+  return page.items.length > 0 ? page.offset : FIRST_PAGE_OFFSET;
 }
 
 function dashboardMetrics({ summary, expenses }: FinancialDashboard): Metric[] {

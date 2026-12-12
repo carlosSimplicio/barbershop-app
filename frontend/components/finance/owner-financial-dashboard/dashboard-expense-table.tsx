@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 
 import { DataTable, PageNavigation } from "@/components/ui";
+import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
 import { formatOfferingPrice } from "@/lib/catalog/money";
 import type { FinancialDashboard } from "@/lib/finance/financial-dashboard";
 import { civilDateLabel } from "@/lib/finance/period";
@@ -21,7 +22,11 @@ export function DashboardExpenseTable({
   return (
     <>
       {page.items.length === 0 ? (
-        <p role="status">Nenhuma despesa paga neste período.</p>
+        <p role="status">
+          {page.offset === FIRST_PAGE_OFFSET
+            ? "Nenhuma despesa paga neste período."
+            : "Nenhuma despesa paga nesta página."}
+        </p>
       ) : (
         <DataTable
           caption="Despesas pagas do período"

@@ -358,8 +358,8 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
     limit: 20,
     offset: 0,
     has_more: true,
-    total_cents: 3009000,
-    net_income_cents: -2990100,
+    total_cents: 9009000,
+    net_income_cents: -8990100,
   };
   const initial = dashboard({
     summary: {
@@ -397,12 +397,12 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
   };
   const laterExpenses = {
     ...laterServices,
-    expenses: {
-      ...expenses,
-      items: [lastExpense],
-      offset: 20,
-      has_more: false,
-    },
+    expenses: { ...expenses, offset: 20 },
+  };
+  const reducedExpenses = {
+    ...expenses,
+    total_cents: 3009000,
+    net_income_cents: -2990100,
   };
   let resolveExpenses: (result: Response) => void = () => {};
   const fetch = mockFetch(initial, laterServices)
@@ -412,10 +412,34 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
     .mockResolvedValueOnce(
       Response.json({
         ...laterServices,
-        expenses: { ...expenses, items: [], offset: 20, has_more: false },
+        expenses: { ...expenses, offset: 40 },
       }),
     )
-    .mockResolvedValueOnce(Response.json(laterServices))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...laterServices,
+        expenses: {
+          ...expenses,
+          items: [lastExpense],
+          offset: 60,
+          has_more: false,
+        },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...laterServices,
+        expenses: {
+          ...reducedExpenses,
+          items: [],
+          offset: 60,
+          has_more: false,
+        },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ...laterServices, expenses: reducedExpenses }),
+    )
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
   renderPage();
   const table = await screen.findByRole("table", {
@@ -443,21 +467,25 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
   expect(nextExpense).toBeDisabled();
   expect(screen.getByText("Carregando financeiro…")).toBeVisible();
   await act(async () => resolveExpenses(Response.json(laterExpenses)));
-  expect(await screen.findByText("Água fictícia")).toBeVisible();
+  expect(within(expensePagination).getByText("Página 2")).toBeVisible();
   expect(expensePagination).toHaveFocus();
-  expect(screen.getByText(/R\$\s*30\.090,00/)).toBeVisible();
-  expect(query(fetch.mock.calls[3][0])).toMatchObject({
+  fireEvent.click(nextExpense);
+  await within(expensePagination).findByText("Página 3");
+  fireEvent.click(nextExpense);
+  expect(await screen.findByText("Água fictícia")).toBeVisible();
+  expect(screen.getByText(/R\$\s*90\.090,00/)).toBeVisible();
+  expect(query(fetch.mock.calls[5][0])).toMatchObject({
     start_date: initial.start_date,
     end_date: initial.end_date,
     offset: "20",
-    expense_offset: "20",
+    expense_offset: "60",
   });
   fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
   expect(await screen.findByText("Aluguel fictício")).toBeVisible();
-  expect(query(fetch.mock.calls[5][0])).toMatchObject({
-    offset: "20",
-    expense_offset: "0",
-  });
+  expect(fetch.mock.calls.slice(6).map(([input]) => query(input))).toEqual([
+    expect.objectContaining({ offset: "20", expense_offset: "60" }),
+    expect.objectContaining({ offset: "20", expense_offset: "0" }),
+  ]);
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Paginação das despesas" }),

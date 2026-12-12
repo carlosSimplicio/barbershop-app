@@ -116,7 +116,7 @@ Os roteiros abaixo detalham os procedimentos por área.
 
 - Em “Financeiro”, confira o período do primeiro dia do mês até hoje no fuso do estabelecimento. Use um período que contenha atendimentos gratuitos e pagos, um atendimento anulado e despesas previstas, pagas e canceladas. Confira se os seis indicadores correspondem aos atendimentos válidos e às despesas pagas, inclusive quando cada tabela tiver mais de uma página.
 - Escolha profissional, serviço e forma de pagamento, incluindo um cadastro inativo com histórico. Confira que o recorte exibido muda somente depois de “Consultar”. Navegue entre páginas e atualize com outro filtro ainda em edição. A consulta deve manter o recorte aplicado e omitir despesas e resultado líquido com filtros.
-- Volte à visão geral. Corrija o valor de um atendimento na Agenda, cancele uma despesa paga em Despesas e atualize o Financeiro. Confira valores, linhas e resultado líquido, inclusive quando a última linha sair de uma página posterior.
+- Volte à visão geral. Corrija o valor de um atendimento na Agenda, cancele uma despesa paga em Despesas e atualize o Financeiro. Confira valores, linhas e resultado líquido. Quando a última linha sair de uma página posterior, a tabela em questão volta à primeira página e a outra conserva sua página se ela tiver registros.
 - Repita a leitura em tela estreita, use Tab para focar as regiões das tabelas e as setas para rolar. Paginar pelo teclado deve manter o foco na navegação da tabela acionada. Expire o trial e confirme que o proprietário ainda consulta o relatório e que um profissional continua restrito a “Meus atendimentos”.
 
 ### Validação local dos serviços do profissional

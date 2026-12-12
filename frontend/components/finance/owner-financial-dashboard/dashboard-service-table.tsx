@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 
 import { DataTable, PageNavigation } from "@/components/ui";
+import { FIRST_PAGE_OFFSET } from "@/lib/api/pagination";
 import {
   agendaInstantLabel,
   agendaPaymentMethods,
@@ -26,7 +27,11 @@ export function DashboardServiceTable({
   return (
     <>
       {page.items.length === 0 ? (
-        <p role="status">Nenhum atendimento válido neste período.</p>
+        <p role="status">
+          {page.offset === FIRST_PAGE_OFFSET
+            ? "Nenhum atendimento válido neste período."
+            : "Nenhum atendimento válido nesta página."}
+        </p>
       ) : (
         <DataTable
           caption="Atendimentos do período"
