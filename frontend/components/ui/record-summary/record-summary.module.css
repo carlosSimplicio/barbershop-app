@@ -41,6 +41,11 @@
   color: var(--color-success);
 }
 
+.status[data-tone="danger"] {
+  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  color: var(--color-danger);
+}
+
 @media (max-width: 32rem) {
   .record {
     flex-direction: column;

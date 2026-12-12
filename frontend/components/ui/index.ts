@@ -39,6 +39,10 @@ export {
   RecordSummary,
   type RecordSummaryProps,
 } from "./record-summary/record-summary";
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+} from "./segmented-control/segmented-control";
 export { Select, type SelectProps } from "./select/select";
 export {
   SelectField,

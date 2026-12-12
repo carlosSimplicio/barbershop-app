@@ -355,6 +355,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Use o nome do estabelecimento como base para o texto alternativo do logo quando não houver descrição mais adequada.
 - Página pública e agenda operacional são mobile-first.
 - “Meus atendimentos”, a visão financeira do profissional, é mobile-first.
+- Em `/painel/despesas`, “Despesas”, exclusiva do proprietário e disponível na navegação do painel, alterna entre “Previstas”, “Pagas” e “Canceladas”. “Previstas” abre por padrão e identifica as atrasadas com o texto “Atrasada”. “Pagas” oferece o período e o mantém ao trocar de lista. “Canceladas” mostra o instante e a justificativa. A página não mostra totais. Com o acesso expirado, continua disponível para consulta.
 - Demais áreas administrativas e financeiras priorizam desktop, mas permanecem responsivas.
 - Evite versões duplicadas quando um componente responsivo atender aos dois contextos.
 - Componentes próprios devem preservar alvos de toque adequados, navegação por teclado, foco visível, contraste e rótulos acessíveis.
