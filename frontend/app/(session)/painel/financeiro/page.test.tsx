@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -214,4 +215,89 @@ test("encaminha o profissional sem consultar o financeiro geral", async () => {
   renderPage();
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/testes"));
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("detalha pagos e gratuitos no fuso retornado e pagina somente os atendimentos", async () => {
+  const record = {
+    id: "5a00172f-c837-4163-8aaa-17abfca9b9c0",
+    professional_id: "269b51ce-4749-432e-91c4-1033301942c0",
+    professional_name: "Beatriz",
+    service_id: "0b902963-f824-4ac4-9394-fab1104f77f0",
+    service_name: "Corte",
+    recognized_at: "2027-01-04T01:30:00Z",
+    charged_amount_cents: 1200,
+    commission_amount_cents: 100,
+    payment_method: "pix",
+  } as const;
+  const free = {
+    ...record,
+    payment_method: undefined,
+    id: "0138fed7-ca55-4590-b9bb-36c2861aa700",
+    service_name: "Ajuste",
+    charged_amount_cents: 0,
+    commission_amount_cents: 0,
+  };
+  const first = dashboard({
+    summary: {
+      completed_count: 21,
+      revenue_cents: 22800,
+      commission_cents: 1900,
+      average_ticket_cents: 1086,
+    },
+    service_records: {
+      items: [
+        record,
+        free,
+        ...Array.from({ length: 18 }, (_, index) => ({
+          ...record,
+          id: `eb6536e4-a63c-460d-9c8b-${String(index).padStart(12, "0")}`,
+        })),
+      ],
+      limit: 20,
+      offset: 0,
+      has_more: true,
+    },
+  });
+  const fetch = mockFetch(first, {
+    ...first,
+    service_records: {
+      items: [{ ...free, service_name: "Retoque" }],
+      limit: 20,
+      offset: 20,
+      has_more: false,
+    },
+  });
+  renderPage();
+  const table = await screen.findByRole("table", {
+    name: "Atendimentos do período",
+  });
+  const rows = within(table).getAllByRole("row");
+  expect(rows[1]).toHaveTextContent("03/01/2027");
+  expect(rows[1]).toHaveTextContent(/Beatriz.*Corte.*Pix.*R\$ 12,00.*R\$ 1,00/);
+  expect(rows[2]).toHaveTextContent(/Ajuste.*Gratuito.*R\$ 0,00/);
+
+  draftPeriod(december);
+  const pagination = screen.getByRole("navigation", {
+    name: "Paginação dos atendimentos",
+  });
+  fireEvent.click(within(pagination).getByRole("button", { name: "Próxima" }));
+  expect(await screen.findByText("Retoque")).toBeVisible();
+  expect(screen.getByText("Página 2")).toBeVisible();
+  expect(screen.getByText(/R\$\s*228,00/)).toBeVisible();
+  expect(query(fetch.mock.calls[2][0])).toEqual({
+    start_date: "2027-01-01",
+    end_date: "2027-01-04",
+    limit: "20",
+    offset: "20",
+    expense_limit: "20",
+    expense_offset: "0",
+  });
+});
+
+test("informa quando o período não tem atendimentos válidos", async () => {
+  mockFetch(dashboard());
+  renderPage();
+  expect(
+    await screen.findByText("Nenhum atendimento válido neste período."),
+  ).toBeVisible();
 });

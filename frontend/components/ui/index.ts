@@ -31,6 +31,10 @@ export {
 export { Modal, type ModalProps } from "./modal/modal";
 export { ModalActions, type ModalActionsProps } from "./modal/modal-actions";
 export {
+  PageNavigation,
+  type PageNavigationProps,
+} from "./page-navigation/page-navigation";
+export {
   PasswordField,
   type PasswordFieldProps,
 } from "./password-field/password-field";

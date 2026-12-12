@@ -16,6 +16,7 @@ import {
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
+import { DashboardServiceTable } from "./dashboard-service-table";
 import styles from "./owner-financial-dashboard.module.css";
 
 type ReadState =
@@ -42,6 +43,7 @@ function DashboardContent() {
   const [query, setQuery] = useState<DashboardQuery>(firstPages);
   const [read, setRead] = useState<ReadState>({ status: "loading" });
   const pending = useRef<AbortController | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const showResult = useEffectEvent((dashboard: FinancialDashboard) => {
     periodDraft.showEffective({
@@ -78,6 +80,17 @@ function DashboardContent() {
           result.status === 200 &&
           isFinancialDashboard(result.data, query)
         ) {
+          const page = result.data.service_records;
+          if (page.offset > FIRST_PAGE_OFFSET && page.items.length === 0) {
+            setQuery({
+              ...query,
+              serviceOffset: Math.max(
+                FIRST_PAGE_OFFSET,
+                page.offset - page.limit,
+              ),
+            });
+            return;
+          }
           showResult(result.data);
           return;
         }
@@ -111,7 +124,9 @@ function DashboardContent() {
       aria-labelledby="financial-dashboard-heading"
     >
       <header className={styles.heading}>
-        <h1 id="financial-dashboard-heading">Financeiro</h1>
+        <h1 id="financial-dashboard-heading" ref={heading} tabIndex={-1}>
+          Financeiro
+        </h1>
         <Button
           type="button"
           variant="secondary"
@@ -146,6 +161,21 @@ function DashboardContent() {
           <MetricGroup
             label="Indicadores do período"
             metrics={dashboardMetrics(read.dashboard)}
+          />
+          <DashboardServiceTable
+            page={read.dashboard.service_records}
+            timeZone={read.dashboard.time_zone}
+            onPageChange={(serviceOffset) => {
+              heading.current?.focus();
+              load({
+                ...query,
+                serviceOffset,
+                period: {
+                  start: read.dashboard.start_date,
+                  end: read.dashboard.end_date,
+                },
+              });
+            }}
           />
           {read.dashboard.summary.completed_count === 0 &&
           read.dashboard.expenses?.total_cents === 0 ? (

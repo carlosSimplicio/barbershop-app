@@ -32,16 +32,3 @@
   scrollbar-gutter: stable;
   scroll-padding-block: var(--space-2);
 }
-
-.pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.pagination span {
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-}

@@ -1,0 +1,67 @@
+import { DataTable, PageNavigation } from "@/components/ui";
+import {
+  agendaInstantLabel,
+  agendaPaymentMethods,
+} from "@/lib/appointments/agenda-display";
+import { formatOfferingPrice } from "@/lib/catalog/money";
+import type { FinancialDashboard } from "@/lib/finance/financial-dashboard";
+
+type DashboardServiceTableProps = {
+  page: FinancialDashboard["service_records"];
+  timeZone: string;
+  onPageChange: (offset: number) => void;
+};
+
+export function DashboardServiceTable({
+  page,
+  timeZone,
+  onPageChange,
+}: DashboardServiceTableProps) {
+  return (
+    <>
+      {page.items.length === 0 ? (
+        <p role="status">Nenhum atendimento válido neste período.</p>
+      ) : (
+        <DataTable
+          caption="Atendimentos do período"
+          rows={page.items}
+          columns={[
+            {
+              title: "Reconhecimento",
+              render: (item) => (
+                <time dateTime={item.recognized_at}>
+                  {agendaInstantLabel(item.recognized_at, timeZone)}
+                </time>
+              ),
+            },
+            { title: "Profissional", render: (item) => item.professional_name },
+            { title: "Serviço", render: (item) => item.service_name },
+            {
+              title: "Pagamento",
+              render: (item) =>
+                item.payment_method
+                  ? agendaPaymentMethods[item.payment_method]
+                  : "Gratuito",
+            },
+            {
+              title: "Valor",
+              numeric: true,
+              render: (item) => formatOfferingPrice(item.charged_amount_cents),
+            },
+            {
+              title: "Comissão",
+              numeric: true,
+              render: (item) =>
+                formatOfferingPrice(item.commission_amount_cents),
+            },
+          ]}
+        />
+      )}
+      <PageNavigation
+        label="Paginação dos atendimentos"
+        page={page}
+        onPageChange={onPageChange}
+      />
+    </>
+  );
+}

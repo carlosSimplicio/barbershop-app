@@ -338,6 +338,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Na visão do proprietário, o período padrão vai do primeiro dia do mês atual até hoje, no fuso do estabelecimento. É possível informar um intervalo de até 366 dias civis, com início e fim inclusivos. A consulta permanece disponível com o acesso expirado.
 - Os filtros de profissional, serviço e forma de pagamento combinam-se por interseção e se aplicam aos atendimentos. Profissionais e serviços inativos permanecem consultáveis pelo histórico. Atendimentos gratuitos entram quando a forma de pagamento não é filtrada. Despesas pagas e resultado líquido aparecem somente na visão geral do período.
 - Os lançamentos que compõem os indicadores são os atendimentos válidos e, na visão geral, as despesas pagas pela data real do pagamento. Cada conjunto tem paginação própria, do mais recente para o mais antigo. Consulte o histórico de atendimentos anulados e despesas canceladas na Agenda e em Despesas.
+- A tabela de atendimentos do Financeiro mostra a data de reconhecimento no fuso do estabelecimento, profissional, serviço, pagamento, valor e comissão. Atendimentos gratuitos são identificados na coluna de pagamento. Paginar a tabela mantém o período consultado e os indicadores do período inteiro.
 
 ## Experiência de uso
 
