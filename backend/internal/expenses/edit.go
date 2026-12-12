@@ -49,9 +49,12 @@ func (edit expenseEdit) apply(current expense, today time.Time) (expense, error)
 		if current.Status != statusPaid {
 			return expense{}, errUnexpectedPaidDate
 		}
-		if edit.PaidDate.After(today) {
-			return expense{}, errFuturePaidDate
+		if err := validatePaidDate(*edit.PaidDate, today); err != nil {
+			return expense{}, err
 		}
+	}
+	if current.Status == statusPaid && edit.PlannedDate != nil && edit.PlannedDate.Before(EarliestPaidExpenseDate) {
+		return expense{}, errEarlyPlannedDate
 	}
 	next := edit.merge(current)
 	// An overdue expense can keep its date while other fields change.

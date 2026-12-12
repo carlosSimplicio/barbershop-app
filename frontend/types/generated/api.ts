@@ -1999,12 +1999,12 @@ export interface components {
             amount_cents: components["schemas"]["ExpenseAmount"];
             /**
              * Format: date
-             * @description Data prevista. Atual ou futura em despesa prevista e livre em despesa paga.
+             * @description Data prevista. Atual ou futura em despesa prevista. Em despesa paga, a partir de 2000-01-01, inclusive passada.
              */
             planned_date: string;
             /**
              * Format: date
-             * @description Data real do pagamento, atual ou passada. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+             * @description Data real do pagamento, atual ou passada, a partir de 2000-01-01. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
              */
             paid_date?: string;
             /** @enum {string} */
@@ -2108,7 +2108,7 @@ export interface components {
             version: components["schemas"]["ExpenseVersion"];
             /**
              * Format: date
-             * @description Data real do pagamento, atual ou passada no fuso do estabelecimento.
+             * @description Data real do pagamento, atual ou passada no fuso do estabelecimento, a partir de 2000-01-01.
              */
             paid_date: string;
         };
@@ -2119,12 +2119,12 @@ export interface components {
             amount_cents?: components["schemas"]["ExpenseAmount"];
             /**
              * Format: date
-             * @description Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua.
+             * @description Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua. Em despesa paga, a partir de 2000-01-01.
              */
             planned_date?: string;
             /**
              * Format: date
-             * @description Aceita somente em despesa paga, atual ou passada.
+             * @description Aceita somente em despesa paga, atual ou passada, a partir de 2000-01-01.
              */
             paid_date?: string;
         };

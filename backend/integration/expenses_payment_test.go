@@ -118,6 +118,7 @@ func TestExpensePaymentRefusesInvalidRequests(t *testing.T) {
 		{"payment", "paid_date", "invalid_date", paymentInput("0", "2027-02-30")},
 		{"payment", "paid_date", "invalid_date", map[string]any{"version": "0", "paid_date": nil}},
 		{"payment", "paid_date", "future_paid_date", paymentInput("0", "2027-01-05")},
+		{"payment", "paid_date", "early_paid_date", paymentInput("0", "0026-12-12")},
 		{"payment-reversal", "version", "invalid_version", map[string]any{"reason": "Engano"}},
 		{"payment-reversal", "reason", "invalid_reason", map[string]any{"version": "0"}},
 		{"payment-reversal", "reason", "invalid_reason", reasonInput("0", " \n ")},

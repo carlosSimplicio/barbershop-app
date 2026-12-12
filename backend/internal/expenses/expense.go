@@ -110,12 +110,25 @@ func isAmountValid(cents int64) bool {
 	return cents >= MinAmountCents && cents <= MaxAmountCents
 }
 
-// validateNewDates applies the rules of a new expense. The planned date of a paid one is free.
+// validateNewDates applies the rules of a new expense. The planned date of a paid one can be past or future.
 func validateNewDates(values expenseValues, today time.Time) error {
 	if values.Status == statusPlanned && values.PlannedDate.Before(today) {
 		return errPastPlannedDate
 	}
-	if values.PaidDate != nil && values.PaidDate.After(today) {
+	if values.Status == statusPaid && values.PlannedDate.Before(EarliestPaidExpenseDate) {
+		return errEarlyPlannedDate
+	}
+	if values.PaidDate != nil {
+		return validatePaidDate(*values.PaidDate, today)
+	}
+	return nil
+}
+
+func validatePaidDate(paidDate, today time.Time) error {
+	if paidDate.Before(EarliestPaidExpenseDate) {
+		return errEarlyPaidDate
+	}
+	if paidDate.After(today) {
 		return errFuturePaidDate
 	}
 	return nil

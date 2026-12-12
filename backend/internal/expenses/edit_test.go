@@ -12,6 +12,7 @@ func TestEditRulesDependOnTheStatusAndTheDay(t *testing.T) {
 	today := time.Date(2027, time.January, 4, 0, 0, 0, 0, time.UTC)
 	day := func(offset int) *time.Time { date := today.AddDate(0, 0, offset); return &date }
 	amount := int64(500)
+	earliest, mistyped := EarliestPaidExpenseDate, time.Date(26, time.December, 12, 0, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		name    string
 		status  string
@@ -27,6 +28,9 @@ func TestEditRulesDependOnTheStatusAndTheDay(t *testing.T) {
 		{"paid with a past planned date", statusPaid, day(0), expenseEdit{PlannedDate: day(-30)}, nil},
 		{"paid today", statusPaid, day(0), expenseEdit{PaidDate: day(0)}, nil},
 		{"paid tomorrow", statusPaid, day(0), expenseEdit{PaidDate: day(1)}, errFuturePaidDate},
+		{"paid on the earliest date", statusPaid, day(0), expenseEdit{PlannedDate: &earliest, PaidDate: &earliest}, nil},
+		{"paid in a mistyped year", statusPaid, day(0), expenseEdit{PaidDate: &mistyped}, errEarlyPaidDate},
+		{"paid with a mistyped planned year", statusPaid, day(0), expenseEdit{PlannedDate: &mistyped}, errEarlyPlannedDate},
 		{"canceled", statusCanceled, day(0), expenseEdit{AmountCents: &amount}, errExpenseChanged},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -135,6 +135,8 @@ func TestExpenseEditRefusesInvalidRequests(t *testing.T) {
 		{planned, "planned_date", "invalid_date", nil},
 		{planned, "paid_date", "unexpected_paid_date", "2027-01-04"},
 		{paid, "paid_date", "future_paid_date", "2027-01-05"},
+		{paid, "paid_date", "early_paid_date", "0026-12-12"},
+		{paid, "planned_date", "early_planned_date", "0026-12-12"},
 		{paid, "paid_date", "invalid_date", nil},
 	} {
 		assertExpenseFieldError(t, sendExpenseEdit(t, fixture.owner, test.expense.ID, "0", map[string]any{test.field: test.value}),

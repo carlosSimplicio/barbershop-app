@@ -130,6 +130,12 @@ test("não envia sem data e mostra no campo a data futura recusada", async () =>
     dialog.getByText("Informe uma data de pagamento válida."),
   ).toBeVisible();
   expect(date).toHaveFocus();
+  // A browser turns a year typed as 26 into 0026.
+  fireEvent.change(date, { target: { value: "0026-12-12" } });
+  fireEvent.click(confirm);
+  expect(
+    dialog.getByText("Informe uma data de pagamento a partir de 01/01/2000."),
+  ).toBeVisible();
   expect(api.to(payment)).toHaveLength(0);
   fireEvent.change(date, { target: { value: "2027-01-09" } });
   fireEvent.click(confirm);

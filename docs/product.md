@@ -276,14 +276,14 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - Permita cadastrar uma despesa prevista com data atual ou futura. Despesas `planned` não compõem os totais financeiros.
 - Para uma despesa já quitada, permita a criação direta como `paid`, desde que a data real do pagamento seja atual ou passada.
 - Uma despesa com data futura deve ser criada como `planned` e nunca como `paid`.
-- A despesa criada como `planned` tem data prevista atual ou futura. Na criada como `paid`, a data prevista é livre, inclusive passada. As datas são civis e comparadas com o dia atual no fuso do estabelecimento.
+- A despesa criada como `planned` tem data prevista atual ou futura. Na criada como `paid`, a data prevista pode ser passada ou futura. As datas são civis e comparadas com o dia atual no fuso do estabelecimento.
 - O valor vai de R$ 0,01 a R$ 9.999.999,99, e a descrição tem até 120 caracteres. O cadastro aceita somente categoria ativa.
 - O proprietário cadastra despesas em “Despesas”. Repetir a mesma tentativa com os mesmos dados recupera a despesa, sem duplicá-la.
 - O proprietário consulta despesas por estado, em páginas, inclusive com o acesso expirado. As previstas incluem todas, da data prevista mais antiga para a mais recente, para que nenhuma atrasada fique oculta. As pagas seguem a data de pagamento, da mais recente para a mais antiga, com o mesmo período padrão e limite de 366 dias de “Meus atendimentos”. As canceladas começam pelo cancelamento mais recente.
 - A chegada da data prevista não altera o estado automaticamente. Somente o proprietário pode marcar a despesa como `paid` e informar a data real do pagamento.
 - Destaque no painel como atrasada toda despesa ainda `planned` cuja data prevista já passou no fuso do estabelecimento. Esse alerta é calculado e não cria outro estado.
 - Não envie notificação externa sobre o atraso no MVP.
-- A data real de pagamento não pode estar no futuro. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
+- A data real de pagamento não pode estar no futuro. Em despesa paga, a data do pagamento e a prevista são aceitas a partir de 01/01/2000, no cadastro, no pagamento e na edição, para recusar anos digitados incompletos, como 0026. Reconheça a despesa somente nessa data e apenas enquanto estiver `paid`.
 - Marcar como `paid` exige somente a data do pagamento, sem justificativa. O proprietário pode desfazer o pagamento com justificativa: a despesa volta para `planned`, perde a data de pagamento e conserva a prevista, então pode voltar já atrasada. As duas ações ficam no histórico.
 - Somente o proprietário pode criar ou editar despesas.
 - A edição não exige justificativa. Preserve autor, data, valores anteriores e novos no histórico de auditoria. Salvar dados iguais não gera nova entrada. O proprietário consulta o histórico de cada despesa, da alteração mais recente para a mais antiga.

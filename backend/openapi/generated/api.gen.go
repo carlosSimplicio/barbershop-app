@@ -625,10 +625,10 @@ type CreateExpenseRequest struct {
 	// OperationKey UUID v4 da tentativa. Repita-o com os mesmos dados para recuperar a confirmação.
 	OperationKey openapi_types.UUID `json:"operation_key"`
 
-	// PaidDate Data real do pagamento, atual ou passada. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+	// PaidDate Data real do pagamento, atual ou passada, a partir de 2000-01-01. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
 	PaidDate *openapi_types.Date `json:"paid_date,omitempty"`
 
-	// PlannedDate Data prevista. Atual ou futura em despesa prevista e livre em despesa paga.
+	// PlannedDate Data prevista. Atual ou futura em despesa prevista. Em despesa paga, a partir de 2000-01-01, inclusive passada.
 	PlannedDate openapi_types.Date         `json:"planned_date"`
 	Status      CreateExpenseRequestStatus `json:"status"`
 
@@ -932,7 +932,7 @@ type ExpenseHistoryValues struct {
 
 // ExpensePaymentInput defines model for ExpensePaymentInput.
 type ExpensePaymentInput struct {
-	// PaidDate Data real do pagamento, atual ou passada no fuso do estabelecimento.
+	// PaidDate Data real do pagamento, atual ou passada no fuso do estabelecimento, a partir de 2000-01-01.
 	PaidDate openapi_types.Date `json:"paid_date"`
 
 	// Version Versão exibida da despesa.
@@ -1871,10 +1871,10 @@ type UpdateExpenseRequest struct {
 	CategoryId  *ExpenseCategoryReference `json:"category_id,omitempty"`
 	Description *ExpenseDescription       `json:"description,omitempty"`
 
-	// PaidDate Aceita somente em despesa paga, atual ou passada.
+	// PaidDate Aceita somente em despesa paga, atual ou passada, a partir de 2000-01-01.
 	PaidDate *openapi_types.Date `json:"paid_date,omitempty"`
 
-	// PlannedDate Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua.
+	// PlannedDate Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua. Em despesa paga, a partir de 2000-01-01.
 	PlannedDate *openapi_types.Date `json:"planned_date,omitempty"`
 
 	// Version Versão exibida da despesa.

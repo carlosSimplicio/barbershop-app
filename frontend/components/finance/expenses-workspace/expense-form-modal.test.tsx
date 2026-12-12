@@ -151,6 +151,24 @@ test("valida o preenchimento antes de enviar e foca o primeiro campo recusado", 
   expect(api.to(create)).toHaveLength(0);
 });
 
+test("recusa em despesa paga datas com o ano digitado incompleto", async () => {
+  const api = formApi();
+  await renderExpenses();
+  const dialog = await openCreation();
+  fill(dialog, basics);
+  fireEvent.click(dialog.getByLabelText("Já foi paga"));
+  fill(dialog, { "Data do pagamento": "0026-12-12" });
+  fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
+  expect(
+    dialog.getByText("Informe uma data de pagamento a partir de 01/01/2000."),
+  ).toBeVisible();
+  expect(
+    dialog.getByText("Informe uma data prevista a partir de 01/01/2000."),
+  ).toBeVisible();
+  expect(dialog.getByLabelText("Data do pagamento")).toHaveFocus();
+  expect(api.to(create)).toHaveLength(0);
+});
+
 test("mostra no campo a data recusada pela API e troca a chave quando os dados mudam", async () => {
   const api = formApi();
   const message = "Informe uma data prevista a partir de hoje.";

@@ -150,6 +150,8 @@ func TestExpenseCreationRefusesInvalidRequests(t *testing.T) {
 		{"paid_date", "required", map[string]any{"status": "paid"}},
 		{"paid_date", "unexpected_paid_date", map[string]any{"paid_date": "2027-01-04"}},
 		{"paid_date", "future_paid_date", map[string]any{"status": "paid", "paid_date": "2027-01-05"}},
+		{"paid_date", "early_paid_date", map[string]any{"status": "paid", "paid_date": "0026-12-12"}},
+		{"planned_date", "early_planned_date", map[string]any{"status": "paid", "paid_date": "2027-01-04", "planned_date": "0026-12-12"}},
 	} {
 		t.Run(test.field+" "+test.code, func(t *testing.T) {
 			assertExpenseFieldError(t, fixture.owner.request(t, http.MethodPost, expensesPath, newExpenseBody(test.changes)), http.StatusBadRequest, "validation_failed", test.field, test.code)

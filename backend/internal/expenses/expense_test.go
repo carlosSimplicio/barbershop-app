@@ -41,6 +41,9 @@ func TestNewExpenseDatesFollowTheStatus(t *testing.T) {
 		{"paid before an old planned date", statusPaid, "2020-01-01", "2019-12-31", ""},
 		{"paid ahead of the planned date", statusPaid, "2027-03-01", "2027-01-04", ""},
 		{"paid tomorrow", statusPaid, "2027-01-04", "2027-01-05", "paid_date"},
+		{"paid on the earliest date", statusPaid, "2000-01-01", "2000-01-01", ""},
+		{"paid before the earliest date", statusPaid, "2027-01-04", "1999-12-31", "paid_date"},
+		{"paid with a mistyped planned year", statusPaid, "0026-12-12", "2027-01-04", "planned_date"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			values := expenseValues{Status: test.status, PlannedDate: testDate(t, test.planned)}

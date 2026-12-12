@@ -11,8 +11,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/ui";
-import { isBookingDate } from "@/lib/establishment/public-booking";
-import { expenseFormMessages } from "@/lib/finance/expense-form";
+import { paidDateError } from "@/lib/finance/expense-form";
 import {
   cancelExpense,
   isExpenseConfirmation,
@@ -98,7 +97,7 @@ export function ExpenseChangeDialog({
   const fieldError =
     kind === "payment"
       ? invalid
-        ? expenseFormMessages.paidDate
+        ? paidDateError(paidDate)
         : failure?.fields.paid_date
       : invalid
         ? reasonMessage
@@ -131,7 +130,9 @@ export function ExpenseChangeDialog({
     const { id, version } = expense;
     const trimmedReason = reason.trim();
     const valid =
-      kind === "payment" ? isBookingDate(paidDate) : trimmedReason !== "";
+      kind === "payment"
+        ? paidDateError(paidDate) === undefined
+        : trimmedReason !== "";
     setInvalid(!valid);
     if (!valid) {
       focusField(event.currentTarget);

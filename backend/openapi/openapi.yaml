@@ -5020,11 +5020,11 @@ components:
         planned_date:
           type: string
           format: date
-          description: Data prevista. Atual ou futura em despesa prevista e livre em despesa paga.
+          description: Data prevista. Atual ou futura em despesa prevista. Em despesa paga, a partir de 2000-01-01, inclusive passada.
         paid_date:
           type: string
           format: date
-          description: Data real do pagamento, atual ou passada. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
+          description: Data real do pagamento, atual ou passada, a partir de 2000-01-01. Obrigatória em despesa paga e recusada em prevista, inclusive como null.
         status:
           type: string
           enum: [planned, paid]
@@ -5196,7 +5196,7 @@ components:
         paid_date:
           type: string
           format: date
-          description: Data real do pagamento, atual ou passada no fuso do estabelecimento.
+          description: Data real do pagamento, atual ou passada no fuso do estabelecimento, a partir de 2000-01-01.
     UpdateExpenseRequest:
       type: object
       additionalProperties: false
@@ -5214,11 +5214,11 @@ components:
         planned_date:
           type: string
           format: date
-          description: Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua.
+          description: Em despesa prevista, uma data nova deve ser atual ou futura. Uma despesa atrasada pode conservar a sua. Em despesa paga, a partir de 2000-01-01.
         paid_date:
           type: string
           format: date
-          description: Aceita somente em despesa paga, atual ou passada.
+          description: Aceita somente em despesa paga, atual ou passada, a partir de 2000-01-01.
     ExpenseReasonInput:
       type: object
       additionalProperties: false

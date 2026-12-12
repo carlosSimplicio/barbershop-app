@@ -63,8 +63,8 @@ func paymentChange(paidDate time.Time) expenseChange {
 			if current.Status != statusPlanned {
 				return expense{}, errExpenseChanged
 			}
-			if paidDate.After(today) {
-				return expense{}, errFuturePaidDate
+			if err := validatePaidDate(paidDate, today); err != nil {
+				return expense{}, err
 			}
 			current.Status, current.PaidDate = statusPaid, &paidDate
 			return current, nil

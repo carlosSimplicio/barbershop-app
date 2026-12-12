@@ -2,10 +2,13 @@ import { formatMoneyInput, parseMoneyCents } from "@/lib/catalog/money";
 import { isBookingDate } from "@/lib/establishment/public-booking";
 
 import type { Expense } from "./expenses";
+import { civilDateLabel } from "./period";
 
 /** Mirror the backend limits. The description is counted in code points. */
 export const MAX_DESCRIPTION_LENGTH = 120;
 export const MAX_AMOUNT_CENTS = 999_999_999;
+/** A year typed with two digits reaches the form as 0026. */
+export const EARLIEST_PAID_EXPENSE_DATE = "2000-01-01";
 
 export type ExpenseDraft = {
   description: string;
@@ -42,7 +45,9 @@ export const expenseFormMessages = {
   category: "Escolha uma categoria ativa.",
   amount: "Informe um valor de R$ 0,01 a R$ 9.999.999,99.",
   plannedDate: "Informe uma data prevista válida.",
+  earlyPlannedDate: `Informe uma data prevista a partir de ${civilDateLabel(EARLIEST_PAID_EXPENSE_DATE)}.`,
   paidDate: "Informe uma data de pagamento válida.",
+  earlyPaidDate: `Informe uma data de pagamento a partir de ${civilDateLabel(EARLIEST_PAID_EXPENSE_DATE)}.`,
 };
 
 export function newExpenseDraft(today: string): ExpenseDraft {
@@ -70,9 +75,15 @@ export function plannedDateOf(draft: ExpenseDraft) {
   return draft.plannedDate ?? (draft.paid ? draft.paidDate : "");
 }
 
+export function paidDateError(date: string): string | undefined {
+  if (!isBookingDate(date)) return expenseFormMessages.paidDate;
+  if (date < EARLIEST_PAID_EXPENSE_DATE)
+    return expenseFormMessages.earlyPaidDate;
+}
+
 /**
  * Checks only what does not depend on the current day, which may change while the form is open.
- * The backend refuses past and future dates.
+ * The backend compares the dates with the current day.
  */
 export function parseExpenseDraft(
   draft: ExpenseDraft,
@@ -86,11 +97,15 @@ export function parseExpenseDraft(
   const cents = parseMoneyCents(draft.amount);
   if (cents === undefined || cents < 1n || cents > BigInt(MAX_AMOUNT_CENTS))
     errors.amount_cents = expenseFormMessages.amount;
-  if (draft.paid && !isBookingDate(draft.paidDate))
-    errors.paid_date = expenseFormMessages.paidDate;
+  const paidDateRefusal = draft.paid
+    ? paidDateError(draft.paidDate)
+    : undefined;
+  if (paidDateRefusal) errors.paid_date = paidDateRefusal;
   const plannedDate = plannedDateOf(draft);
   if (!isBookingDate(plannedDate))
     errors.planned_date = expenseFormMessages.plannedDate;
+  else if (draft.paid && plannedDate < EARLIEST_PAID_EXPENSE_DATE)
+    errors.planned_date = expenseFormMessages.earlyPlannedDate;
   if (Object.keys(errors).length > 0) return { errors };
   return {
     values: {

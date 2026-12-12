@@ -36,8 +36,10 @@ var (
 	errCategoryUnavailable = &fieldError{"category_id", "category_unavailable", "Escolha uma categoria ativa."}
 	errInvalidPlannedDate  = &fieldError{"planned_date", "invalid_date", "Informe uma data prevista válida."}
 	errPastPlannedDate     = &fieldError{"planned_date", "past_planned_date", "Informe uma data prevista a partir de hoje."}
+	errEarlyPlannedDate    = &fieldError{"planned_date", "early_planned_date", fmt.Sprintf("Informe uma data prevista a partir de %s.", EarliestPaidExpenseDate.Format("02/01/2006"))}
 	errInvalidPaidDate     = &fieldError{"paid_date", "invalid_date", "Informe uma data de pagamento válida."}
 	errPaidDateRequired    = &fieldError{"paid_date", "required", "Informe a data do pagamento."}
 	errUnexpectedPaidDate  = &fieldError{"paid_date", "unexpected_paid_date", "Informe a data do pagamento somente em despesa paga."}
 	errFuturePaidDate      = &fieldError{"paid_date", "future_paid_date", "Informe uma data de pagamento até hoje."}
+	errEarlyPaidDate       = &fieldError{"paid_date", "early_paid_date", fmt.Sprintf("Informe uma data de pagamento a partir de %s.", EarliestPaidExpenseDate.Format("02/01/2006"))}
 )
