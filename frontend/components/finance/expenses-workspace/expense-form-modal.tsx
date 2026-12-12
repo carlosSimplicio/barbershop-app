@@ -43,9 +43,14 @@ import {
  * so sending the same data again must reuse its key even after other data was tried.
  */
 type AttemptKeys = Readonly<Record<string, string>>;
+type CreationRequest = Parameters<typeof createExpense>[0];
 
 /** A draft whose last attempt may have been registered, with the keys that recover it. */
-export type PendingExpense = { draft: ExpenseDraft; keys: AttemptKeys };
+export type PendingExpense = {
+  draft: ExpenseDraft;
+  request: CreationRequest;
+  keys: AttemptKeys;
+};
 
 type ExpenseFormModalProps = ExpenseAccessCallbacks & {
   /** Absent when a new expense is registered. */
@@ -143,6 +148,43 @@ export function ExpenseFormModal({
     onClose();
   }
 
+  function accept(confirmation: unknown) {
+    if (!isExpenseConfirmation(confirmation)) return false;
+    if (expense && confirmation.expense.id !== expense.id) return false;
+    setSaved(confirmation.expense);
+    setUncertain(undefined);
+    onPending(undefined);
+    onSaved(confirmation.expense);
+    return true;
+  }
+
+  async function submitCreation(
+    request: CreationRequest,
+    attemptedDraft: ExpenseDraft,
+    attemptKeys: AttemptKeys,
+  ) {
+    const refused = await submit(
+      (signal) => createExpense(request, signal),
+      accept,
+    );
+    if (!refused) return;
+    if (refused.code === undefined) {
+      setUncertain(request.status);
+      onPending({ draft: attemptedDraft, request, keys: attemptKeys });
+    }
+    // Only a new page brings the current zone. The draft stays to be checked.
+    if (refused.code === "time_zone_changed") onRefreshList();
+    if (refused.fields.category_id) reload();
+  }
+
+  function retryCreation() {
+    if (!pending || disabled || read.status === "loading") return;
+    setDraft(pending.draft);
+    setErrors({});
+    focusError.current = true;
+    void submitCreation(pending.request, pending.draft, keys);
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
@@ -154,16 +196,6 @@ export function ExpenseFormModal({
       return;
     }
     setErrors({});
-
-    function accept(confirmation: unknown) {
-      if (!isExpenseConfirmation(confirmation)) return false;
-      if (expense && confirmation.expense.id !== expense.id) return false;
-      setSaved(confirmation.expense);
-      setUncertain(undefined);
-      onPending(undefined);
-      onSaved(confirmation.expense);
-      return true;
-    }
 
     if (expense) {
       const refused = await submit(
@@ -188,19 +220,18 @@ export function ExpenseFormModal({
     const key = keys[fingerprint] ?? crypto.randomUUID();
     const nextKeys = { ...keys, [fingerprint]: key };
     setKeys(nextKeys);
-    const refused = await submit(
-      (signal) => createExpense({ ...input, operation_key: key }, signal),
-      accept,
-    );
-    if (!refused) return;
-    if (refused.code === undefined) {
-      setUncertain(input.status);
-      onPending({ draft, keys: nextKeys });
-    }
-    // Only a new page brings the current zone. The draft stays to be checked.
-    if (refused.code === "time_zone_changed") onRefreshList();
-    if (refused.fields.category_id) reload();
+    await submitCreation({ ...input, operation_key: key }, draft, nextKeys);
   }
+
+  const retryAction = pending ? (
+    <Button
+      variant="secondary"
+      disabled={disabled || read.status === "loading"}
+      onClick={retryCreation}
+    >
+      Repetir tentativa
+    </Button>
+  ) : undefined;
 
   return (
     <Modal
@@ -322,9 +353,9 @@ export function ExpenseFormModal({
             <Feedback
               variant="warning"
               title="A última tentativa pode ter sido registrada"
+              action={retryAction}
             >
-              Confira a lista antes de cadastrar. Repetir com os mesmos dados
-              não duplica a despesa.
+              A opção “Repetir tentativa” restaura e envia os dados originais.
             </Feedback>
           ) : null}
           {failure?.code === "time_zone_changed" ? (
@@ -350,7 +381,11 @@ export function ExpenseFormModal({
               Atualize a lista para conferir os dados atuais antes de editar.
             </Feedback>
           ) : failure && !refusedField ? (
-            <Feedback variant="error" title="Não foi possível salvar a despesa">
+            <Feedback
+              variant="error"
+              title="Não foi possível salvar a despesa"
+              action={failure.code === undefined ? retryAction : undefined}
+            >
               {expense
                 ? "Confira os dados e tente novamente."
                 : "Tente novamente. Repetir com os mesmos dados não duplica a despesa."}

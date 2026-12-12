@@ -212,6 +212,42 @@ test("depois de uma falha sem resultado, rascunho e chave sobrevivem ao fechamen
   expect(dialog.getByLabelText("Descrição")).toHaveValue("");
 });
 
+test("repete o cadastro original quando sua categoria foi desativada", async () => {
+  const api = formApi();
+  api.set(create, networkFailure);
+  await renderExpenses();
+  let dialog = await openCreation();
+  fill(dialog, {
+    ...basics,
+    Categoria: uniforms.id,
+    "Data prevista": "2027-01-05",
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
+  await dialog.findByText("Não foi possível salvar a despesa");
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+
+  const inactive = { ...uniforms, active: false };
+  api.set("GET /api/v1/expense-categories", () =>
+    Response.json({ categories: [rent, inactive], can_write: true }),
+  );
+  api.set(create, () =>
+    confirmation({ ...plannedExpense, category: inactive }, 201),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Nova despesa" }));
+  dialog = within(await screen.findByRole("dialog", { name: "Nova despesa" }));
+  await dialog.findByRole("option", { name: "Aluguel" });
+  expect(dialog.queryByRole("option", { name: uniforms.name })).toBeNull();
+
+  fill(dialog, { Categoria: rent.id, Valor: "32,00" });
+  fireEvent.click(dialog.getByRole("button", { name: "Repetir tentativa" }));
+  expect(dialog.getByLabelText("Valor")).toHaveValue(basics.Valor);
+  await dialog.findByText("Despesa cadastrada");
+  expect(api.to(create).map(({ body }) => body)).toEqual([
+    api.to(create)[0].body,
+    api.to(create)[0].body,
+  ]);
+});
+
 test("relê a lista quando o fuso mudou e conserva o preenchimento", async () => {
   const api = formApi();
   await renderExpenses();
