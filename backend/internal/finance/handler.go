@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"time"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/platform/httpserver"
@@ -37,12 +36,14 @@ func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters a
 		httpserver.WriteQueryValidationError(httpContext, http.StatusBadRequest)
 		return
 	}
-	startDate, ok := readRecordDate(httpContext, values, "start_date")
-	if !ok {
+	startDate, err := ReadPeriodDate(values, "start_date")
+	if err != nil {
+		writeRecordsError(httpContext, err)
 		return
 	}
-	endDate, ok := readRecordDate(httpContext, values, "end_date")
-	if !ok {
+	endDate, err := ReadPeriodDate(values, "end_date")
+	if err != nil {
+		writeRecordsError(httpContext, err)
 		return
 	}
 	query := RecordsQuery{
@@ -78,21 +79,6 @@ func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters a
 	})
 }
 
-func readRecordDate(httpContext *gin.Context, values url.Values, field string) (*time.Time, bool) {
-	dates, present := values[field]
-	if !present {
-		return nil, true
-	}
-	if len(dates) == 1 {
-		date, err := time.Parse(time.DateOnly, dates[0])
-		if err == nil && date.Format(time.DateOnly) == dates[0] {
-			return &date, true
-		}
-	}
-	writeFieldError(httpContext, field, "invalid_date", "Informe uma única data válida no formato AAAA-MM-DD.")
-	return nil, false
-}
-
 func recordResponse(record Record) api.ServiceRecord {
 	response := api.ServiceRecord{
 		Id: record.ID, ProfessionalId: record.ProfessionalID, ProfessionalName: record.ProfessionalName,
@@ -117,17 +103,12 @@ func recordResponse(record Record) api.ServiceRecord {
 }
 
 func writeRecordsError(httpContext *gin.Context, err error) {
+	var refusal *PeriodError
 	switch {
 	case errors.Is(err, errForbidden):
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode consultar estes atendimentos.")
-	case errors.Is(err, errStartDateRequired):
-		writeFieldError(httpContext, "start_date", "required", "Informe a data inicial do período.")
-	case errors.Is(err, errEndDateRequired):
-		writeFieldError(httpContext, "end_date", "required", "Informe a data final do período.")
-	case errors.Is(err, errPeriodOrder):
-		writeFieldError(httpContext, "end_date", "invalid_period", "Informe uma data final igual ou posterior à inicial.")
-	case errors.Is(err, errPeriodTooLong):
-		writeFieldError(httpContext, "end_date", "period_too_long", fmt.Sprintf("Informe um período de até %d dias.", MaxPeriodDays))
+	case errors.As(err, &refusal):
+		writeFieldError(httpContext, refusal.Field, refusal.Code, refusal.Message)
 	case errors.Is(err, errInvalidLimit):
 		writeFieldError(httpContext, "limit", "invalid_limit", fmt.Sprintf("Informe um limite entre %d e %d.", pagination.MinLimit, pagination.MaxLimit))
 	case errors.Is(err, errInvalidOffset):

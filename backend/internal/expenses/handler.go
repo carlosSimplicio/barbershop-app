@@ -10,6 +10,7 @@ import (
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/entitlements"
+	"barbershop-app/backend/internal/finance"
 	"barbershop-app/backend/internal/platform/httpserver"
 	api "barbershop-app/backend/openapi/generated"
 
@@ -137,6 +138,7 @@ func categoryResponse(item category) api.ExpenseCategory {
 func writeExpenseError(httpContext *gin.Context, err error) {
 	var tooLarge *http.MaxBytesError
 	var refusal *fieldError
+	var periodRefusal *finance.PeriodError
 	switch {
 	case errors.As(err, &tooLarge):
 		writeError(httpContext, http.StatusRequestEntityTooLarge, "request_too_large", "Os dados enviados excedem o tamanho aceito.")
@@ -144,12 +146,16 @@ func writeExpenseError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusBadRequest, "invalid_request", "Verifique os dados informados.")
 	case errors.As(err, &refusal):
 		writeFieldError(httpContext, http.StatusBadRequest, refusal.Field, refusal.Code, refusal.Message)
+	case errors.As(err, &periodRefusal):
+		writeFieldError(httpContext, http.StatusBadRequest, periodRefusal.Field, periodRefusal.Code, periodRefusal.Message)
 	case errors.Is(err, errCategoryNameUnavailable):
 		writeFieldError(httpContext, http.StatusConflict, "name", "category_name_unavailable", "Já existe uma categoria com este nome.")
 	case errors.Is(err, errForbidden):
 		writeError(httpContext, http.StatusForbidden, "forbidden", "Você não pode administrar despesas.")
 	case errors.Is(err, entitlements.ErrReadOnly):
 		writeError(httpContext, http.StatusForbidden, "read_only", "O estabelecimento está em modo somente leitura.")
+	case errors.Is(err, errMalformedQuery):
+		httpserver.WriteQueryValidationError(httpContext, http.StatusBadRequest)
 	case errors.Is(err, errStalePrincipal):
 		writeError(httpContext, http.StatusUnauthorized, "authentication_required", "Entre novamente para continuar.")
 	case errors.Is(err, errTimeZoneChanged):

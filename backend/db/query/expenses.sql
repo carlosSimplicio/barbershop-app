@@ -87,3 +87,48 @@ LEFT JOIN expense_default_categories AS default_category ON default_category.cod
 LEFT JOIN expense_categories AS custom_category
   ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
 WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.id = sqlc.arg(id);
+
+-- Each list names its status, so a generic plan can use the partial index of that status.
+
+-- name: ListPlannedExpenses :many
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.status = 'planned'
+ORDER BY expense.planned_date, expense.id
+LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;
+
+-- name: ListPaidExpenses :many
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.status = 'paid'
+  AND expense.paid_date BETWEEN sqlc.arg(start_date)::date AND sqlc.arg(end_date)::date
+ORDER BY expense.paid_date DESC, expense.id DESC
+LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;
+
+-- name: ListCanceledExpenses :many
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = sqlc.arg(establishment_id) AND expense.status = 'canceled'
+ORDER BY expense.canceled_at DESC, expense.id DESC
+LIMIT (sqlc.arg(page_limit)::integer + 1) OFFSET sqlc.arg(page_offset)::integer;

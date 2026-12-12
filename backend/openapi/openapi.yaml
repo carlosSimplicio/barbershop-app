@@ -2134,6 +2134,67 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
   /expenses:
+    get:
+      operationId: getExpenses
+      summary: Lista as despesas previstas, pagas ou canceladas
+      description: Exclusivo do proprietário e disponível em modo somente leitura. Previstas vão da data prevista mais antiga para a mais recente. Pagas vão do pagamento mais recente para o mais antigo, dentro do período. Canceladas começam pelo cancelamento mais recente.
+      tags: [expenses]
+      security:
+        - accessCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ExpenseStatus"
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Primeiro dia de pagamento, inclusivo. Aceito somente com status paid, em um único valor e junto com end_date. Omitir ambos seleciona o período do primeiro dia do mês atual até hoje.
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Último dia de pagamento, inclusivo. Aceito somente com status paid, em um único valor e junto com start_date. O período tem no máximo 366 dias.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+      responses:
+        "200":
+          description: Página de despesas do estado solicitado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpensesResponse"
+        "400":
+          description: Estado, período ou paginação inválidos. Uma data com outro estado recebe unexpected_period.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
     post:
       operationId: postExpense
       summary: Cadastra uma despesa prevista ou já paga
@@ -4747,6 +4808,45 @@ components:
           format: date-time
         cancellation_reason:
           type: string
+    ExpensesResponse:
+      type: object
+      additionalProperties: false
+      required: [status, expenses, today, time_zone, can_write, limit, offset, has_more]
+      properties:
+        status:
+          $ref: "#/components/schemas/ExpenseStatus"
+        expenses:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Expense"
+        today:
+          type: string
+          format: date
+          description: Dia atual no fuso do estabelecimento, usado para indicar atrasos.
+        time_zone:
+          type: string
+          description: Identificador IANA do fuso do estabelecimento.
+        start_date:
+          type: string
+          format: date
+          description: Primeiro dia do período efetivo. Presente somente com status paid.
+        end_date:
+          type: string
+          format: date
+          description: Último dia do período efetivo. Presente somente com status paid.
+        can_write:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        has_more:
+          type: boolean
     ExpenseConfirmation:
       type: object
       additionalProperties: false

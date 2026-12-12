@@ -721,7 +721,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Lista as despesas previstas, pagas ou canceladas
+         * @description Exclusivo do proprietário e disponível em modo somente leitura. Previstas vão da data prevista mais antiga para a mais recente. Pagas vão do pagamento mais recente para o mais antigo, dentro do período. Canceladas começam pelo cancelamento mais recente.
+         */
+        get: operations["getExpenses"];
         put?: never;
         /**
          * Cadastra uma despesa prevista ou já paga
@@ -1939,6 +1943,31 @@ export interface components {
             /** Format: date-time */
             canceled_at?: string;
             cancellation_reason?: string;
+        };
+        ExpensesResponse: {
+            status: components["schemas"]["ExpenseStatus"];
+            expenses: components["schemas"]["Expense"][];
+            /**
+             * Format: date
+             * @description Dia atual no fuso do estabelecimento, usado para indicar atrasos.
+             */
+            today: string;
+            /** @description Identificador IANA do fuso do estabelecimento. */
+            time_zone: string;
+            /**
+             * Format: date
+             * @description Primeiro dia do período efetivo. Presente somente com status paid.
+             */
+            start_date?: string;
+            /**
+             * Format: date
+             * @description Último dia do período efetivo. Presente somente com status paid.
+             */
+            end_date?: string;
+            can_write: boolean;
+            limit: number;
+            offset: number;
+            has_more: boolean;
         };
         ExpenseConfirmation: {
             expense: components["schemas"]["Expense"];
@@ -4421,6 +4450,47 @@ export interface operations {
                 };
             };
             /** @description Requisição inválida. Uma data vazia, malformada ou repetida recebe validation_failed com invalid_date no campo correspondente. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getExpenses: {
+        parameters: {
+            query: {
+                status: components["schemas"]["ExpenseStatus"];
+                /** @description Primeiro dia de pagamento, inclusivo. Aceito somente com status paid, em um único valor e junto com end_date. Omitir ambos seleciona o período do primeiro dia do mês atual até hoje. */
+                start_date?: string;
+                /** @description Último dia de pagamento, inclusivo. Aceito somente com status paid, em um único valor e junto com start_date. O período tem no máximo 366 dias. */
+                end_date?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de despesas do estado solicitado */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpensesResponse"];
+                };
+            };
+            /** @description Estado, período ou paginação inválidos. Uma data com outro estado recebe unexpected_period. */
             400: {
                 headers: {
                     [name: string]: unknown;

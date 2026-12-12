@@ -170,6 +170,77 @@ func (q *Queries) InsertExpense(ctx context.Context, arg InsertExpenseParams) (p
 	return id, err
 }
 
+const listCanceledExpenses = `-- name: ListCanceledExpenses :many
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = $1 AND expense.status = 'canceled'
+ORDER BY expense.canceled_at DESC, expense.id DESC
+LIMIT ($3::integer + 1) OFFSET $2::integer
+`
+
+type ListCanceledExpensesParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	PageOffset      int32       `json:"page_offset"`
+	PageLimit       int32       `json:"page_limit"`
+}
+
+type ListCanceledExpensesRow struct {
+	ID                  pgtype.UUID        `json:"id"`
+	Version             int64              `json:"version"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	CategoryName        string             `json:"category_name"`
+	CategoryActive      bool               `json:"category_active"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	CanceledAt          pgtype.Timestamptz `json:"canceled_at"`
+	CancellationReason  pgtype.Text        `json:"cancellation_reason"`
+}
+
+func (q *Queries) ListCanceledExpenses(ctx context.Context, arg ListCanceledExpensesParams) ([]ListCanceledExpensesRow, error) {
+	rows, err := q.db.Query(ctx, listCanceledExpenses, arg.EstablishmentID, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCanceledExpensesRow{}
+	for rows.Next() {
+		var i ListCanceledExpensesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Description,
+			&i.DefaultCategoryCode,
+			&i.CategoryID,
+			&i.CategoryName,
+			&i.CategoryActive,
+			&i.AmountCents,
+			&i.PlannedDate,
+			&i.PaidDate,
+			&i.Status,
+			&i.CanceledAt,
+			&i.CancellationReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpenseCategories = `-- name: ListExpenseCategories :many
 SELECT id, name, active
 FROM expense_categories
@@ -225,6 +296,159 @@ func (q *Queries) ListExpenseDefaultCategories(ctx context.Context) ([]ListExpen
 	for rows.Next() {
 		var i ListExpenseDefaultCategoriesRow
 		if err := rows.Scan(&i.Code, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPaidExpenses = `-- name: ListPaidExpenses :many
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = $1 AND expense.status = 'paid'
+  AND expense.paid_date BETWEEN $2::date AND $3::date
+ORDER BY expense.paid_date DESC, expense.id DESC
+LIMIT ($5::integer + 1) OFFSET $4::integer
+`
+
+type ListPaidExpensesParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	StartDate       pgtype.Date `json:"start_date"`
+	EndDate         pgtype.Date `json:"end_date"`
+	PageOffset      int32       `json:"page_offset"`
+	PageLimit       int32       `json:"page_limit"`
+}
+
+type ListPaidExpensesRow struct {
+	ID                  pgtype.UUID        `json:"id"`
+	Version             int64              `json:"version"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	CategoryName        string             `json:"category_name"`
+	CategoryActive      bool               `json:"category_active"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	CanceledAt          pgtype.Timestamptz `json:"canceled_at"`
+	CancellationReason  pgtype.Text        `json:"cancellation_reason"`
+}
+
+func (q *Queries) ListPaidExpenses(ctx context.Context, arg ListPaidExpensesParams) ([]ListPaidExpensesRow, error) {
+	rows, err := q.db.Query(ctx, listPaidExpenses,
+		arg.EstablishmentID,
+		arg.StartDate,
+		arg.EndDate,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPaidExpensesRow{}
+	for rows.Next() {
+		var i ListPaidExpensesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Description,
+			&i.DefaultCategoryCode,
+			&i.CategoryID,
+			&i.CategoryName,
+			&i.CategoryActive,
+			&i.AmountCents,
+			&i.PlannedDate,
+			&i.PaidDate,
+			&i.Status,
+			&i.CanceledAt,
+			&i.CancellationReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlannedExpenses = `-- name: ListPlannedExpenses :many
+
+SELECT expense.id, expense.version, expense.description, expense.default_category_code, expense.category_id,
+       COALESCE(default_category.name, custom_category.name, '')::text AS category_name,
+       COALESCE(custom_category.active, true)::boolean AS category_active,
+       expense.amount_cents, expense.planned_date, expense.paid_date, expense.status,
+       expense.canceled_at, expense.cancellation_reason
+FROM expenses AS expense
+LEFT JOIN expense_default_categories AS default_category ON default_category.code = expense.default_category_code
+LEFT JOIN expense_categories AS custom_category
+  ON (custom_category.id, custom_category.establishment_id) = (expense.category_id, expense.establishment_id)
+WHERE expense.establishment_id = $1 AND expense.status = 'planned'
+ORDER BY expense.planned_date, expense.id
+LIMIT ($3::integer + 1) OFFSET $2::integer
+`
+
+type ListPlannedExpensesParams struct {
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	PageOffset      int32       `json:"page_offset"`
+	PageLimit       int32       `json:"page_limit"`
+}
+
+type ListPlannedExpensesRow struct {
+	ID                  pgtype.UUID        `json:"id"`
+	Version             int64              `json:"version"`
+	Description         string             `json:"description"`
+	DefaultCategoryCode pgtype.Text        `json:"default_category_code"`
+	CategoryID          pgtype.UUID        `json:"category_id"`
+	CategoryName        string             `json:"category_name"`
+	CategoryActive      bool               `json:"category_active"`
+	AmountCents         int32              `json:"amount_cents"`
+	PlannedDate         pgtype.Date        `json:"planned_date"`
+	PaidDate            pgtype.Date        `json:"paid_date"`
+	Status              string             `json:"status"`
+	CanceledAt          pgtype.Timestamptz `json:"canceled_at"`
+	CancellationReason  pgtype.Text        `json:"cancellation_reason"`
+}
+
+// Each list names its status, so a generic plan can use the partial index of that status.
+func (q *Queries) ListPlannedExpenses(ctx context.Context, arg ListPlannedExpensesParams) ([]ListPlannedExpensesRow, error) {
+	rows, err := q.db.Query(ctx, listPlannedExpenses, arg.EstablishmentID, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlannedExpensesRow{}
+	for rows.Next() {
+		var i ListPlannedExpensesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Description,
+			&i.DefaultCategoryCode,
+			&i.CategoryID,
+			&i.CategoryName,
+			&i.CategoryActive,
+			&i.AmountCents,
+			&i.PlannedDate,
+			&i.PaidDate,
+			&i.Status,
+			&i.CanceledAt,
+			&i.CancellationReason,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

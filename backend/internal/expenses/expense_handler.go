@@ -3,11 +3,14 @@ package expenses
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
 	"barbershop-app/backend/internal/auth"
 	"barbershop-app/backend/internal/establishment"
+	"barbershop-app/backend/internal/finance"
+	"barbershop-app/backend/internal/platform/pagination"
 	api "barbershop-app/backend/openapi/generated"
 
 	"github.com/gin-gonic/gin"
@@ -32,6 +35,57 @@ func (handler *Handler) PostExpense(httpContext *gin.Context) {
 		return
 	}
 	writeExpense(httpContext, http.StatusCreated, result)
+}
+
+func (handler *Handler) GetExpenses(httpContext *gin.Context, parameters api.GetExpensesParams) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	input, err := readListInput(httpContext, parameters)
+	if err != nil {
+		writeExpenseError(httpContext, err)
+		return
+	}
+	page, err := handler.expenses.list(httpContext.Request.Context(), principal, input)
+	if err != nil {
+		writeExpenseError(httpContext, err)
+		return
+	}
+	response := api.ExpensesResponse{
+		Status: api.ExpenseStatus(input.Status), Expenses: make([]api.Expense, 0, len(page.Expenses)),
+		Today: openapiTypes.Date{Time: page.Today}, TimeZone: page.TimeZone, CanWrite: page.CanWrite,
+		Limit: input.Limit, Offset: input.Offset, HasMore: page.HasMore,
+	}
+	for _, item := range page.Expenses {
+		response.Expenses = append(response.Expenses, expenseResponse(item))
+	}
+	if page.Period != nil {
+		response.StartDate, response.EndDate = &openapiTypes.Date{Time: page.Period.Start}, &openapiTypes.Date{Time: page.Period.End}
+	}
+	httpContext.JSON(http.StatusOK, response)
+}
+
+func readListInput(httpContext *gin.Context, parameters api.GetExpensesParams) (listInput, error) {
+	values, err := url.ParseQuery(httpContext.Request.URL.RawQuery)
+	if err != nil {
+		return listInput{}, errMalformedQuery
+	}
+	input := listInput{Status: string(parameters.Status), Limit: pagination.DefaultLimit, Offset: pagination.DefaultOffset}
+	if input.StartDate, err = finance.ReadPeriodDate(values, "start_date"); err != nil {
+		return listInput{}, err
+	}
+	if input.EndDate, err = finance.ReadPeriodDate(values, "end_date"); err != nil {
+		return listInput{}, err
+	}
+	if parameters.Limit != nil {
+		input.Limit = *parameters.Limit
+	}
+	if parameters.Offset != nil {
+		input.Offset = *parameters.Offset
+	}
+	return input, nil
 }
 
 func readCreateInput(httpContext *gin.Context) (createInput, error) {

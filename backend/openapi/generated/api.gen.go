@@ -865,6 +865,28 @@ type ExpenseDescription = string
 // ExpenseStatus defines model for ExpenseStatus.
 type ExpenseStatus string
 
+// ExpensesResponse defines model for ExpensesResponse.
+type ExpensesResponse struct {
+	CanWrite bool `json:"can_write"`
+
+	// EndDate Último dia do período efetivo. Presente somente com status paid.
+	EndDate  *openapi_types.Date `json:"end_date,omitempty"`
+	Expenses []Expense           `json:"expenses"`
+	HasMore  bool                `json:"has_more"`
+	Limit    int                 `json:"limit"`
+	Offset   int                 `json:"offset"`
+
+	// StartDate Primeiro dia do período efetivo. Presente somente com status paid.
+	StartDate *openapi_types.Date `json:"start_date,omitempty"`
+	Status    ExpenseStatus       `json:"status"`
+
+	// TimeZone Identificador IANA do fuso do estabelecimento.
+	TimeZone string `json:"time_zone"`
+
+	// Today Dia atual no fuso do estabelecimento, usado para indicar atrasos.
+	Today openapi_types.Date `json:"today"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code    string `json:"code"`
@@ -1940,6 +1962,13 @@ type GetOperationalAppointmentHistoryParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetExpensesParams defines parameters for GetExpenses.
+type GetExpensesParams struct {
+	Status ExpenseStatus `form:"status" json:"status"`
+	Limit  *int          `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int          `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetProfessionalsParams defines parameters for GetProfessionals.
 type GetProfessionalsParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2604,6 +2633,9 @@ type ServerInterface interface {
 	// PatchExpenseCategory Renomeia, desativa ou reativa uma categoria personalizada
 	// (PATCH /expense-categories/{category_id})
 	PatchExpenseCategory(c *gin.Context, categoryId openapi_types.UUID)
+	// GetExpenses Lista as despesas previstas, pagas ou canceladas
+	// (GET /expenses)
+	GetExpenses(c *gin.Context, params GetExpensesParams)
 	// PostExpense Cadastra uma despesa prevista ou já paga
 	// (POST /expenses)
 	PostExpense(c *gin.Context)
@@ -3357,6 +3389,49 @@ func (siw *ServerInterfaceWrapper) PatchExpenseCategory(c *gin.Context) {
 	}
 
 	siw.Handler.PatchExpenseCategory(c, categoryId)
+}
+
+// GetExpenses operation middleware
+func (siw *ServerInterfaceWrapper) GetExpenses(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetExpensesParams
+
+	// ------------- Required query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", c.Request.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetExpenses(c, params)
 }
 
 // PostExpense operation middleware
@@ -4585,6 +4660,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/expense-categories", wrapper.GetExpenseCategories)
 	router.POST(options.BaseURL+"/expense-categories", wrapper.PostExpenseCategory)
 	router.PATCH(options.BaseURL+"/expense-categories/:category_id", wrapper.PatchExpenseCategory)
+	router.GET(options.BaseURL+"/expenses", wrapper.GetExpenses)
 	router.POST(options.BaseURL+"/expenses", wrapper.PostExpense)
 	router.GET(options.BaseURL+"/health", wrapper.GetHealth)
 	router.GET(options.BaseURL+"/professionals", wrapper.GetProfessionals)

@@ -338,3 +338,7 @@ func (handler *Handler) PatchExpenseCategory(httpContext *gin.Context, categoryI
 func (handler *Handler) PostExpense(httpContext *gin.Context) {
 	handler.expenses.PostExpense(httpContext)
 }
+
+func (handler *Handler) GetExpenses(httpContext *gin.Context, parameters api.GetExpensesParams) {
+	handler.expenses.GetExpenses(httpContext, parameters)
+}

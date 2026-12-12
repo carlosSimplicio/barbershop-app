@@ -20,6 +20,7 @@ const (
 )
 
 var (
+	errMalformedQuery    = errors.New("expense query is malformed")
 	errStalePrincipal    = errors.New("expense author is no longer authorized")
 	errTimeZoneChanged   = errors.New("establishment time zone changed")
 	errOperationConflict = errors.New("expense operation key was used with other data")

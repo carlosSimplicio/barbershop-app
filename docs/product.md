@@ -279,6 +279,7 @@ O proprietário pode atualizar esses limites e os dados opcionais do perfil por 
 - A despesa criada como `planned` tem data prevista atual ou futura. Na criada como `paid`, a data prevista é livre, inclusive passada. As datas são civis e comparadas com o dia atual no fuso do estabelecimento.
 - O valor vai de R$ 0,01 a R$ 9.999.999,99, e a descrição tem até 120 caracteres. O cadastro aceita somente categoria ativa.
 - O proprietário cadastra despesas pela API. Repetir a mesma tentativa com os mesmos dados recupera a despesa, sem duplicá-la.
+- O proprietário consulta despesas por estado, em páginas, inclusive com o acesso expirado. As previstas incluem todas, da data prevista mais antiga para a mais recente, para que nenhuma atrasada fique oculta. As pagas seguem a data de pagamento, da mais recente para a mais antiga, com o mesmo período padrão e limite de 366 dias de “Meus atendimentos”. As canceladas começam pelo cancelamento mais recente.
 - A chegada da data prevista não altera o estado automaticamente. Somente o proprietário pode marcar a despesa como `paid` e informar a data real do pagamento.
 - Destaque no painel como atrasada toda despesa ainda `planned` cuja data prevista já passou no fuso do estabelecimento. Esse alerta é calculado e não cria outro estado.
 - Não envie notificação externa sobre o atraso no MVP.

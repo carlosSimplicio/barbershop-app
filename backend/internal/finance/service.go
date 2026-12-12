@@ -78,7 +78,7 @@ func (service *Service) ListRecords(ctx context.Context, principal auth.Principa
 	if err != nil {
 		return RecordsPage{}, err
 	}
-	period, err := requestedPeriod(query.StartDate, query.EndDate)
+	period, err := RequestedPeriod(query.StartDate, query.EndDate)
 	if err != nil {
 		return RecordsPage{}, err
 	}
