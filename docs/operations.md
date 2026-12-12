@@ -104,6 +104,14 @@ Os roteiros abaixo detalham os procedimentos por área.
 - Informe um fim anterior ao início e um intervalo acima de 366 dias e confira as mensagens no campo sem nova consulta. Navegue entre as páginas do mês atual.
 - Como proprietário, corrija o valor de um atendimento e anule mais um na Agenda. Atualize a página do profissional e confira os novos indicadores. Expire o trial e confirme que a consulta continua disponível. Acesse `/painel/meus-atendimentos` como proprietário e confira o encaminhamento para `/painel`, que leva em seguida à área inicial do proprietário.
 
+### Validação local das despesas
+
+- Aplique a migration `00036_expenses.sql` e use a API atualizada. Como proprietário, abra “Despesas” pela navegação do painel. Em “Categorias”, crie uma categoria, repita o nome com outra caixa para conferir a recusa no campo, renomeie, desative e reative.
+- Use “Nova despesa” para cadastrar uma prevista e outra com “Já foi paga”. Confira o dia inicial do pagamento, a data prevista que o acompanha até ser editada, as datas recusadas no campo e a lista mostrada depois do cadastro. Cadastre um pagamento anterior ao período consultado e confira o aviso com a data. Simule falha de rede, feche a modal, reabra e repita: deve existir uma única despesa.
+- Use “Marcar como paga”, “Desfazer pagamento”, “Editar” e “Cancelar despesa”. Confira a justificativa obrigatória ao desfazer e cancelar, o aviso de que o cancelamento é definitivo, a lista atualizada e o foco após fechar cada modal. Em “Histórico”, confira autor, instante, valores que mudaram e justificativa.
+- Desative a categoria de uma despesa e edite a despesa: a categoria aparece como “(inativa)” e pode ser conservada. Com uma modal aberta, altere a mesma despesa em outra aba e confirme a orientação para atualizar a lista.
+- Expire o trial e confira que restam as consultas e “Histórico”. Como profissional, confira que `/painel/despesas` não mostra a página e que `GET /api/v1/expenses` responde `403`. Repita a navegação por teclado em tela estreita e nos dois temas.
+
 ### Validação local dos serviços do profissional
 
 - Aplique a migration `00010_professional_services.sql` e use a API atualizada, preservando os volumes. Em Profissionais, abra a edição, altere o nome sem salvar e abra “Serviços”. Confira identificação do profissional, preço BRL, duração, estado ativo/inativo e associado/não associado; cadastros inativos continuam consultáveis. Cada ação “Associar” ou “Remover” salva imediatamente apenas aquele vínculo. Faça uma associação, remova e reassocie; feche e reabra para conferir os resultados e confirme que o nome editado não foi salvo.

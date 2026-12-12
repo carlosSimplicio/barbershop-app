@@ -244,7 +244,7 @@ test("edita sem justificativa, com a categoria inativa atual identificada", asyn
     confirmation({ ...current, version: "1", amount_cents: 9900 }),
   );
   await renderExpenses();
-  const dialog = await openForm("Editar Aluguel fictício", "Editar despesa");
+  const dialog = await openForm("Editar: Aluguel fictício", "Editar despesa");
   expect(dialog.getByLabelText("Descrição")).toHaveValue("Aluguel fictício");
   expect(dialog.getByLabelText("Categoria")).toHaveDisplayValue(
     "Antiga (inativa)",
@@ -274,7 +274,7 @@ test("edita a data de pagamento de uma despesa paga", async () => {
   await renderExpenses();
   fireEvent.click(screen.getByRole("button", { name: "Pagas" }));
   await screen.findByRole("list", { name: "Despesas pagas" });
-  const dialog = await openForm("Editar Aluguel fictício", "Editar despesa");
+  const dialog = await openForm("Editar: Aluguel fictício", "Editar despesa");
   expect(dialog.getByLabelText("Data do pagamento")).toHaveValue("2027-01-04");
   fill(dialog, { "Data do pagamento": "2027-01-02" });
   // The planned date already exists, so it does not follow the payment.
@@ -297,7 +297,7 @@ test.each([
     const api = formApi();
     api.set(edit, () => refusal(status, code));
     await renderExpenses();
-    const dialog = await openForm("Editar Aluguel fictício", "Editar despesa");
+    const dialog = await openForm("Editar: Aluguel fictício", "Editar despesa");
     fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
     expect(await dialog.findByText("A despesa mudou")).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Atualizar lista" }));
@@ -310,7 +310,7 @@ test("bloqueia o envio quando o acesso expira e mantém a consulta", async () =>
   const api = formApi();
   api.set(edit, () => refusal(403, "read_only"));
   await renderExpenses();
-  const dialog = await openForm("Editar Aluguel fictício", "Editar despesa");
+  const dialog = await openForm("Editar: Aluguel fictício", "Editar despesa");
   const submit = dialog.getByRole("button", { name: "Salvar" });
   fireEvent.click(submit);
   expect(await dialog.findByText("Modo somente leitura")).toBeVisible();
@@ -318,8 +318,8 @@ test("bloqueia o envio quando o acesso expira e mantém a consulta", async () =>
   fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
   expect(screen.getByRole("button", { name: "Nova despesa" })).toBeDisabled();
   expect(
-    screen.getByRole("button", { name: "Editar Aluguel fictício" }),
-  ).toBeDisabled();
+    screen.queryByRole("button", { name: "Editar: Aluguel fictício" }),
+  ).toBeNull();
 });
 
 test("oferece no cadastro uma categoria criada pouco antes", async () => {
@@ -441,7 +441,7 @@ test("relê a lista ao fechar uma edição incerta e não mistura o rascunho com
   const api = formApi();
   api.set(edit, networkFailure);
   await renderExpenses();
-  let dialog = await openForm("Editar Aluguel fictício", "Editar despesa");
+  let dialog = await openForm("Editar: Aluguel fictício", "Editar despesa");
   fireEvent.click(dialog.getByRole("button", { name: "Salvar" }));
   await dialog.findByText("Não foi possível salvar a despesa");
   fill(dialog, { Valor: "1,00" });
@@ -535,7 +535,7 @@ test("relê as categorias quando a edição recebe uma categoria desativada", as
     }),
   );
   await renderExpenses();
-  const dialog = await openForm("Editar Aluguel fictício", "Editar despesa");
+  const dialog = await openForm("Editar: Aluguel fictício", "Editar despesa");
   fill(dialog, { Categoria: uniforms.id });
   api.set("GET /api/v1/expense-categories", () =>
     Response.json({

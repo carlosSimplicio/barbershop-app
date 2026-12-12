@@ -30,6 +30,7 @@ import {
 } from "@/lib/finance/expenses";
 import { civilDateLabel, type FinancialPeriod } from "@/lib/finance/period";
 
+import { paidDescription } from "./expense-summary";
 import styles from "./expenses-workspace.module.css";
 import { useExpenseCategories } from "./use-expense-categories";
 import {
@@ -372,12 +373,8 @@ export function ExpenseFormModal({
   );
 }
 
-/** Says where to find the expense when the consulted period leaves it out. */
 function savedDescription(expense: Expense, period: FinancialPeriod) {
-  if (!expense.paid_date)
-    return `Prevista para ${civilDateLabel(expense.planned_date)}.`;
-  const date = civilDateLabel(expense.paid_date);
-  return expense.paid_date < period.start || expense.paid_date > period.end
-    ? `Paga em ${date}, fora do período consultado. Altere o período para encontrá-la.`
-    : `Paga em ${date}.`;
+  return expense.paid_date
+    ? paidDescription(expense.paid_date, period)
+    : `Prevista para ${civilDateLabel(expense.planned_date)}.`;
 }

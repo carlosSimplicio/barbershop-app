@@ -26,7 +26,12 @@ import { advanceCivilDate, type FinancialPeriod } from "@/lib/finance/period";
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
 import { ExpenseCategoriesModal } from "./expense-categories-modal";
+import {
+  ExpenseChangeDialog,
+  type ExpenseChangeKind,
+} from "./expense-change-dialog";
 import { ExpenseFormModal, type PendingExpense } from "./expense-form-modal";
+import { ExpenseHistoryModal } from "./expense-history-modal";
 import { ExpenseSummary } from "./expense-summary";
 import styles from "./expenses-workspace.module.css";
 
@@ -42,6 +47,29 @@ const lists: readonly { value: ExpenseStatus; label: string }[] = [
   { value: "paid", label: "Pagas" },
   { value: "canceled", label: "Canceladas" },
 ];
+
+type ExpenseAction = { kind: ExpenseChangeKind | "edit"; label: string };
+
+const editAction: ExpenseAction = { kind: "edit", label: "Editar" };
+const cancelAction: ExpenseAction = {
+  kind: "cancellation",
+  label: "Cancelar despesa",
+};
+
+/** Changes each status allows. The history is always available. */
+const expenseActions: Record<ExpenseStatus, readonly ExpenseAction[]> = {
+  planned: [
+    { kind: "payment", label: "Marcar como paga" },
+    editAction,
+    cancelAction,
+  ],
+  paid: [
+    { kind: "payment-reversal", label: "Desfazer pagamento" },
+    editAction,
+    cancelAction,
+  ],
+  canceled: [],
+};
 
 const listTexts: Record<ExpenseStatus, { title: string; empty: string }> = {
   planned: { title: "Despesas previstas", empty: "Nenhuma despesa prevista." },
@@ -81,10 +109,16 @@ function ExpensesContent() {
   const listRef = useRef<HTMLElement>(null);
   const categoriesRef = useRef<HTMLButtonElement>(null);
   const createRef = useRef<HTMLButtonElement>(null);
-  const editRef = useRef<HTMLButtonElement>(null);
+  const actionRef = useRef<HTMLButtonElement>(null);
   // Today and the zone come from the last page read, and outlive the loading of another one.
   const [establishment, setEstablishment] = useState<EstablishmentDay>();
   const [form, setForm] = useState<{ expense?: Expense; today: string }>();
+  const [change, setChange] = useState<{
+    kind: ExpenseChangeKind;
+    expense: Expense;
+    today: string;
+  }>();
+  const [history, setHistory] = useState<Expense>();
   const [pending, setPending] = useState<PendingExpense>();
   const [managingCategories, setManagingCategories] = useState(false);
 
@@ -159,9 +193,12 @@ function ExpensesContent() {
   }
 
   function openForm(expense?: Expense) {
-    if (!establishment) return;
-    const { today, timeZone, readAt } = establishment;
-    setForm({ expense, today: advanceCivilDate(today, timeZone, readAt) });
+    if (establishment) setForm({ expense, today: currentDay(establishment) });
+  }
+
+  function openChange(kind: ExpenseChangeKind, expense: Expense) {
+    if (establishment)
+      setChange({ kind, expense, today: currentDay(establishment) });
   }
 
   function showList(status: ExpenseStatus) {
@@ -225,7 +262,7 @@ function ExpensesContent() {
             timeZone={establishment.timeZone}
             paidPeriod={chosenPeriod ?? currentMonth(form.today)}
             readOnly={readOnly}
-            triggerRef={form.expense ? editRef : createRef}
+            triggerRef={form.expense ? actionRef : createRef}
             fallbackFocusRef={listRef}
             onPending={(next) => {
               if (!form.expense) setPending(next);
@@ -236,6 +273,28 @@ function ExpensesContent() {
             onRefreshList={(status) => (status ? showList(status) : refresh())}
             onClose={() => setForm(undefined)}
             onReadOnly={() => setReadOnly(true)}
+            onSessionRefused={refuseSession}
+          />
+        ) : null}
+        {change ? (
+          <ExpenseChangeDialog
+            {...change}
+            paidPeriod={chosenPeriod ?? currentMonth(change.today)}
+            readOnly={readOnly}
+            triggerRef={actionRef}
+            fallbackFocusRef={listRef}
+            onRefreshList={refresh}
+            onClose={() => setChange(undefined)}
+            onReadOnly={() => setReadOnly(true)}
+            onSessionRefused={refuseSession}
+          />
+        ) : null}
+        {history ? (
+          <ExpenseHistoryModal
+            expense={history}
+            triggerRef={actionRef}
+            fallbackFocusRef={listRef}
+            onClose={() => setHistory(undefined)}
             onSessionRefused={refuseSession}
           />
         ) : null}
@@ -301,20 +360,36 @@ function ExpensesContent() {
               expense={expense}
               timeZone={page?.time_zone ?? ""}
               actions={
-                expense.status === "canceled" ? undefined : (
+                <>
+                  {canWrite
+                    ? expenseActions[expense.status].map((action) => (
+                        <Button
+                          key={action.kind}
+                          variant="secondary"
+                          aria-label={`${action.label}: ${expense.description}`}
+                          aria-haspopup="dialog"
+                          onClick={(event) => {
+                            actionRef.current = event.currentTarget;
+                            if (action.kind === "edit") openForm(expense);
+                            else openChange(action.kind, expense);
+                          }}
+                        >
+                          {action.label}
+                        </Button>
+                      ))
+                    : null}
                   <Button
                     variant="secondary"
-                    aria-label={`Editar ${expense.description}`}
+                    aria-label={`Histórico: ${expense.description}`}
                     aria-haspopup="dialog"
-                    disabled={!canWrite}
                     onClick={(event) => {
-                      editRef.current = event.currentTarget;
-                      openForm(expense);
+                      actionRef.current = event.currentTarget;
+                      setHistory(expense);
                     }}
                   >
-                    Editar
+                    Histórico
                   </Button>
-                )
+                </>
               }
             />
           )}
@@ -322,6 +397,10 @@ function ExpensesContent() {
       </div>
     </OwnerPanelPage>
   );
+}
+
+function currentDay({ today, timeZone, readAt }: EstablishmentDay) {
+  return advanceCivilDate(today, timeZone, readAt);
 }
 
 /** Mirrors the default period of the API: from the first day of the month to today. */

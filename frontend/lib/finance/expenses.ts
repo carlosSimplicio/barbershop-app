@@ -57,6 +57,42 @@ export function updateExpense(
   );
 }
 
+export function payExpense(
+  id: string,
+  input: components["schemas"]["ExpensePaymentInput"],
+  signal: AbortSignal,
+) {
+  return changeExpense(id, "payment", input, signal);
+}
+
+export function revertExpensePayment(
+  id: string,
+  input: components["schemas"]["ExpenseReasonInput"],
+  signal: AbortSignal,
+) {
+  return changeExpense(id, "payment-reversal", input, signal);
+}
+
+export function cancelExpense(
+  id: string,
+  input: components["schemas"]["ExpenseReasonInput"],
+  signal: AbortSignal,
+) {
+  return changeExpense(id, "cancellation", input, signal);
+}
+
+function changeExpense(
+  id: string,
+  action: "payment" | "payment-reversal" | "cancellation",
+  input: object,
+  signal: AbortSignal,
+) {
+  return apiFetch<ExpenseConfirmation>(
+    `/api/v1/expenses/${encodeURIComponent(id)}/${action}`,
+    jsonRequest("POST", input, signal),
+  );
+}
+
 export function isExpenseConfirmation(
   value: unknown,
 ): value is ExpenseConfirmation {
@@ -153,13 +189,8 @@ export function isExpensesPage(
 export function isExpense(value: unknown): value is Expense {
   if (
     !isRecord(value) ||
-    ![value.id, value.version, value.description].every(isText) ||
-    !isExpenseCategory(value.category) ||
-    typeof value.amount_cents !== "number" ||
-    !Number.isSafeInteger(value.amount_cents) ||
-    value.amount_cents < 1 ||
-    !isCivilDate(value.planned_date) ||
-    !(value.paid_date === undefined || isCivilDate(value.paid_date)) ||
+    ![value.id, value.version].every(isText) ||
+    !hasExpenseValues(value) ||
     typeof value.overdue !== "boolean"
   )
     return false;
@@ -177,6 +208,19 @@ export function isExpense(value: unknown): value is Expense {
   }
 }
 
+/** Checks the values an expense shares with the entries of its history. */
+export function hasExpenseValues(value: Record<string, unknown>) {
+  return (
+    isText(value.description) &&
+    isExpenseCategory(value.category) &&
+    typeof value.amount_cents === "number" &&
+    Number.isSafeInteger(value.amount_cents) &&
+    value.amount_cents >= 1 &&
+    isCivilDate(value.planned_date) &&
+    (value.paid_date === undefined || isCivilDate(value.paid_date))
+  );
+}
+
 export function isExpenseCategory(value: unknown): value is ExpenseCategory {
   return (
     isRecord(value) &&
@@ -187,7 +231,7 @@ export function isExpenseCategory(value: unknown): value is ExpenseCategory {
   );
 }
 
-function isText(value: unknown): value is string {
+export function isText(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 

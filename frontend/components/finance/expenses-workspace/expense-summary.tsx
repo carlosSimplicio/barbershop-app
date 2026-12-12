@@ -4,7 +4,7 @@ import { RecordSummary, type RecordSummaryProps } from "@/components/ui";
 import { agendaInstantLabel } from "@/lib/appointments/agenda-display";
 import { formatOfferingPrice } from "@/lib/catalog/money";
 import type { Expense } from "@/lib/finance/expenses";
-import { civilDateLabel } from "@/lib/finance/period";
+import { civilDateLabel, type FinancialPeriod } from "@/lib/finance/period";
 
 export function ExpenseSummary({
   expense,
@@ -65,4 +65,12 @@ function expenseBadge(expense: Expense): RecordSummaryProps["status"] {
     case "canceled":
       return { label: "Cancelada" };
   }
+}
+
+/** Confirms a payment and says how to find it when the consulted period leaves it out. */
+export function paidDescription(paidDate: string, period: FinancialPeriod) {
+  const date = civilDateLabel(paidDate);
+  return paidDate < period.start || paidDate > period.end
+    ? `Paga em ${date}, fora do período consultado. Altere o período para encontrá-la.`
+    : `Paga em ${date}.`;
 }
