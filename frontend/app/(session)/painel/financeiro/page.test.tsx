@@ -186,7 +186,7 @@ test("aplica só datas válidas e mantém o período consultado nas novas tentat
     "Período consultado: 01/12/2026 a 31/12/2026",
   );
   expect(period).toBeVisible();
-  expect(screen.getByText(/R\$\s*-40,01/)).toBeVisible();
+  expect(screen.getByText(/-R\$\s*40,01/)).toBeVisible();
   expect(query(fetch.mock.calls[3][0])).toMatchObject(december);
 });
 

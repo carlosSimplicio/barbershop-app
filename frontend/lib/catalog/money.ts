@@ -4,7 +4,7 @@ export function formatOfferingPrice(cents: number): string {
   const amount = BigInt(cents);
   const sign = amount < 0n ? "-" : "";
   const value = amount < 0n ? -amount : amount;
-  return `R$\u00a0${sign}${integers.format(value / 100n)},${String(value % 100n).padStart(2, "0")}`;
+  return `${sign}R$\u00a0${integers.format(value / 100n)},${String(value % 100n).padStart(2, "0")}`;
 }
 
 /** Formats cents as the editable text accepted by parseMoneyCents. */
