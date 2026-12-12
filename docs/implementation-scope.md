@@ -519,14 +519,14 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 
 ## 19. Painel financeiro
 
-- [ ] Criar painel geral exclusivo do proprietário.
-- [ ] Exibir faturamento bruto de receitas válidas no período.
-- [ ] Exibir total de comissões válidas no período.
-- [ ] Exibir despesas pagas e não canceladas no período.
-- [ ] Exibir resultado líquido como faturamento menos comissões e despesas.
-- [ ] Exibir quantidade de atendimentos concluídos e ticket médio, retornando zero quando não houver atendimentos.
-- [ ] Permitir filtros combinados por período, profissional, serviço e forma de pagamento.
-- [ ] Usar o fuso do estabelecimento igualmente em cards, tabelas e cálculos.
+- [x] Criar painel geral exclusivo do proprietário.
+- [x] Exibir faturamento bruto de receitas válidas no período.
+- [x] Exibir total de comissões válidas no período.
+- [x] Exibir despesas pagas e não canceladas no período.
+- [x] Exibir resultado líquido como faturamento menos comissões e despesas.
+- [x] Exibir quantidade de atendimentos concluídos e ticket médio, retornando zero quando não houver atendimentos.
+- [x] Permitir filtros combinados por período, profissional, serviço e forma de pagamento.
+- [x] Usar o fuso do estabelecimento igualmente em cards, tabelas e cálculos.
 - [x] Criar visão financeira somente leitura do profissional com apenas seus atendimentos, valores e comissões.
 - [x] Não expor ao profissional despesas, resultado geral ou finanças de outros profissionais.
 
@@ -647,7 +647,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Cobrir a disponibilidade pública, o snapshot e a concorrência da cota com HTTP e PostgreSQL real.
 - [x] Cobrir a consulta pública por telefone, isolamento, snapshot, paginação e cotas com HTTP e PostgreSQL real. Verificar a interface de consulta com Vitest.
 - [ ] Cobrir concorrência na gravação e transições de agendamento.
-- [ ] Cobrir receitas, despesas, comissões, arredondamento, anulação e indicadores.
+- [x] Cobrir receitas, despesas, comissões, arredondamento, anulação e indicadores.
 - [ ] Cobrir validação de dados, estados vazios e comportamento dos componentes críticos.
 - [ ] Adicionar teste unitário de regressão para toda correção de bug tecnicamente testável.
 - [x] Executar `gofmt`, testes unitários e de integração e `go vet -tags=integration ./...` no backend.

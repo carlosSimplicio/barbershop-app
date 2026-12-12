@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 
 import { Button, TextField } from "@/components/ui";
 import {
@@ -48,8 +48,12 @@ export function usePeriodDraft(): PeriodDraft {
 export function PeriodFilter({
   draft,
   onConsult,
+  children,
+  label = "Período",
 }: {
   draft: PeriodDraft;
+  children?: ReactNode;
+  label?: string;
   onConsult: (period: FinancialPeriod) => void;
 }) {
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -59,7 +63,7 @@ export function PeriodFilter({
   }
   return (
     <form
-      aria-label="Período"
+      aria-label={label}
       className={styles.period}
       noValidate
       onSubmit={submit}
@@ -78,6 +82,7 @@ export function PeriodFilter({
         error={draft.errors.end}
         onChange={(event) => draft.edit("end", event.currentTarget.value)}
       />
+      {children}
       <Button className={styles.submit} type="submit">
         Consultar
       </Button>

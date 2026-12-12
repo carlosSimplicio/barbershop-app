@@ -54,12 +54,38 @@ function dashboard(changes: Partial<Dashboard> = {}): Dashboard {
   };
 }
 
+function catalogPage(url: URL, items: unknown[] = [], hasMore = false) {
+  return Response.json({
+    items,
+    has_more: hasMore,
+    can_write: false,
+    limit: Number(url.searchParams.get("limit")),
+    offset: Number(url.searchParams.get("offset")),
+  });
+}
+
+function installFetch(fetch: typeof globalThis.fetch, catalog = catalogPage) {
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, options) => {
+    const url = new URL(String(input), "https://example.test");
+    if (
+      url.pathname === "/api/v1/professionals" ||
+      url.pathname === "/api/v1/services"
+    ) {
+      return Promise.resolve(catalog(url));
+    }
+    return fetch(input, options);
+  });
+}
+
 function mockFetch(...pages: (Dashboard | Response)[]) {
-  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(session());
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(session());
   for (const page of pages)
     fetch.mockResolvedValueOnce(
       page instanceof Response ? page : Response.json(page),
     );
+  installFetch(fetch);
   return fetch;
 }
 
@@ -415,4 +441,154 @@ test("pagina despesas por data de pagamento, preservando a página dos atendimen
     offset: "20",
     expense_offset: "0",
   });
+});
+
+test("combina filtros, inclui opções inativas de outras páginas e volta à visão geral", async () => {
+  const professional = {
+    id: "269b51ce-4749-432e-91c4-1033301942c0",
+    name: "Beatriz",
+    active: false,
+  };
+  const service = {
+    id: "0b902963-f824-4ac4-9394-fab1104f77f0",
+    name: "Corte",
+    active: false,
+  };
+  const filtered = { ...dashboard(december), expenses: undefined };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(session())
+    .mockResolvedValueOnce(Response.json(dashboard()))
+    .mockResolvedValueOnce(Response.json(filtered))
+    .mockResolvedValueOnce(Response.json(filtered))
+    .mockResolvedValueOnce(Response.json(dashboard(december)));
+  const catalogs = vi.fn((url: URL) => {
+    if (url.pathname.endsWith("/services")) return catalogPage(url, [service]);
+    if (url.searchParams.get("offset") === "20")
+      return catalogPage(url, [professional]);
+    return catalogPage(
+      url,
+      Array.from({ length: 20 }, (_, index) => ({
+        ...professional,
+        id: `eb6536e4-a63c-460d-9c8b-${String(index).padStart(12, "0")}`,
+        name: `Profissional ${index}`,
+        active: true,
+      })),
+      true,
+    );
+  });
+  installFetch(fetch, catalogs);
+  renderPage();
+  expect(await screen.findByText("Resultado líquido")).toBeVisible();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Carregar mais profissionais" }),
+  );
+  await screen.findByRole("option", { name: "Beatriz (inativo)" });
+  expect(
+    catalogs.mock.calls.some(
+      ([url]) =>
+        url.pathname.endsWith("/professionals") &&
+        url.searchParams.get("offset") === "20",
+    ),
+  ).toBe(true);
+  fireEvent.change(screen.getByLabelText("Profissional"), {
+    target: { value: professional.id },
+  });
+  fireEvent.change(screen.getByLabelText("Serviço"), {
+    target: { value: service.id },
+  });
+  fireEvent.change(screen.getByLabelText("Forma de pagamento"), {
+    target: { value: "cash" },
+  });
+  draftPeriod(december);
+  expect(screen.getByText("Resultado líquido")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  const applied = await screen.findByLabelText("Filtros consultados");
+  expect(applied).toHaveTextContent("Beatriz (inativo)");
+  expect(applied).toHaveTextContent("Corte (inativo)");
+  expect(applied).toHaveTextContent("Dinheiro");
+  expect(screen.queryByText("Resultado líquido")).toBeNull();
+  expect(
+    screen.queryByRole("navigation", { name: "Paginação das despesas" }),
+  ).toBeNull();
+  expect(
+    screen.getByText("Nenhum atendimento válido neste período."),
+  ).toBeVisible();
+  const requested = {
+    ...december,
+    professional_id: professional.id,
+    service_id: service.id,
+    payment_method: "cash",
+    offset: "0",
+    expense_offset: "0",
+  };
+  expect(query(fetch.mock.calls[2][0])).toMatchObject(requested);
+
+  fireEvent.change(screen.getByLabelText("Profissional"), {
+    target: { value: "" },
+  });
+  fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Forma de pagamento"), {
+    target: { value: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+  await screen.findByLabelText("Filtros consultados");
+  expect(query(fetch.mock.calls[3][0])).toMatchObject(requested);
+  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  expect(await screen.findByText("Resultado líquido")).toBeVisible();
+  expect(screen.queryByLabelText("Filtros consultados")).toBeNull();
+  expect(query(fetch.mock.calls[4][0])).not.toHaveProperty("payment_method");
+});
+
+test("descarta o resultado de um filtro substituído durante o carregamento", async () => {
+  let resolveOlder: (reply: Response) => void = () => {};
+  const result = { ...dashboard(), expenses: undefined };
+  const older = {
+    ...result,
+    summary: {
+      completed_count: 1,
+      revenue_cents: 9999,
+      commission_cents: 0,
+      average_ticket_cents: 9999,
+    },
+    service_records: {
+      ...result.service_records,
+      items: [
+        {
+          id: "5a00172f-c837-4163-8aaa-17abfca9b9c0",
+          professional_id: "269b51ce-4749-432e-91c4-1033301942c0",
+          professional_name: "Beatriz",
+          service_id: "0b902963-f824-4ac4-9394-fab1104f77f0",
+          service_name: "Corte",
+          recognized_at: "2027-01-04T01:30:00Z",
+          charged_amount_cents: 9999,
+          commission_amount_cents: 0,
+          payment_method: "pix",
+        },
+      ],
+    },
+  } satisfies Dashboard;
+  const fetch = mockFetch(dashboard())
+    .mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (resolveOlder = resolve)),
+    )
+    .mockResolvedValueOnce(Response.json(result));
+  renderPage();
+  await screen.findByText("Resultado líquido");
+  const payment = screen.getByLabelText("Forma de pagamento");
+  fireEvent.change(payment, { target: { value: "pix" } });
+  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  fireEvent.change(payment, { target: { value: "cash" } });
+  fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  const applied = await screen.findByLabelText("Filtros consultados");
+  expect(applied).toHaveTextContent("Dinheiro");
+  expect((fetch.mock.calls[2][1] as RequestInit).signal?.aborted).toBe(true);
+  await act(async () => resolveOlder(Response.json(older)));
+  expect(screen.getByLabelText("Filtros consultados")).toHaveTextContent(
+    "Dinheiro",
+  );
+  expect(screen.queryByText(/R\$\s*99,99/)).toBeNull();
 });

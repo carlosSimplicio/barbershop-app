@@ -16,7 +16,14 @@ import { isServiceRecordsSummary } from "./service-records";
 
 export type FinancialDashboard =
   components["schemas"]["FinancialDashboardResponse"];
+export type DashboardFilterOption = { id: string; label: string };
+export type DashboardFilters = {
+  professional?: DashboardFilterOption;
+  service?: DashboardFilterOption;
+  paymentMethod?: components["schemas"]["OperationalAgendaPaymentMethod"];
+};
 export type DashboardQuery = {
+  filters?: DashboardFilters;
   period?: FinancialPeriod;
   serviceOffset: number;
   expenseOffset: number;
@@ -36,6 +43,12 @@ export function readFinancialDashboard(
     parameters.set("start_date", query.period.start);
     parameters.set("end_date", query.period.end);
   }
+  const filters = query.filters;
+  if (filters?.professional)
+    parameters.set("professional_id", filters.professional.id);
+  if (filters?.service) parameters.set("service_id", filters.service.id);
+  if (filters?.paymentMethod)
+    parameters.set("payment_method", filters.paymentMethod);
   return apiFetch<FinancialDashboard>(
     `/api/v1/financial-dashboard?${parameters}`,
     { signal },
@@ -52,10 +65,16 @@ export function isFinancialDashboard(
     !isAgendaTimeZone(value.time_zone) ||
     !isServiceRecordsSummary(value.summary) ||
     !isDashboardPage(value.service_records, query.serviceOffset) ||
-    !value.service_records.items.every(isDashboardRecord)
+    !value.service_records.items.every((record) =>
+      isDashboardRecord(record, query.filters),
+    )
   )
     return false;
 
+  const filters = query.filters;
+  if (filters?.professional || filters?.service || filters?.paymentMethod) {
+    return value.expenses === undefined;
+  }
   const expenses = value.expenses;
   return (
     isDashboardPage(expenses, query.expenseOffset) &&
@@ -85,7 +104,10 @@ function isDashboardPage(
   );
 }
 
-function isDashboardRecord(record: unknown) {
+function isDashboardRecord(
+  record: unknown,
+  filters: DashboardFilters | undefined,
+) {
   return (
     isRecord(record) &&
     [
@@ -96,6 +118,11 @@ function isDashboardRecord(record: unknown) {
       record.service_name,
     ].every(isNonEmptyString) &&
     isBookingInstant(record.recognized_at) &&
+    (!filters?.professional ||
+      record.professional_id === filters.professional.id) &&
+    (!filters?.service || record.service_id === filters.service.id) &&
+    (!filters?.paymentMethod ||
+      record.payment_method === filters.paymentMethod) &&
     isAgendaReceipt(record)
   );
 }

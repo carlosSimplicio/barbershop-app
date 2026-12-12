@@ -10,12 +10,17 @@ import { formatOfferingPrice } from "@/lib/catalog/money";
 import {
   isFinancialDashboard,
   readFinancialDashboard,
+  type DashboardFilters,
   type DashboardQuery,
   type FinancialDashboard,
 } from "@/lib/finance/financial-dashboard";
 
 import { ConsultedPeriod } from "../period-filter/consulted-period";
 import { PeriodFilter, usePeriodDraft } from "../period-filter/period-filter";
+import {
+  ConsultedDashboardFilters,
+  DashboardFilterFields,
+} from "./dashboard-filters";
 import { DashboardExpenseTable } from "./dashboard-expense-table";
 import { DashboardServiceTable } from "./dashboard-service-table";
 import styles from "./owner-financial-dashboard.module.css";
@@ -41,6 +46,7 @@ function DashboardContent() {
   const router = useRouter();
   const { reload } = useAuthSession();
   const periodDraft = usePeriodDraft();
+  const [filterDraft, setFilterDraft] = useState<DashboardFilters>({});
   const [query, setQuery] = useState<DashboardQuery>(firstPages);
   const [read, setRead] = useState<ReadState>({ status: "loading" });
   const pending = useRef<AbortController | null>(null);
@@ -152,8 +158,16 @@ function DashboardContent() {
       </header>
       <PeriodFilter
         draft={periodDraft}
-        onConsult={(period) => load({ ...firstPages, period })}
-      />
+        label="Filtros financeiros"
+        onConsult={(period) =>
+          load({ ...firstPages, period, filters: filterDraft })
+        }
+      >
+        <DashboardFilterFields
+          filters={filterDraft}
+          onChange={setFilterDraft}
+        />
+      </PeriodFilter>
       {read.status === "loading" ? (
         <p role="status">Carregando financeiro…</p>
       ) : null}
@@ -172,6 +186,9 @@ function DashboardContent() {
             start={read.dashboard.start_date}
             end={read.dashboard.end_date}
           />
+          {query.filters && !read.dashboard.expenses ? (
+            <ConsultedDashboardFilters filters={query.filters} />
+          ) : null}
           <MetricGroup
             label="Indicadores do período"
             metrics={dashboardMetrics(read.dashboard)}
