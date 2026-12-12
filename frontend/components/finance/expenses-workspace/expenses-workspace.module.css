@@ -16,6 +16,11 @@
   font-size: var(--font-size-md);
 }
 
+.stackedActions {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .pageActions {
   display: flex;
   flex-wrap: wrap;

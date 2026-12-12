@@ -120,7 +120,7 @@ function ExpensesContent() {
     today: string;
   }>();
   const [history, setHistory] = useState<Expense>();
-  const [pending, setPending] = useState<PendingExpense>();
+  const [pending, setPending] = useState<readonly PendingExpense[]>([]);
   const [managingCategories, setManagingCategories] = useState(false);
 
   const showPage = useEffectEvent((page: ExpensesPage, revision: number) => {
@@ -267,7 +267,7 @@ function ExpensesContent() {
         {form && establishment ? (
           <ExpenseFormModal
             expense={form.expense}
-            pending={form.expense ? undefined : pending}
+            pending={form.expense ? [] : pending}
             today={form.today}
             timeZone={establishment.timeZone}
             paidPeriod={period}

@@ -38,25 +38,32 @@ import {
   type ExpenseAccessCallbacks,
 } from "./use-expense-mutation";
 
-/**
- * The key of every attempt, by the data sent. Any of them may have been registered,
- * so sending the same data again must reuse its key even after other data was tried.
- */
-type AttemptKeys = Readonly<Record<string, string>>;
 type CreationRequest = Parameters<typeof createExpense>[0];
 
-/** A draft whose last attempt may have been registered, with the keys that recover it. */
+/**
+ * An attempt that may have been registered. Sending the same data again must reuse
+ * its key, even after other data was tried.
+ */
 export type PendingExpense = {
   draft: ExpenseDraft;
   request: CreationRequest;
-  keys: AttemptKeys;
 };
+
+/**
+ * Refusals that prove the attempt was not registered. The others, such as a CSRF failure,
+ * can come before the API looks for the key.
+ */
+const conclusiveRefusals: readonly (string | undefined)[] = [
+  "validation_failed",
+  "time_zone_changed",
+  "operation_conflict",
+];
 
 type ExpenseFormModalProps = ExpenseAccessCallbacks & {
   /** Absent when a new expense is registered. */
   expense?: Expense;
-  /** Restores a draft whose outcome is unknown, so a repetition reuses its key. */
-  pending?: PendingExpense;
+  /** Attempts whose outcome is unknown, from the oldest to the latest, which restores its draft. */
+  pending: readonly PendingExpense[];
   today: string;
   timeZone: string;
   /** Period the list of paid expenses shows. */
@@ -64,7 +71,7 @@ type ExpenseFormModalProps = ExpenseAccessCallbacks & {
   readOnly: boolean;
   triggerRef: RefObject<HTMLElement | null>;
   fallbackFocusRef: RefObject<HTMLElement | null>;
-  onPending: (pending: PendingExpense | undefined) => void;
+  onPending: (pending: readonly PendingExpense[]) => void;
   onSaved: (expense: Expense) => void;
   /** A status shows its list instead of the current one. */
   onRefreshList: (status?: ExpenseStatus) => void;
@@ -87,12 +94,12 @@ export function ExpenseFormModal({
   onReadOnly,
   onSessionRefused,
 }: ExpenseFormModalProps) {
+  const lastPending = pending.at(-1);
   const [draft, setDraft] = useState<ExpenseDraft>(
     () =>
-      pending?.draft ??
+      lastPending?.draft ??
       (expense ? draftFromExpense(expense) : newExpenseDraft(today)),
   );
-  const [keys, setKeys] = useState<AttemptKeys>(pending?.keys ?? {});
   // Outlives the error message, which disappears when the draft changes.
   const [uncertain, setUncertain] = useState<ExpenseStatus>();
   const [errors, setErrors] = useState<ExpenseFormErrors>({});
@@ -153,7 +160,7 @@ export function ExpenseFormModal({
     if (expense && confirmation.expense.id !== expense.id) return false;
     setSaved(confirmation.expense);
     setUncertain(undefined);
-    onPending(undefined);
+    onPending([]);
     onSaved(confirmation.expense);
     return true;
   }
@@ -161,16 +168,21 @@ export function ExpenseFormModal({
   async function submitCreation(
     request: CreationRequest,
     attemptedDraft: ExpenseDraft,
-    attemptKeys: AttemptKeys,
   ) {
     const refused = await submit(
       (signal) => createExpense(request, signal),
       accept,
     );
     if (!refused) return;
+    const others = pending.filter(
+      (attempt) => attempt.request.operation_key !== request.operation_key,
+    );
     if (refused.code === undefined) {
       setUncertain(request.status);
-      onPending({ draft: attemptedDraft, request, keys: attemptKeys });
+      onPending([...others, { draft: attemptedDraft, request }]);
+    } else if (conclusiveRefusals.includes(refused.code)) {
+      if (others.length === 0) setUncertain(undefined);
+      onPending(others);
     }
     // Only a new page brings the current zone. The draft stays to be checked.
     if (refused.code === "time_zone_changed") onRefreshList();
@@ -178,11 +190,19 @@ export function ExpenseFormModal({
   }
 
   function retryCreation() {
-    if (!pending || disabled || read.status === "loading") return;
-    setDraft(pending.draft);
+    if (!lastPending || disabled || read.status === "loading") return;
+    setDraft(lastPending.draft);
     setErrors({});
     focusError.current = true;
-    void submitCreation(pending.request, pending.draft, keys);
+    void submitCreation(lastPending.request, lastPending.draft);
+  }
+
+  function discardPending() {
+    onPending([]);
+    setDraft(newExpenseDraft(today));
+    setErrors({});
+    // The button leaves the page with the warning.
+    formRef.current?.querySelector<HTMLElement>("input")?.focus();
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -216,14 +236,17 @@ export function ExpenseFormModal({
       status: draft.paid ? ("paid" as const) : ("planned" as const),
       time_zone: timeZone,
     };
-    const fingerprint = JSON.stringify(input);
-    const key = keys[fingerprint] ?? crypto.randomUUID();
-    const nextKeys = { ...keys, [fingerprint]: key };
-    setKeys(nextKeys);
-    await submitCreation({ ...input, operation_key: key }, draft, nextKeys);
+    const repeated = pending.find(({ request }) => hasSameData(request, input));
+    await submitCreation(
+      {
+        ...input,
+        operation_key: repeated?.request.operation_key ?? crypto.randomUUID(),
+      },
+      draft,
+    );
   }
 
-  const retryAction = pending ? (
+  const retryAction = lastPending ? (
     <Button
       variant="secondary"
       disabled={disabled || read.status === "loading"}
@@ -349,13 +372,25 @@ export function ExpenseFormModal({
               O acesso do estabelecimento está expirado.
             </Feedback>
           ) : null}
-          {pending && !failure ? (
+          {lastPending && !failure ? (
             <Feedback
               variant="warning"
               title="A última tentativa pode ter sido registrada"
-              action={retryAction}
+              action={
+                <div className={styles.stackedActions}>
+                  {retryAction}
+                  <Button
+                    variant="secondary"
+                    disabled={disabled}
+                    onClick={discardPending}
+                  >
+                    Descartar
+                  </Button>
+                </div>
+              }
             >
-              A opção “Repetir tentativa” restaura e envia os dados originais.
+              “Repetir tentativa” restaura e envia os dados originais. Antes de
+              descartar, confira na lista se a despesa foi cadastrada.
             </Feedback>
           ) : null}
           {failure?.code === "time_zone_changed" ? (
@@ -405,6 +440,21 @@ export function ExpenseFormModal({
         </form>
       )}
     </Modal>
+  );
+}
+
+function hasSameData(
+  request: CreationRequest,
+  input: Omit<CreationRequest, "operation_key">,
+) {
+  return (
+    request.description === input.description &&
+    request.category_id === input.category_id &&
+    request.amount_cents === input.amount_cents &&
+    request.planned_date === input.planned_date &&
+    request.paid_date === input.paid_date &&
+    request.status === input.status &&
+    request.time_zone === input.time_zone
   );
 }
 

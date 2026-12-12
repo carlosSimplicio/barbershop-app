@@ -529,6 +529,122 @@ test("trata como incerta uma confirmação ilegível e repete com a mesma chave"
   expect(second).toEqual(first);
 });
 
+const uncertainWarning = "A última tentativa pode ter sido registrada";
+
+async function failCreation(dialog: Dialog, date: string) {
+  fill(dialog, { ...basics, "Data prevista": date });
+  fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
+  await dialog.findByText("Não foi possível salvar a despesa");
+}
+
+async function reopenCreation(dialog: Dialog) {
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  await screen.findByRole("list", { name: "Despesas previstas" });
+  return openCreation();
+}
+
+test("uma recusa definitiva da repetição encerra a tentativa incerta", async () => {
+  const api = formApi();
+  api.set(create, networkFailure);
+  await renderExpenses();
+  let dialog = await openCreation();
+  await failCreation(dialog, "2027-01-05");
+  const message = "Informe uma data prevista a partir de hoje.";
+  api.set(create, () =>
+    refusal(400, "validation_failed", {
+      field: "planned_date",
+      code: "past_planned_date",
+      message,
+    }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Repetir tentativa" }));
+  await dialog.findByText(message);
+  fill(dialog, { "Data prevista": "2027-01-06" });
+  expect(dialog.queryByText(uncertainWarning)).toBeNull();
+
+  dialog = await reopenCreation(dialog);
+  expect(dialog.queryByText(uncertainWarning)).toBeNull();
+  expect(dialog.getByLabelText("Descrição")).toHaveValue("");
+});
+
+test("a recusa de uma tentativa conserva outra que continua incerta", async () => {
+  const api = formApi();
+  api.set(create, networkFailure);
+  await renderExpenses();
+  let dialog = await openCreation();
+  await failCreation(dialog, "2027-01-05");
+  await failCreation(dialog, "2027-01-06");
+  api.set(create, () => refusal(409, "operation_conflict"));
+  await failCreation(dialog, "2027-01-06");
+
+  dialog = await reopenCreation(dialog);
+  expect(dialog.getByText(uncertainWarning)).toBeVisible();
+  expect(dialog.getByLabelText("Data prevista")).toHaveValue("2027-01-05");
+  api.set(create, () => confirmation(plannedExpense, 201));
+  fireEvent.click(dialog.getByRole("button", { name: "Repetir tentativa" }));
+  await dialog.findByText("Despesa cadastrada");
+  expect(api.to(create)[3].body).toEqual(api.to(create)[0].body);
+});
+
+test("uma recusa anterior à conferência da chave mantém a tentativa incerta", async () => {
+  const api = formApi();
+  api.set(create, networkFailure);
+  await renderExpenses();
+  let dialog = await openCreation();
+  await failCreation(dialog, "2027-01-05");
+  api.set(create, () => refusal(403, "csrf_failed"));
+  await failCreation(dialog, "2027-01-05");
+
+  dialog = await reopenCreation(dialog);
+  expect(dialog.getByText(uncertainWarning)).toBeVisible();
+  await failCreation(dialog, "2027-01-05");
+  expect(new Set(sentKeys(api)).size).toBe(1);
+});
+
+test("depois da mudança de fuso, a repetição recusada é enviada com o fuso atual e outra chave", async () => {
+  const api = formApi();
+  api.set(create, networkFailure);
+  await renderExpenses();
+  const dialog = await openCreation();
+  await failCreation(dialog, "2027-01-05");
+  api.set(create, () => refusal(409, "time_zone_changed"));
+  api.set(lists, () =>
+    Response.json(expensesPage("planned", { time_zone: "America/Manaus" })),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Repetir tentativa" }));
+  await dialog.findByText("O fuso do estabelecimento mudou");
+  await screen.findByRole("list", { name: "Despesas previstas" });
+  expect(
+    dialog.queryByRole("button", { name: "Repetir tentativa" }),
+  ).toBeNull();
+
+  api.set(create, () => confirmation(plannedExpense, 201));
+  fireEvent.click(dialog.getByRole("button", { name: "Cadastrar" }));
+  await dialog.findByText("Despesa cadastrada");
+  expect(api.to(create)[2].body).toMatchObject({ time_zone: "America/Manaus" });
+  expect(sentKeys(api)[2]).not.toBe(sentKeys(api)[0]);
+});
+
+test("descarta o rascunho incerto para cadastrar outra despesa", async () => {
+  const api = formApi();
+  api.set(create, networkFailure);
+  await renderExpenses();
+  let dialog = await openCreation();
+  await failCreation(dialog, "2027-01-05");
+  dialog = await reopenCreation(dialog);
+  fireEvent.click(dialog.getByRole("button", { name: "Descartar" }));
+  expect(dialog.queryByText(uncertainWarning)).toBeNull();
+  expect(dialog.getByLabelText("Descrição")).toHaveValue("");
+  expect(dialog.getByLabelText("Descrição")).toHaveFocus();
+  expect(dialog.getByLabelText("Valor")).toHaveValue("");
+
+  dialog = await reopenCreation(dialog);
+  expect(dialog.queryByText(uncertainWarning)).toBeNull();
+  await failCreation(dialog, "2027-01-05");
+  const [first, second] = sentKeys(api);
+  expect(second).not.toBe(first);
+});
+
 test("relê a lista do estado tentado ao fechar, mesmo com o rascunho alterado depois da falha", async () => {
   const api = formApi();
   // A server error may come after the expense was stored, even with a known code.
