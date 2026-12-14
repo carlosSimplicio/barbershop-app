@@ -2248,6 +2248,44 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /subscriptions:
+    post:
+      operationId: postSubscription
+      summary: Contrata uma opção de assinatura com cobrança simulada
+      description: Exclusivo do proprietário, inclusive com acesso expirado. Repetir a mesma chave e preço devolve a contratação original. Alterar o preço para a mesma chave, enviar oferta obsoleta ou já ter assinatura vigente ou com renovação pendente produz conflito.
+      tags: [subscriptions]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscriptionPurchaseRequest"
+      responses:
+        "201":
+          description: Contratação aprovada ou confirmação de contratação idempotente
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionPurchase"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /expenses:
     get:
       operationId: getExpenses
@@ -3786,6 +3824,51 @@ components:
       in: header
       name: X-CSRF-Token
   schemas:
+    SubscriptionPurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [price_id, operation_key]
+      properties:
+        price_id:
+          type: string
+          format: uuid
+          description: Versão do preço confirmada pelo proprietário.
+        operation_key:
+          type: string
+          format: uuid
+          description: Identidade da tentativa de contratação no estabelecimento. Reutilize na repetição da mesma solicitação.
+    SubscriptionPurchase:
+      type: object
+      additionalProperties: false
+      required: [subscription_id, period_id, price_id, interval_months, amount_cents, currency, starts_at, ends_at]
+      properties:
+        subscription_id:
+          type: string
+          format: uuid
+        period_id:
+          type: string
+          format: uuid
+        price_id:
+          type: string
+          format: uuid
+        interval_months:
+          type: integer
+          format: int32
+          minimum: 1
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        currency:
+          type: string
+          const: BRL
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
     SubscriptionCatalog:
       type: object
       additionalProperties: false

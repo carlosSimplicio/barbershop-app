@@ -110,7 +110,7 @@ Critério de saída: os indicadores seguem regime de caixa e produzem os mesmos 
 Escopo principal: restante do 20.
 
 - Finalizar catálogo, versões de preço, períodos e estrutura para futuros adicionais.
-- Implementar gateway mockado, assinatura, renovação manual e cancelamento ao fim do período.
+- Implementar gateway mockado, assinatura, renovação automática e cancelamento ao fim do período.
 - Implementar telas de contratação, situação, renovação e acesso expirado.
 - Validar modo somente leitura, congelamento de agendamentos e reativação.
 - Alertar o proprietário sobre agendamentos que passaram durante a expiração e continuaram `scheduled` após reativar a assinatura.
@@ -542,8 +542,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Estender a resolução de direitos aos planos, períodos e adicionais futuros sem condicionais espalhadas por nome de plano.
 - [x] Criar interface de gateway de cobrança desacoplada.
 - [x] Implementar gateway mockado, explicitamente configurado e identificado em logs, sem dados ou dinheiro reais.
-- [ ] Permitir assinatura mockada mensal de `BRL 20,00`, aprovada imediatamente e de forma idempotente.
-- [ ] Permitir renovação manual e idempotente; estender período ativo ou iniciar novo período após expiração.
+- [x] Permitir contratação mockada mensal de `BRL 20,00` e anual de `BRL 200,00` pela API, aprovada imediatamente e de forma idempotente.
+- [ ] Processar renovação automática e idempotente, retentar falha técnica e iniciar novo período na reativação após expiração.
 - [ ] Permitir cancelamento ao fim do período, mantendo acesso até `current_period_end`.
 - [ ] Não produzir reembolso automático nem apagar dados no cancelamento.
 - [ ] Com trial ou assinatura expirados, preservar dados, congelar agendamentos e colocar o painel em leitura.

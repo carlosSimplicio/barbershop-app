@@ -234,6 +234,9 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, availabilityClock)
 	subscriptionCatalogStore := subscriptions.NewCatalogStore(integrationPool)
 	subscriptionCatalog := subscriptions.NewCatalogService(subscriptionCatalogStore)
+	subscriptionStore := subscriptions.NewPostgresStore(integrationPool)
+	subscriptionBilling := subscriptions.NewMockGateway("approve", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -249,7 +252,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
-		subscriptions.NewHandler(subscriptionCatalog),
+		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -346,7 +349,7 @@ func requiresTestCSRF(method, path string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		return false
 	}
-	if method == http.MethodPost && (path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/") ||
+	if method == http.MethodPost && (path == "/api/v1/subscriptions" || path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/") ||
 		path == "/api/v1/walk-ins" || strings.HasPrefix(path, "/api/v1/walk-ins/")) ||
 		strings.HasPrefix(path, "/api/v1/expense") {
 		return true

@@ -499,13 +499,28 @@ func (e ScheduleBlockImpactConflictCode) Valid() bool {
 
 // Defines values for SubscriptionCatalogOptionCurrency.
 const (
-	BRL SubscriptionCatalogOptionCurrency = "BRL"
+	SubscriptionCatalogOptionCurrencyBRL SubscriptionCatalogOptionCurrency = "BRL"
 )
 
 // Valid indicates whether the value is a known member of the SubscriptionCatalogOptionCurrency enum.
 func (e SubscriptionCatalogOptionCurrency) Valid() bool {
 	switch e {
-	case BRL:
+	case SubscriptionCatalogOptionCurrencyBRL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubscriptionPurchaseCurrency.
+const (
+	SubscriptionPurchaseCurrencyBRL SubscriptionPurchaseCurrency = "BRL"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionPurchaseCurrency enum.
+func (e SubscriptionPurchaseCurrency) Valid() bool {
+	switch e {
+	case SubscriptionPurchaseCurrencyBRL:
 		return true
 	default:
 		return false
@@ -1946,6 +1961,30 @@ type SubscriptionCatalogOption struct {
 // SubscriptionCatalogOptionCurrency defines model for SubscriptionCatalogOption.Currency.
 type SubscriptionCatalogOptionCurrency string
 
+// SubscriptionPurchase defines model for SubscriptionPurchase.
+type SubscriptionPurchase struct {
+	AmountCents    int64                        `json:"amount_cents"`
+	Currency       SubscriptionPurchaseCurrency `json:"currency"`
+	EndsAt         time.Time                    `json:"ends_at"`
+	IntervalMonths int32                        `json:"interval_months"`
+	PeriodId       openapi_types.UUID           `json:"period_id"`
+	PriceId        openapi_types.UUID           `json:"price_id"`
+	StartsAt       time.Time                    `json:"starts_at"`
+	SubscriptionId openapi_types.UUID           `json:"subscription_id"`
+}
+
+// SubscriptionPurchaseCurrency defines model for SubscriptionPurchase.Currency.
+type SubscriptionPurchaseCurrency string
+
+// SubscriptionPurchaseRequest defines model for SubscriptionPurchaseRequest.
+type SubscriptionPurchaseRequest struct {
+	// OperationKey Identidade da tentativa de contratação no estabelecimento. Reutilize na repetição da mesma solicitação.
+	OperationKey openapi_types.UUID `json:"operation_key"`
+
+	// PriceId Versão do preço confirmada pelo proprietário.
+	PriceId openapi_types.UUID `json:"price_id"`
+}
+
 // TrialStatus defines model for TrialStatus.
 type TrialStatus string
 
@@ -2367,6 +2406,9 @@ type PatchServiceJSONRequestBody = UpdateServiceRequest
 
 // PutServiceStatusJSONRequestBody defines body for PutServiceStatus for application/json ContentType.
 type PutServiceStatusJSONRequestBody = ServiceStatusRequest
+
+// PostSubscriptionJSONRequestBody defines body for PostSubscription for application/json ContentType.
+type PostSubscriptionJSONRequestBody = SubscriptionPurchaseRequest
 
 // PostWalkInJSONRequestBody defines body for PostWalkIn for application/json ContentType.
 type PostWalkInJSONRequestBody = WalkInInput
@@ -2992,6 +3034,9 @@ type ServerInterface interface {
 	// GetSubscriptionPlans Consulta as opções vigentes de assinatura
 	// (GET /subscription-plans)
 	GetSubscriptionPlans(c *gin.Context)
+	// PostSubscription Contrata uma opção de assinatura com cobrança simulada
+	// (POST /subscriptions)
+	PostSubscription(c *gin.Context)
 	// PostWalkIn Registra um atendimento sem agendamento com receita e comissão
 	// (POST /walk-ins)
 	PostWalkIn(c *gin.Context)
@@ -4909,6 +4954,19 @@ func (siw *ServerInterfaceWrapper) GetSubscriptionPlans(c *gin.Context) {
 	siw.Handler.GetSubscriptionPlans(c)
 }
 
+// PostSubscription operation middleware
+func (siw *ServerInterfaceWrapper) PostSubscription(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostSubscription(c)
+}
+
 // PostWalkIn operation middleware
 func (siw *ServerInterfaceWrapper) PostWalkIn(c *gin.Context) {
 
@@ -5118,6 +5176,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
 	router.GET(options.BaseURL+"/subscription-plans", wrapper.GetSubscriptionPlans)
+	router.POST(options.BaseURL+"/subscriptions", wrapper.PostSubscription)
 	router.POST(options.BaseURL+"/walk-ins", wrapper.PostWalkIn)
 	router.POST(options.BaseURL+"/walk-ins/:walk_in_id/correction", wrapper.PostWalkInCorrection)
 	router.GET(options.BaseURL+"/walk-ins/:walk_in_id/history", wrapper.GetWalkInHistory)

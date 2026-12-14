@@ -194,6 +194,10 @@ func (handler *Handler) GetSubscriptionPlans(httpContext *gin.Context) {
 	handler.subscriptions.GetSubscriptionPlans(httpContext)
 }
 
+func (handler *Handler) PostSubscription(httpContext *gin.Context) {
+	handler.subscriptions.PostSubscription(httpContext)
+}
+
 func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters api.GetServiceRecordsParams) {
 	handler.finance.GetServiceRecords(httpContext, parameters)
 }

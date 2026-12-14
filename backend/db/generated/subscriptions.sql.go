@@ -11,6 +11,95 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const closeSubscription = `-- name: CloseSubscription :exec
+UPDATE subscriptions SET auto_renew = false, next_attempt_at = NULL,
+    closed_at = $3, close_reason = $4
+WHERE id = $1 AND establishment_id = $2 AND closed_at IS NULL
+`
+
+type CloseSubscriptionParams struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
+	CloseReason     pgtype.Text        `json:"close_reason"`
+}
+
+func (q *Queries) CloseSubscription(ctx context.Context, arg CloseSubscriptionParams) error {
+	_, err := q.db.Exec(ctx, closeSubscription,
+		arg.ID,
+		arg.EstablishmentID,
+		arg.ClosedAt,
+		arg.CloseReason,
+	)
+	return err
+}
+
+const findSubscriptionPurchase = `-- name: FindSubscriptionPurchase :one
+SELECT contract.id AS subscription_id, period.id AS period_id, contract.price_id, contract.interval_months,
+       contract.amount_cents, contract.currency, period.starts_at, period.ends_at
+FROM subscription_operations AS operation
+JOIN subscriptions AS contract ON contract.id = operation.subscription_id AND contract.establishment_id = operation.establishment_id
+JOIN subscription_periods AS period ON period.operation_id = operation.id AND period.establishment_id = operation.establishment_id
+WHERE operation.id = $1 AND operation.establishment_id = $2 AND operation.kind = 'initial'
+`
+
+type FindSubscriptionPurchaseParams struct {
+	ID              pgtype.UUID `json:"id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+type FindSubscriptionPurchaseRow struct {
+	SubscriptionID pgtype.UUID        `json:"subscription_id"`
+	PeriodID       pgtype.UUID        `json:"period_id"`
+	PriceID        pgtype.UUID        `json:"price_id"`
+	IntervalMonths int32              `json:"interval_months"`
+	AmountCents    int64              `json:"amount_cents"`
+	Currency       string             `json:"currency"`
+	StartsAt       pgtype.Timestamptz `json:"starts_at"`
+	EndsAt         pgtype.Timestamptz `json:"ends_at"`
+}
+
+func (q *Queries) FindSubscriptionPurchase(ctx context.Context, arg FindSubscriptionPurchaseParams) (FindSubscriptionPurchaseRow, error) {
+	row := q.db.QueryRow(ctx, findSubscriptionPurchase, arg.ID, arg.EstablishmentID)
+	var i FindSubscriptionPurchaseRow
+	err := row.Scan(
+		&i.SubscriptionID,
+		&i.PeriodID,
+		&i.PriceID,
+		&i.IntervalMonths,
+		&i.AmountCents,
+		&i.Currency,
+		&i.StartsAt,
+		&i.EndsAt,
+	)
+	return i, err
+}
+
+const getLatestSubscriptionPeriod = `-- name: GetLatestSubscriptionPeriod :one
+SELECT id, starts_at, ends_at
+FROM subscription_periods
+WHERE subscription_id = $1 AND establishment_id = $2
+ORDER BY ends_at DESC LIMIT 1
+`
+
+type GetLatestSubscriptionPeriodParams struct {
+	SubscriptionID  pgtype.UUID `json:"subscription_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+type GetLatestSubscriptionPeriodRow struct {
+	ID       pgtype.UUID        `json:"id"`
+	StartsAt pgtype.Timestamptz `json:"starts_at"`
+	EndsAt   pgtype.Timestamptz `json:"ends_at"`
+}
+
+func (q *Queries) GetLatestSubscriptionPeriod(ctx context.Context, arg GetLatestSubscriptionPeriodParams) (GetLatestSubscriptionPeriodRow, error) {
+	row := q.db.QueryRow(ctx, getLatestSubscriptionPeriod, arg.SubscriptionID, arg.EstablishmentID)
+	var i GetLatestSubscriptionPeriodRow
+	err := row.Scan(&i.ID, &i.StartsAt, &i.EndsAt)
+	return i, err
+}
+
 const getSubscriptionTerms = `-- name: GetSubscriptionTerms :one
 SELECT price_id, interval_months, amount_cents, currency
 FROM subscriptions
@@ -39,4 +128,166 @@ func (q *Queries) GetSubscriptionTerms(ctx context.Context, arg GetSubscriptionT
 		&i.Currency,
 	)
 	return i, err
+}
+
+const insertSubscription = `-- name: InsertSubscription :one
+INSERT INTO subscriptions (establishment_id, created_by, price_id, interval_months, amount_cents, currency, created_at, next_attempt_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id
+`
+
+type InsertSubscriptionParams struct {
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	PriceID         pgtype.UUID        `json:"price_id"`
+	IntervalMonths  int32              `json:"interval_months"`
+	AmountCents     int64              `json:"amount_cents"`
+	Currency        string             `json:"currency"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	NextAttemptAt   pgtype.Timestamptz `json:"next_attempt_at"`
+}
+
+func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertSubscription,
+		arg.EstablishmentID,
+		arg.CreatedBy,
+		arg.PriceID,
+		arg.IntervalMonths,
+		arg.AmountCents,
+		arg.Currency,
+		arg.CreatedAt,
+		arg.NextAttemptAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertSubscriptionChargeAttempt = `-- name: InsertSubscriptionChargeAttempt :exec
+INSERT INTO subscription_charge_attempts (operation_id, subscription_id, establishment_id, attempt_number, decision, decided_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertSubscriptionChargeAttemptParams struct {
+	OperationID     pgtype.UUID        `json:"operation_id"`
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AttemptNumber   int32              `json:"attempt_number"`
+	Decision        string             `json:"decision"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+}
+
+func (q *Queries) InsertSubscriptionChargeAttempt(ctx context.Context, arg InsertSubscriptionChargeAttemptParams) error {
+	_, err := q.db.Exec(ctx, insertSubscriptionChargeAttempt,
+		arg.OperationID,
+		arg.SubscriptionID,
+		arg.EstablishmentID,
+		arg.AttemptNumber,
+		arg.Decision,
+		arg.DecidedAt,
+	)
+	return err
+}
+
+const insertSubscriptionOperation = `-- name: InsertSubscriptionOperation :exec
+INSERT INTO subscription_operations (id, subscription_id, establishment_id, kind, previous_period_id, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertSubscriptionOperationParams struct {
+	ID               pgtype.UUID        `json:"id"`
+	SubscriptionID   pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
+	Kind             string             `json:"kind"`
+	PreviousPeriodID pgtype.UUID        `json:"previous_period_id"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) InsertSubscriptionOperation(ctx context.Context, arg InsertSubscriptionOperationParams) error {
+	_, err := q.db.Exec(ctx, insertSubscriptionOperation,
+		arg.ID,
+		arg.SubscriptionID,
+		arg.EstablishmentID,
+		arg.Kind,
+		arg.PreviousPeriodID,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertSubscriptionPeriod = `-- name: InsertSubscriptionPeriod :one
+INSERT INTO subscription_periods (subscription_id, establishment_id, operation_id, starts_at, ends_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type InsertSubscriptionPeriodParams struct {
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	OperationID     pgtype.UUID        `json:"operation_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+}
+
+func (q *Queries) InsertSubscriptionPeriod(ctx context.Context, arg InsertSubscriptionPeriodParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertSubscriptionPeriod,
+		arg.SubscriptionID,
+		arg.EstablishmentID,
+		arg.OperationID,
+		arg.StartsAt,
+		arg.EndsAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockCurrentSubscriptionPrice = `-- name: LockCurrentSubscriptionPrice :one
+SELECT price.amount_cents, price.currency, plan_option.interval_months
+FROM subscription_plan_prices AS price
+JOIN subscription_plan_options AS plan_option ON plan_option.id = price.option_id
+WHERE price.id = $1 AND price.current
+FOR SHARE OF price, plan_option
+`
+
+type LockCurrentSubscriptionPriceRow struct {
+	AmountCents    int64  `json:"amount_cents"`
+	Currency       string `json:"currency"`
+	IntervalMonths int32  `json:"interval_months"`
+}
+
+func (q *Queries) LockCurrentSubscriptionPrice(ctx context.Context, id pgtype.UUID) (LockCurrentSubscriptionPriceRow, error) {
+	row := q.db.QueryRow(ctx, lockCurrentSubscriptionPrice, id)
+	var i LockCurrentSubscriptionPriceRow
+	err := row.Scan(&i.AmountCents, &i.Currency, &i.IntervalMonths)
+	return i, err
+}
+
+const lockOpenSubscription = `-- name: LockOpenSubscription :one
+SELECT id, auto_renew FROM subscriptions WHERE establishment_id = $1 AND closed_at IS NULL FOR UPDATE
+`
+
+type LockOpenSubscriptionRow struct {
+	ID        pgtype.UUID `json:"id"`
+	AutoRenew bool        `json:"auto_renew"`
+}
+
+func (q *Queries) LockOpenSubscription(ctx context.Context, establishmentID pgtype.UUID) (LockOpenSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, lockOpenSubscription, establishmentID)
+	var i LockOpenSubscriptionRow
+	err := row.Scan(&i.ID, &i.AutoRenew)
+	return i, err
+}
+
+const lockSubscriptionEstablishment = `-- name: LockSubscriptionEstablishment :one
+SELECT time_zone FROM establishments WHERE id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockSubscriptionEstablishment(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockSubscriptionEstablishment, id)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
 }
