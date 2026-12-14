@@ -44,6 +44,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - A arquitetura deve permitir futuramente múltiplos planos, diferentes períodos de cobrança, como mensal e semestral, e adicionais cobrados junto à assinatura, como uma ferramenta de IA.
 - O gateway real ainda não foi escolhido; a primeira versão usa cobrança mockada, sem movimentar dinheiro.
 - Pela API, o proprietário contrata a opção mensal ou anual com aprovação simulada imediata, inclusive com acesso expirado. A contratação grava o primeiro período com renovação automática habilitada e preserva os limites do trial. Se a oferta mudar, o proprietário deve confirmar o novo preço. A interface e o processamento das renovações chegam nas próximas entregas da fase.
+- A situação comercial pode ser consultada pelo proprietário mesmo sem acesso gravável. Ela apresenta o trial, o período pago e os termos contratados quando existirem, a próxima renovação prevista e as ações permitidas pelo estado atual.
 - A renovação automática será processada no vencimento pelo backend. Falhas técnicas terão retentativas. Se a confirmação acontecer após o fim do acesso, o novo período começará na reativação. Uma recusa definitiva exigirá nova contratação.
 - O proprietário pode cancelar a assinatura; o acesso permanece ativo até o fim do período já contratado e nenhuma nova renovação ocorre depois.
 - O cancelamento não remove dados, não encerra o acesso imediatamente e não gera reembolso automático.

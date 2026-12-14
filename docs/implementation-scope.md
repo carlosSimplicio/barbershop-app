@@ -549,6 +549,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Com trial ou assinatura expirados, preservar dados, congelar agendamentos e colocar o painel em leitura.
 - [ ] Na reativação, restaurar direitos sem alterar automaticamente estados ou registros preservados.
 - [ ] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.
+- [x] Consultar pela API a situação comercial, trial, termos, período e ações disponíveis para o proprietário, inclusive com acesso expirado.
 - [ ] Criar telas de situação do trial, assinatura, contratação, renovação, cancelamento e acesso expirado.
 - [ ] Não criar administração de catálogo pela interface no MVP; alterações são seeds ou migrations versionados.
 - [ ] Definir estados, webhooks e idempotência antes de substituir o mock por gateway real.

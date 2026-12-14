@@ -754,6 +754,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta o trial e a situação da assinatura do estabelecimento
+         * @description Exclusivo do proprietário, inclusive com acesso expirado.
+         */
+        get: operations["getSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscriptions": {
         parameters: {
             query?: never;
@@ -1329,6 +1349,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        SubscriptionLifecycleStatus: "none" | "active" | "cancellation_scheduled" | "renewal_pending" | "declined" | "expired";
+        SubscriptionOverview: {
+            status: components["schemas"]["SubscriptionLifecycleStatus"];
+            /** @enum {string} */
+            billing_mode: "simulated" | "disabled";
+            /** @description Fuso IANA do estabelecimento. */
+            time_zone: string;
+            trial: components["schemas"]["EstablishmentTrial"] | null;
+            subscription: components["schemas"]["SubscriptionContract"] | null;
+            can_subscribe: boolean;
+            can_cancel: boolean;
+            can_resume: boolean;
+        };
+        SubscriptionContract: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            current_period_id: string;
+            /** Format: uuid */
+            price_id: string;
+            /** Format: int32 */
+            interval_months: number;
+            /** Format: int64 */
+            amount_cents: number;
+            /** @constant */
+            currency: "BRL";
+            /** Format: date-time */
+            current_period_start: string;
+            /** Format: date-time */
+            current_period_end: string;
+            /** Format: date-time */
+            next_renewal_at: string | null;
+            auto_renew: boolean;
+        };
         SubscriptionPurchaseRequest: {
             /**
              * Format: uuid
@@ -4862,6 +4917,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriptionCatalog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Situação comercial e ações disponíveis */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverview"];
                 };
             };
             401: components["responses"]["Unauthorized"];

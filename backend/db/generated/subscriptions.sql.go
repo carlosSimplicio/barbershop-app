@@ -75,6 +75,41 @@ func (q *Queries) FindSubscriptionPurchase(ctx context.Context, arg FindSubscrip
 	return i, err
 }
 
+const getLatestSubscription = `-- name: GetLatestSubscription :one
+SELECT id, price_id, interval_months, amount_cents, currency, auto_renew, next_attempt_at, close_reason
+FROM subscriptions
+WHERE establishment_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type GetLatestSubscriptionRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	PriceID        pgtype.UUID        `json:"price_id"`
+	IntervalMonths int32              `json:"interval_months"`
+	AmountCents    int64              `json:"amount_cents"`
+	Currency       string             `json:"currency"`
+	AutoRenew      bool               `json:"auto_renew"`
+	NextAttemptAt  pgtype.Timestamptz `json:"next_attempt_at"`
+	CloseReason    pgtype.Text        `json:"close_reason"`
+}
+
+func (q *Queries) GetLatestSubscription(ctx context.Context, establishmentID pgtype.UUID) (GetLatestSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, getLatestSubscription, establishmentID)
+	var i GetLatestSubscriptionRow
+	err := row.Scan(
+		&i.ID,
+		&i.PriceID,
+		&i.IntervalMonths,
+		&i.AmountCents,
+		&i.Currency,
+		&i.AutoRenew,
+		&i.NextAttemptAt,
+		&i.CloseReason,
+	)
+	return i, err
+}
+
 const getLatestSubscriptionPeriod = `-- name: GetLatestSubscriptionPeriod :one
 SELECT id, starts_at, ends_at
 FROM subscription_periods
@@ -98,6 +133,17 @@ func (q *Queries) GetLatestSubscriptionPeriod(ctx context.Context, arg GetLatest
 	var i GetLatestSubscriptionPeriodRow
 	err := row.Scan(&i.ID, &i.StartsAt, &i.EndsAt)
 	return i, err
+}
+
+const getSubscriptionEstablishmentTimeZone = `-- name: GetSubscriptionEstablishmentTimeZone :one
+SELECT time_zone FROM establishments WHERE id = $1
+`
+
+func (q *Queries) GetSubscriptionEstablishmentTimeZone(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getSubscriptionEstablishmentTimeZone, id)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
 }
 
 const getSubscriptionTerms = `-- name: GetSubscriptionTerms :one

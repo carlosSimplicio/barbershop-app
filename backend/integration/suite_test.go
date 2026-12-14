@@ -237,6 +237,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	subscriptionStore := subscriptions.NewPostgresStore(integrationPool)
 	subscriptionBilling := subscriptions.NewMockGateway("approve", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, availabilityClock)
+	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, true, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -252,7 +253,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
-		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout),
+		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout, subscriptionStatus),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

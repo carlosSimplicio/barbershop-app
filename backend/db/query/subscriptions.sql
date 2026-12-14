@@ -3,6 +3,16 @@ SELECT price_id, interval_months, amount_cents, currency
 FROM subscriptions
 WHERE id = $1 AND establishment_id = $2;
 
+-- name: GetSubscriptionEstablishmentTimeZone :one
+SELECT time_zone FROM establishments WHERE id = $1;
+
+-- name: GetLatestSubscription :one
+SELECT id, price_id, interval_months, amount_cents, currency, auto_renew, next_attempt_at, close_reason
+FROM subscriptions
+WHERE establishment_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: LockSubscriptionEstablishment :one
 SELECT time_zone FROM establishments WHERE id = $1 FOR NO KEY UPDATE;
 

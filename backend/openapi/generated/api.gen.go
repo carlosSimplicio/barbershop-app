@@ -512,6 +512,69 @@ func (e SubscriptionCatalogOptionCurrency) Valid() bool {
 	}
 }
 
+// Defines values for SubscriptionContractCurrency.
+const (
+	SubscriptionContractCurrencyBRL SubscriptionContractCurrency = "BRL"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionContractCurrency enum.
+func (e SubscriptionContractCurrency) Valid() bool {
+	switch e {
+	case SubscriptionContractCurrencyBRL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubscriptionLifecycleStatus.
+const (
+	SubscriptionLifecycleStatusActive                SubscriptionLifecycleStatus = "active"
+	SubscriptionLifecycleStatusCancellationScheduled SubscriptionLifecycleStatus = "cancellation_scheduled"
+	SubscriptionLifecycleStatusDeclined              SubscriptionLifecycleStatus = "declined"
+	SubscriptionLifecycleStatusExpired               SubscriptionLifecycleStatus = "expired"
+	SubscriptionLifecycleStatusNone                  SubscriptionLifecycleStatus = "none"
+	SubscriptionLifecycleStatusRenewalPending        SubscriptionLifecycleStatus = "renewal_pending"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionLifecycleStatus enum.
+func (e SubscriptionLifecycleStatus) Valid() bool {
+	switch e {
+	case SubscriptionLifecycleStatusActive:
+		return true
+	case SubscriptionLifecycleStatusCancellationScheduled:
+		return true
+	case SubscriptionLifecycleStatusDeclined:
+		return true
+	case SubscriptionLifecycleStatusExpired:
+		return true
+	case SubscriptionLifecycleStatusNone:
+		return true
+	case SubscriptionLifecycleStatusRenewalPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubscriptionOverviewBillingMode.
+const (
+	Disabled  SubscriptionOverviewBillingMode = "disabled"
+	Simulated SubscriptionOverviewBillingMode = "simulated"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionOverviewBillingMode enum.
+func (e SubscriptionOverviewBillingMode) Valid() bool {
+	switch e {
+	case Disabled:
+		return true
+	case Simulated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SubscriptionPurchaseCurrency.
 const (
 	SubscriptionPurchaseCurrencyBRL SubscriptionPurchaseCurrency = "BRL"
@@ -529,16 +592,16 @@ func (e SubscriptionPurchaseCurrency) Valid() bool {
 
 // Defines values for TrialStatus.
 const (
-	Active  TrialStatus = "active"
-	Expired TrialStatus = "expired"
+	TrialStatusActive  TrialStatus = "active"
+	TrialStatusExpired TrialStatus = "expired"
 )
 
 // Valid indicates whether the value is a known member of the TrialStatus enum.
 func (e TrialStatus) Valid() bool {
 	switch e {
-	case Active:
+	case TrialStatusActive:
 		return true
-	case Expired:
+	case TrialStatusExpired:
 		return true
 	default:
 		return false
@@ -1961,6 +2024,43 @@ type SubscriptionCatalogOption struct {
 // SubscriptionCatalogOptionCurrency defines model for SubscriptionCatalogOption.Currency.
 type SubscriptionCatalogOptionCurrency string
 
+// SubscriptionContract defines model for SubscriptionContract.
+type SubscriptionContract struct {
+	AmountCents        int64                        `json:"amount_cents"`
+	AutoRenew          bool                         `json:"auto_renew"`
+	Currency           SubscriptionContractCurrency `json:"currency"`
+	CurrentPeriodEnd   time.Time                    `json:"current_period_end"`
+	CurrentPeriodId    openapi_types.UUID           `json:"current_period_id"`
+	CurrentPeriodStart time.Time                    `json:"current_period_start"`
+	Id                 openapi_types.UUID           `json:"id"`
+	IntervalMonths     int32                        `json:"interval_months"`
+	NextRenewalAt      *time.Time                   `json:"next_renewal_at"`
+	PriceId            openapi_types.UUID           `json:"price_id"`
+}
+
+// SubscriptionContractCurrency defines model for SubscriptionContract.Currency.
+type SubscriptionContractCurrency string
+
+// SubscriptionLifecycleStatus defines model for SubscriptionLifecycleStatus.
+type SubscriptionLifecycleStatus string
+
+// SubscriptionOverview defines model for SubscriptionOverview.
+type SubscriptionOverview struct {
+	BillingMode  SubscriptionOverviewBillingMode `json:"billing_mode"`
+	CanCancel    bool                            `json:"can_cancel"`
+	CanResume    bool                            `json:"can_resume"`
+	CanSubscribe bool                            `json:"can_subscribe"`
+	Status       SubscriptionLifecycleStatus     `json:"status"`
+	Subscription *SubscriptionContract           `json:"subscription"`
+
+	// TimeZone Fuso IANA do estabelecimento.
+	TimeZone string              `json:"time_zone"`
+	Trial    *EstablishmentTrial `json:"trial"`
+}
+
+// SubscriptionOverviewBillingMode defines model for SubscriptionOverview.BillingMode.
+type SubscriptionOverviewBillingMode string
+
 // SubscriptionPurchase defines model for SubscriptionPurchase.
 type SubscriptionPurchase struct {
 	AmountCents    int64                        `json:"amount_cents"`
@@ -3031,6 +3131,9 @@ type ServerInterface interface {
 	// PutServiceStatus Define o estado ativo do serviço de forma idempotente
 	// (PUT /services/{service_id}/status)
 	PutServiceStatus(c *gin.Context, serviceId openapi_types.UUID)
+	// GetSubscription Consulta o trial e a situação da assinatura do estabelecimento
+	// (GET /subscription)
+	GetSubscription(c *gin.Context)
 	// GetSubscriptionPlans Consulta as opções vigentes de assinatura
 	// (GET /subscription-plans)
 	GetSubscriptionPlans(c *gin.Context)
@@ -4941,6 +5044,19 @@ func (siw *ServerInterfaceWrapper) PutServiceStatus(c *gin.Context) {
 	siw.Handler.PutServiceStatus(c, serviceId)
 }
 
+// GetSubscription operation middleware
+func (siw *ServerInterfaceWrapper) GetSubscription(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetSubscription(c)
+}
+
 // GetSubscriptionPlans operation middleware
 func (siw *ServerInterfaceWrapper) GetSubscriptionPlans(c *gin.Context) {
 
@@ -5175,6 +5291,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/services/:service_id", wrapper.PatchService)
 	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
+	router.GET(options.BaseURL+"/subscription", wrapper.GetSubscription)
 	router.GET(options.BaseURL+"/subscription-plans", wrapper.GetSubscriptionPlans)
 	router.POST(options.BaseURL+"/subscriptions", wrapper.PostSubscription)
 	router.POST(options.BaseURL+"/walk-ins", wrapper.PostWalkIn)

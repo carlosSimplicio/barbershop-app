@@ -173,6 +173,7 @@ func run() error {
 		subscriptionBilling = subscriptions.NewMockGateway(configuration.SubscriptionMockRenewalScenario, logger)
 	}
 	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, time.Now)
+	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, subscriptionBilling != nil, time.Now)
 	logger.Info("subscription_billing_configured", "provider", configuration.SubscriptionBillingProvider)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
@@ -189,7 +190,7 @@ func run() error {
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
-		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout),
+		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout, subscriptionStatus),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

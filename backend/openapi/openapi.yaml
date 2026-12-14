@@ -2248,6 +2248,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /subscription:
+    get:
+      operationId: getSubscription
+      summary: Consulta o trial e a situação da assinatura do estabelecimento
+      description: Exclusivo do proprietário, inclusive com acesso expirado.
+      tags: [subscriptions]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Situação comercial e ações disponíveis
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionOverview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /subscriptions:
     post:
       operationId: postSubscription
@@ -3824,6 +3848,73 @@ components:
       in: header
       name: X-CSRF-Token
   schemas:
+    SubscriptionLifecycleStatus:
+      type: string
+      enum: [none, active, cancellation_scheduled, renewal_pending, declined, expired]
+    SubscriptionOverview:
+      type: object
+      additionalProperties: false
+      required: [status, billing_mode, time_zone, trial, subscription, can_subscribe, can_cancel, can_resume]
+      properties:
+        status:
+          $ref: "#/components/schemas/SubscriptionLifecycleStatus"
+        billing_mode:
+          type: string
+          enum: [simulated, disabled]
+        time_zone:
+          type: string
+          description: Fuso IANA do estabelecimento.
+        trial:
+          anyOf:
+            - $ref: "#/components/schemas/EstablishmentTrial"
+            - type: "null"
+        subscription:
+          anyOf:
+            - $ref: "#/components/schemas/SubscriptionContract"
+            - type: "null"
+        can_subscribe:
+          type: boolean
+        can_cancel:
+          type: boolean
+        can_resume:
+          type: boolean
+    SubscriptionContract:
+      type: object
+      additionalProperties: false
+      required: [id, current_period_id, price_id, interval_months, amount_cents, currency, current_period_start, current_period_end, next_renewal_at, auto_renew]
+      properties:
+        id:
+          type: string
+          format: uuid
+        current_period_id:
+          type: string
+          format: uuid
+        price_id:
+          type: string
+          format: uuid
+        interval_months:
+          type: integer
+          format: int32
+          minimum: 1
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        currency:
+          type: string
+          const: BRL
+        current_period_start:
+          type: string
+          format: date-time
+        current_period_end:
+          type: string
+          format: date-time
+        next_renewal_at:
+          type: [string, "null"]
+          format: date-time
+        auto_renew:
+          type: boolean
     SubscriptionPurchaseRequest:
       type: object
       additionalProperties: false

@@ -19,10 +19,11 @@ const maxBodyBytes = 4 * 1024
 type Handler struct {
 	catalog  *CatalogService
 	checkout *CheckoutService
+	status   *StatusService
 }
 
-func NewHandler(catalog *CatalogService, checkout *CheckoutService) *Handler {
-	return &Handler{catalog: catalog, checkout: checkout}
+func NewHandler(catalog *CatalogService, checkout *CheckoutService, status *StatusService) *Handler {
+	return &Handler{catalog: catalog, checkout: checkout, status: status}
 }
 
 func (handler *Handler) GetSubscriptionPlans(httpContext *gin.Context) {
@@ -86,6 +87,46 @@ func readSubscriptionFields(httpContext *gin.Context, fieldCount int) (map[strin
 		return nil, err
 	}
 	return httpserver.DecodeJSONObject(payload, fieldCount)
+}
+
+func (handler *Handler) GetSubscription(httpContext *gin.Context) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	overview, err := handler.status.read(httpContext.Request.Context(), principal)
+	if err != nil {
+		writeSubscriptionError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, overviewResponse(overview))
+}
+
+func overviewResponse(overview subscriptionOverview) api.SubscriptionOverview {
+	response := api.SubscriptionOverview{
+		Status: api.SubscriptionLifecycleStatus(overview.status), TimeZone: overview.snapshot.timeZone,
+		BillingMode: api.Disabled, CanSubscribe: overview.canSubscribe, CanCancel: overview.canCancel, CanResume: overview.canResume,
+	}
+	if overview.billingAvailable {
+		response.BillingMode = api.Simulated
+	}
+	if trial := overview.snapshot.trial; trial != nil {
+		status := api.TrialStatusExpired
+		if overview.trialActive {
+			status = api.TrialStatusActive
+		}
+		response.Trial = &api.EstablishmentTrial{Status: status, StartsAt: trial.startsAt, EndsAt: trial.endsAt}
+	}
+	if contract := overview.snapshot.contract; contract != nil {
+		response.Subscription = &api.SubscriptionContract{
+			Id: contract.id, PriceId: contract.priceID, CurrentPeriodId: contract.periodID,
+			AmountCents: contract.amountCents, Currency: api.SubscriptionContractCurrency(contract.currency), IntervalMonths: contract.intervalMonths,
+			CurrentPeriodStart: contract.period.startsAt, CurrentPeriodEnd: contract.period.endsAt,
+			AutoRenew: contract.autoRenew, NextRenewalAt: contract.nextRenewalAt,
+		}
+	}
+	return response
 }
 
 func writeSubscriptionError(httpContext *gin.Context, err error) {
