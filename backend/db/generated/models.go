@@ -340,6 +340,68 @@ type ServiceRecordCorrection struct {
 	NewCommissionAmountCents      int32              `json:"new_commission_amount_cents"`
 }
 
+type Subscription struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	PriceID         pgtype.UUID        `json:"price_id"`
+	IntervalMonths  int32              `json:"interval_months"`
+	AmountCents     int64              `json:"amount_cents"`
+	Currency        string             `json:"currency"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	AutoRenew       bool               `json:"auto_renew"`
+	NextAttemptAt   pgtype.Timestamptz `json:"next_attempt_at"`
+	ClosedAt        pgtype.Timestamptz `json:"closed_at"`
+	CloseReason     pgtype.Text        `json:"close_reason"`
+}
+
+type SubscriptionAutoRenewalChange struct {
+	ID              pgtype.UUID        `json:"id"`
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	PeriodID        pgtype.UUID        `json:"period_id"`
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	AutoRenew       bool               `json:"auto_renew"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+}
+
+type SubscriptionChargeAttempt struct {
+	OperationID     pgtype.UUID        `json:"operation_id"`
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AttemptNumber   int32              `json:"attempt_number"`
+	Decision        string             `json:"decision"`
+	DecidedAt       pgtype.Timestamptz `json:"decided_at"`
+}
+
+type SubscriptionItem struct {
+	ID              pgtype.UUID `json:"id"`
+	SubscriptionID  pgtype.UUID `json:"subscription_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+	EntitlementCode string      `json:"entitlement_code"`
+	AmountCents     int64       `json:"amount_cents"`
+	Currency        string      `json:"currency"`
+}
+
+type SubscriptionOperation struct {
+	ID               pgtype.UUID        `json:"id"`
+	SubscriptionID   pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID  pgtype.UUID        `json:"establishment_id"`
+	Kind             string             `json:"kind"`
+	PreviousPeriodID pgtype.UUID        `json:"previous_period_id"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type SubscriptionPeriod struct {
+	ID              pgtype.UUID        `json:"id"`
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	OperationID     pgtype.UUID        `json:"operation_id"`
+	StartsAt        pgtype.Timestamptz `json:"starts_at"`
+	EndsAt          pgtype.Timestamptz `json:"ends_at"`
+}
+
 type SubscriptionPlan struct {
 	ID   pgtype.UUID `json:"id"`
 	Code string      `json:"code"`

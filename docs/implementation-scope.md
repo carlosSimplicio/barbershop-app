@@ -194,7 +194,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar persistência para revisões de reagendamento público, com versão da reserva, autoria do cliente e termos anteriores e novos.
 - [x] Persistir o histórico das transições de `scheduled` para `canceled` usadas pelo fluxo de bloqueios.
 - [x] Criar persistência para atendimentos, receitas, comissões, despesas, categorias e auditoria financeira.
-- [ ] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
+- [x] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
 - [ ] Usar tipos monetários exatos e nunca ponto flutuante binário para valores financeiros.
 - [ ] Persistir instantes de forma inequívoca e aplicar o fuso IANA do estabelecimento nas regras locais.
 - [ ] Usar transações e proteção contra concorrência em toda operação com invariantes de múltiplas escritas.
@@ -536,8 +536,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Serializar reenvio e consumo da confirmação na ordem proprietário → token, com regressão concorrente em PostgreSQL real.
 - [x] Persistir uso do trial independentemente da assinatura atual para impedir reutilização.
 - [x] Modelar e consultar catálogo com planos, opções de período e versões de preço vigentes, sem assumir plano único no schema ou domínio.
-- [ ] Preservar versão, preço e termos contratados no histórico da assinatura.
-- [ ] Preparar adicionais como itens independentes com preço e direitos próprios, sem implementar adicional real no MVP.
+- [x] Preservar versão, preço e termos contratados na persistência do histórico da assinatura.
+- [x] Preparar adicionais como itens independentes com preço e direitos próprios, sem implementar adicional real no MVP.
 - [x] Centralizar a decisão de escrita durante o trial, sem condicionar endpoints diretamente às datas do benefício.
 - [ ] Estender a resolução de direitos aos planos, períodos e adicionais futuros sem condicionais espalhadas por nome de plano.
 - [x] Criar interface de gateway de cobrança desacoplada.
