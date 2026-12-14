@@ -18,6 +18,8 @@ import SubscriptionPage from "./page";
 
 type Overview = components["schemas"]["SubscriptionOverview"];
 type Catalog = components["schemas"]["SubscriptionCatalog"];
+type Option = Catalog["options"][number];
+type Purchase = components["schemas"]["SubscriptionPurchase"];
 
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -85,17 +87,22 @@ const pendingOverview: Overview = {
 };
 
 function mockRequests(
-  override?: (path: string) => Response | Promise<Response> | undefined,
+  override?: (
+    path: string,
+    options?: RequestInit,
+  ) => Response | Promise<Response> | undefined,
 ) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const path = String(input);
-    const changed = override?.(path);
-    if (changed) return changed;
-    if (path === "/api/v1/auth/me") return Response.json(owner);
-    if (path === "/api/v1/subscription") return Response.json(overview);
-    if (path === "/api/v1/subscription-plans") return Response.json(catalog);
-    throw new Error(`Unexpected request: ${path}`);
-  });
+  return vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, options) => {
+      const path = String(input);
+      const changed = override?.(path, options);
+      if (changed) return changed;
+      if (path === "/api/v1/auth/me") return Response.json(owner);
+      if (path === "/api/v1/subscription") return Response.json(overview);
+      if (path === "/api/v1/subscription-plans") return Response.json(catalog);
+      throw new Error(`Unexpected request: ${path}`);
+    });
 }
 
 function renderPage() {
@@ -107,8 +114,289 @@ function renderPage() {
 }
 
 afterEach(() => {
+  document.cookie = "__Secure-barbershop_csrf=; Max-Age=0; Secure; Path=/";
   vi.restoreAllMocks();
   replace.mockReset();
+});
+
+function paidOverview(option: Option = monthly): Overview {
+  return {
+    ...pendingOverview,
+    status: "active",
+    can_write: true,
+    subscription: {
+      ...pendingOverview.subscription!,
+      ...option,
+      next_renewal_at: pendingOverview.subscription!.current_period_end,
+    },
+  };
+}
+
+function confirmedPurchase(option: Option): Purchase {
+  const subscription = paidOverview(option).subscription!;
+  return {
+    subscription_id: subscription.id,
+    period_id: subscription.current_period_id,
+    starts_at: subscription.current_period_start,
+    ends_at: subscription.current_period_end,
+    price_id: option.price_id,
+    amount_cents: option.amount_cents,
+    interval_months: option.interval_months,
+    currency: option.currency,
+  };
+}
+
+test.each([monthly, annual])(
+  "confirms the chosen subscription for $interval_months months with CSRF",
+  async (option) => {
+    document.cookie = "__Secure-barbershop_csrf=fixture-csrf; Secure; Path=/";
+    let subscribed = false;
+    const requests = mockRequests((path, options) => {
+      if (path === "/api/v1/subscriptions" && options?.method === "POST") {
+        expect(new Headers(options.headers).get("X-CSRF-Token")).toBe(
+          "fixture-csrf",
+        );
+        const payload = JSON.parse(String(options.body));
+        expect(payload).toEqual({
+          price_id: option.price_id,
+          operation_key: expect.any(String),
+        });
+        subscribed = true;
+        return Response.json(confirmedPurchase(option), { status: 201 });
+      }
+      if (path === "/api/v1/subscription" && subscribed)
+        return Response.json(paidOverview(option));
+    });
+    renderPage();
+    const annualChoice = await screen.findByRole("button", { name: "Anual" });
+    if (option === annual) fireEvent.click(annualChoice);
+    const button = screen.getByRole("button", { name: "Assinar" });
+    button.focus();
+    fireEvent.click(button);
+    const modal = screen.getByRole("dialog", { name: "Confirmar assinatura" });
+    expect(
+      within(modal).getByText(new RegExp(`${option.amount_cents / 100},00`)),
+    ).toBeVisible();
+    expect(within(modal).getByText(/renovação automática/i)).toBeVisible();
+    expect(within(modal).getByText(/cobrança simulada/i)).toBeVisible();
+    const confirm = within(modal).getByRole("button", { name: "Confirmar" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(
+      await screen.findByRole("heading", { name: "Assinatura ativa" }),
+    ).toBeVisible();
+    expect(screen.getByText("Assinatura confirmada")).toBeVisible();
+    expect(
+      requests.mock.calls.filter(([path]) => path === "/api/v1/subscriptions"),
+    ).toHaveLength(1);
+  },
+);
+
+test("retains the operation key when reattempting a purchase after a lost response", async () => {
+  const keys: string[] = [];
+  mockRequests((path, options) => {
+    if (path === "/api/v1/subscription") {
+      if (keys.length > 1) return Response.json(paidOverview());
+      return Response.json({
+        ...pendingOverview,
+        status: "declined",
+        can_subscribe: true,
+        can_cancel: false,
+      });
+    }
+    if (path === "/api/v1/subscriptions") {
+      keys.push(JSON.parse(String(options?.body)).operation_key);
+      if (keys.length === 1) return Promise.reject(new TypeError("offline"));
+      return Response.json(confirmedPurchase(monthly), { status: 201 });
+    }
+  });
+  renderPage();
+  const trigger = await screen.findByRole("button", { name: "Recontratar" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Confirmar",
+    }),
+  );
+  expect(
+    await screen.findByRole("alert", { name: "Não foi possível concluir" }),
+  ).toBeVisible();
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Voltar" }),
+  );
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Confirmar",
+    }),
+  );
+  expect(await screen.findByText("Assinatura confirmada")).toBeVisible();
+  expect(keys).toEqual([expect.any(String), keys[0]]);
+});
+
+test("applies the confirmed cancellation and resumption without another GET", async () => {
+  const changes: boolean[] = [];
+  const state = paidOverview();
+  const requests = mockRequests((path, options) => {
+    if (path === "/api/v1/subscription") return Response.json(state);
+    if (path.endsWith("/auto-renewal")) {
+      expect(path).toBe(
+        "/api/v1/subscriptions/" + state.subscription!.id + "/auto-renewal",
+      );
+      expect(options?.method).toBe("PUT");
+      const body = JSON.parse(String(options?.body));
+      expect(body.expected_period_id).toBe(
+        state.subscription!.current_period_id,
+      );
+      changes.push(body.auto_renew);
+      if (body.auto_renew) return Response.json(state);
+      return Response.json({
+        ...state,
+        status: "cancellation_scheduled",
+        can_cancel: false,
+        can_resume: true,
+        subscription: {
+          ...state.subscription!,
+          auto_renew: false,
+          next_renewal_at: null,
+        },
+      });
+    }
+  });
+  renderPage();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancelar renovação" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Cancelar renovação" });
+  expect(within(dialog).getByText(/25\/12\/2026/)).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+  expect(
+    await screen.findByRole("heading", { name: "Cancelamento programado" }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Retomar renovação" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Retomar renovação" })).getByRole(
+      "button",
+      { name: "Confirmar" },
+    ),
+  );
+  expect(
+    await screen.findByRole("heading", { name: "Assinatura ativa" }),
+  ).toBeVisible();
+  expect(changes).toEqual([false, true]);
+  expect(
+    requests.mock.calls.filter(([path]) => path === "/api/v1/subscription"),
+  ).toHaveLength(1);
+});
+
+test("requests explicit confirmation of a newly published price for the selected interval", async () => {
+  const replacement = {
+    ...annual,
+    price_id: owner.user_id,
+    amount_cents: 21000,
+  };
+  let obsolete = false;
+  const requests = mockRequests((path) => {
+    if (path === "/api/v1/subscription-plans" && obsolete)
+      return Response.json({ options: [monthly, replacement] });
+    if (path === "/api/v1/subscriptions") {
+      obsolete = true;
+      return Response.json(
+        {
+          code: "subscription_price_changed",
+          message: "Preço atualizado",
+          request_id: "fixture",
+        },
+        { status: 409 },
+      );
+    }
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Anual" }));
+  fireEvent.click(screen.getByRole("button", { name: "Assinar" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Confirmar",
+    }),
+  );
+  expect(await screen.findByText("Preço atualizado")).toBeVisible();
+  expect(await screen.findByText(/R\$\s*210,00/)).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(
+    requests.mock.calls.filter(([path]) => path === "/api/v1/subscriptions"),
+  ).toHaveLength(1);
+});
+
+test("keeps the original default option when the updated catalog adds another plan first", async () => {
+  const updated = { ...monthly, price_id: owner.user_id, amount_cents: 2500 };
+  const newPlan = {
+    ...monthly,
+    plan_id: owner.establishment_id,
+    plan_name: "Outro plano",
+    price_id: annual.plan_id,
+    amount_cents: 1000,
+  };
+  let refresh = false;
+  mockRequests((path) => {
+    if (path === "/api/v1/subscription-plans" && refresh)
+      return Response.json({ options: [newPlan, updated, annual] });
+    if (path === "/api/v1/subscriptions") {
+      refresh = true;
+      return Response.json(
+        {
+          code: "subscription_price_changed",
+          message: "Preço atualizado",
+          request_id: "fixture",
+        },
+        { status: 409 },
+      );
+    }
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Assinar" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Confirmar",
+    }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Plano completo • Mensal" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText(/R\$\s*25,00/)).toBeVisible();
+});
+
+test("records resumption without promising a renewal date while billing is disabled", async () => {
+  const state = { ...paidOverview(), billing_mode: "disabled" } as const;
+  mockRequests((path) => {
+    if (path === "/api/v1/subscription")
+      return Response.json({
+        ...state,
+        status: "cancellation_scheduled",
+        can_cancel: false,
+        can_resume: true,
+        subscription: {
+          ...state.subscription!,
+          auto_renew: false,
+          next_renewal_at: null,
+        },
+      });
+    if (path.endsWith("/auto-renewal")) return Response.json(state);
+  });
+  renderPage();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retomar renovação" }),
+  );
+  const modal = within(screen.getByRole("dialog"));
+  expect(modal.getByText(/cobrança está indisponível/i)).toBeVisible();
+  expect(modal.queryByText(/renovação está prevista/i)).not.toBeInTheDocument();
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  expect(
+    await screen.findByText(
+      "A retomada foi registrada. A cobrança está indisponível.",
+    ),
+  ).toBeVisible();
 });
 
 test("shows the owner the trial in the establishment time zone and lets them compare periods", async () => {

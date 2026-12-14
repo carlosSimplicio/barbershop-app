@@ -6,6 +6,7 @@ export type SubscriptionOption =
   components["schemas"]["SubscriptionCatalogOption"];
 export type SubscriptionOverview =
   components["schemas"]["SubscriptionOverview"];
+type SubscriptionPurchase = components["schemas"]["SubscriptionPurchase"];
 
 export const subscriptionStatusLabels: Record<
   SubscriptionOverview["status"],
@@ -27,6 +28,63 @@ export function readSubscriptionCatalog(signal: AbortSignal) {
   return apiFetch<SubscriptionCatalog>("/api/v1/subscription-plans", {
     signal,
   });
+}
+
+export function createSubscription(
+  priceId: string,
+  operationKey: string,
+  signal: AbortSignal,
+) {
+  const input: components["schemas"]["SubscriptionPurchaseRequest"] = {
+    price_id: priceId,
+    operation_key: operationKey,
+  };
+  return apiFetch<SubscriptionPurchase>("/api/v1/subscriptions", {
+    method: "POST",
+    csrf: true,
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateAutoRenewal(
+  subscriptionId: string,
+  periodId: string,
+  enabled: boolean,
+  signal: AbortSignal,
+) {
+  const input: components["schemas"]["SubscriptionAutoRenewalRequest"] = {
+    expected_period_id: periodId,
+    auto_renew: enabled,
+  };
+  return apiFetch<SubscriptionOverview>(
+    `/api/v1/subscriptions/${encodeURIComponent(subscriptionId)}/auto-renewal`,
+    {
+      method: "PUT",
+      csrf: true,
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function isConfirmedPurchase(
+  value: unknown,
+  option: SubscriptionOption,
+): value is SubscriptionPurchase {
+  return (
+    isRecord(value) &&
+    typeof value.subscription_id === "string" &&
+    typeof value.period_id === "string" &&
+    isPrice(value) &&
+    value.price_id === option.price_id &&
+    value.amount_cents === option.amount_cents &&
+    value.interval_months === option.interval_months &&
+    isTime(value.starts_at) &&
+    isTime(value.ends_at)
+  );
 }
 
 export function isSubscriptionOverview(

@@ -40,3 +40,9 @@
 .option strong {
   font-size: var(--font-size-lg);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

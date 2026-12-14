@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuthSession } from "@/components/session/auth-provider/auth-provider";
 import { OwnerPanelPage } from "@/components/session/owner-panel-shell/owner-panel-page";
@@ -16,13 +16,24 @@ import {
   type SubscriptionOption,
   type SubscriptionOverview,
 } from "@/lib/subscriptions/subscription-api";
+import {
+  intervalDescription,
+  intervalLabel,
+  subscriptionDateTime,
+} from "@/lib/subscriptions/subscription-display";
 
+import { SubscriptionActions } from "./subscription-actions";
 import styles from "./subscription-workspace.module.css";
 
 type Read<T> =
   | { status: "loading" | "error" | "unauthorized" }
   | { status: "ready"; data: T };
 type Catalog = { options: SubscriptionOption[] };
+type Notice = {
+  title: string;
+  description: string;
+  variant: "success" | "warning";
+};
 
 export function SubscriptionWorkspace() {
   const { state } = useAuthSession();
@@ -39,7 +50,9 @@ function SubscriptionContent() {
   });
   const [catalog, setCatalog] = useState<Read<Catalog>>({ status: "loading" });
   const [reload, setReload] = useState(0);
-  const [selectedPrice, setSelectedPrice] = useState<string | null>(null);
+  const [selectedOption, setSelectedOption] = useState<SubscriptionOption>();
+  const [notice, setNotice] = useState<Notice>();
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,15 +83,25 @@ function SubscriptionContent() {
 
   const options = catalog.status === "ready" ? catalog.data.options : [];
   const selected =
-    options.find((option) => option.price_id === selectedPrice) ?? options[0];
+    options.find(
+      (option) =>
+        option.plan_id === selectedOption?.plan_id &&
+        option.interval_months === selectedOption?.interval_months,
+    ) ?? options[0];
   const multiplePlans =
     new Set(options.map((option) => option.plan_id)).size > 1;
 
   return (
     <OwnerPanelPage
       title="Assinatura"
+      titleRef={titleRef}
       description="Consulte o acesso e os preços do seu estabelecimento."
     >
+      {notice && (
+        <Feedback title={notice.title} variant={notice.variant}>
+          {notice.description}
+        </Feedback>
+      )}
       {overview.status === "loading" && (
         <p role="status">Consultando assinatura…</p>
       )}
@@ -128,7 +151,11 @@ function SubscriptionContent() {
                   <SegmentedControl
                     label="Periodicidade"
                     value={selected.price_id}
-                    onChange={setSelectedPrice}
+                    onChange={(priceId) =>
+                      setSelectedOption(
+                        options.find((option) => option.price_id === priceId),
+                      )
+                    }
                     options={options.map((option) => ({
                       value: option.price_id,
                       label: multiplePlans
@@ -147,6 +174,57 @@ function SubscriptionContent() {
               )}
             </section>
           )}
+          <SubscriptionActions
+            overview={overview.data}
+            option={selected}
+            fallbackFocusRef={titleRef}
+            onPurchased={() => {
+              setNotice({
+                title: "Assinatura confirmada",
+                description: "A contratação foi aprovada.",
+                variant: "success",
+              });
+              retry();
+            }}
+            onChanged={(data, enabled) => {
+              setOverview({ status: "ready", data });
+              setNotice(
+                enabled
+                  ? {
+                      title: "Renovação retomada",
+                      description:
+                        data.billing_mode === "simulated"
+                          ? "A assinatura voltará a renovar automaticamente."
+                          : "A retomada foi registrada. A cobrança está indisponível.",
+                      variant: "success",
+                    }
+                  : {
+                      title: "Renovação cancelada",
+                      description: "O cancelamento preserva o período já pago.",
+                      variant: "success",
+                    },
+              );
+            }}
+            onRefresh={(reason, option) => {
+              if (option) setSelectedOption(option);
+              setNotice(
+                reason === "price"
+                  ? {
+                      title: "Preço atualizado",
+                      description:
+                        "Confira e confirme o novo valor antes de contratar.",
+                      variant: "warning",
+                    }
+                  : {
+                      title: "Situação atualizada",
+                      description:
+                        "Confira a situação da assinatura antes de tentar novamente.",
+                      variant: "warning",
+                    },
+              );
+              retry();
+            }}
+          />
         </>
       )}
     </OwnerPanelPage>
@@ -155,11 +233,7 @@ function SubscriptionContent() {
 
 function SubscriptionStatus({ overview }: { overview: SubscriptionOverview }) {
   const { subscription, trial, time_zone: zone } = overview;
-  const dateTime = new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: zone,
-  });
+  const dateTime = subscriptionDateTime(zone);
   const renewal = subscription?.next_renewal_at;
   return (
     <section className={styles.panel} aria-labelledby="subscription-status">
@@ -252,16 +326,4 @@ async function settleRead<T>(
   } catch {
     if (!signal.aborted) set({ status: "error" });
   }
-}
-
-function intervalLabel(months: number): string {
-  if (months === 1) return "Mensal";
-  if (months === 12) return "Anual";
-  return `${months} meses`;
-}
-
-function intervalDescription(months: number): string {
-  if (months === 1) return "por mês";
-  if (months === 12) return "por ano";
-  return `a cada ${months} meses`;
 }
