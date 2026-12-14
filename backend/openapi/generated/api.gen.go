@@ -2004,6 +2004,13 @@ type ServiceStatusRequest struct {
 	Active bool `json:"active"`
 }
 
+// SubscriptionAutoRenewalRequest defines model for SubscriptionAutoRenewalRequest.
+type SubscriptionAutoRenewalRequest struct {
+	// AutoRenew True retoma a renovação, false cancela as próximas tentativas.
+	AutoRenew        bool               `json:"auto_renew"`
+	ExpectedPeriodId openapi_types.UUID `json:"expected_period_id"`
+}
+
 // SubscriptionCatalog defines model for SubscriptionCatalog.
 type SubscriptionCatalog struct {
 	Options []SubscriptionCatalogOption `json:"options"`
@@ -2509,6 +2516,9 @@ type PutServiceStatusJSONRequestBody = ServiceStatusRequest
 
 // PostSubscriptionJSONRequestBody defines body for PostSubscription for application/json ContentType.
 type PostSubscriptionJSONRequestBody = SubscriptionPurchaseRequest
+
+// PutSubscriptionAutoRenewalJSONRequestBody defines body for PutSubscriptionAutoRenewal for application/json ContentType.
+type PutSubscriptionAutoRenewalJSONRequestBody = SubscriptionAutoRenewalRequest
 
 // PostWalkInJSONRequestBody defines body for PostWalkIn for application/json ContentType.
 type PostWalkInJSONRequestBody = WalkInInput
@@ -3140,6 +3150,9 @@ type ServerInterface interface {
 	// PostSubscription Contrata uma opção de assinatura com cobrança simulada
 	// (POST /subscriptions)
 	PostSubscription(c *gin.Context)
+	// PutSubscriptionAutoRenewal Cancela ou retoma a renovação automática
+	// (PUT /subscriptions/{subscription_id}/auto-renewal)
+	PutSubscriptionAutoRenewal(c *gin.Context, subscriptionId openapi_types.UUID)
 	// PostWalkIn Registra um atendimento sem agendamento com receita e comissão
 	// (POST /walk-ins)
 	PostWalkIn(c *gin.Context)
@@ -5083,6 +5096,31 @@ func (siw *ServerInterfaceWrapper) PostSubscription(c *gin.Context) {
 	siw.Handler.PostSubscription(c)
 }
 
+// PutSubscriptionAutoRenewal operation middleware
+func (siw *ServerInterfaceWrapper) PutSubscriptionAutoRenewal(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscription_id" -------------
+	var subscriptionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscription_id", c.Param("subscription_id"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter subscription_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PutSubscriptionAutoRenewal(c, subscriptionId)
+}
+
 // PostWalkIn operation middleware
 func (siw *ServerInterfaceWrapper) PostWalkIn(c *gin.Context) {
 
@@ -5294,6 +5332,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/subscription", wrapper.GetSubscription)
 	router.GET(options.BaseURL+"/subscription-plans", wrapper.GetSubscriptionPlans)
 	router.POST(options.BaseURL+"/subscriptions", wrapper.PostSubscription)
+	router.PUT(options.BaseURL+"/subscriptions/:subscription_id/auto-renewal", wrapper.PutSubscriptionAutoRenewal)
 	router.POST(options.BaseURL+"/walk-ins", wrapper.PostWalkIn)
 	router.POST(options.BaseURL+"/walk-ins/:walk_in_id/correction", wrapper.PostWalkInCorrection)
 	router.GET(options.BaseURL+"/walk-ins/:walk_in_id/history", wrapper.GetWalkInHistory)

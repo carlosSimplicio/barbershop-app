@@ -103,6 +103,30 @@ func (handler *Handler) GetSubscription(httpContext *gin.Context) {
 	httpContext.JSON(http.StatusOK, overviewResponse(overview))
 }
 
+func (handler *Handler) PutSubscriptionAutoRenewal(httpContext *gin.Context, subscriptionID uuid.UUID) {
+	httpContext.Header("Cache-Control", "no-store")
+	principal, ok := auth.RequirePrincipal(httpContext)
+	if !ok {
+		return
+	}
+	fields, err := readSubscriptionFields(httpContext, 2)
+	var enabled *bool
+	var periodID uuid.UUID
+	if err != nil || json.Unmarshal(fields["auto_renew"], &enabled) != nil || enabled == nil ||
+		json.Unmarshal(fields["expected_period_id"], &periodID) != nil || periodID == uuid.Nil || subscriptionID == uuid.Nil {
+		writeError(httpContext, http.StatusBadRequest, "validation_failed", "Informe o período da assinatura e o estado da renovação.")
+		return
+	}
+	overview, err := handler.status.changeAutoRenewal(httpContext.Request.Context(), principal, renewalChange{
+		subscriptionID: subscriptionID, periodID: periodID, enabled: *enabled,
+	})
+	if err != nil {
+		writeSubscriptionError(httpContext, err)
+		return
+	}
+	httpContext.JSON(http.StatusOK, overviewResponse(overview))
+}
+
 func overviewResponse(overview subscriptionOverview) api.SubscriptionOverview {
 	response := api.SubscriptionOverview{
 		Status: api.SubscriptionLifecycleStatus(overview.status), TimeZone: overview.snapshot.timeZone,
@@ -137,6 +161,10 @@ func writeSubscriptionError(httpContext *gin.Context, err error) {
 		writeError(httpContext, http.StatusConflict, "subscription_price_changed", "Essa opção mudou. Consulte os planos e confirme o preço vigente.")
 	case errors.Is(err, errSubscriptionInProgress):
 		writeError(httpContext, http.StatusConflict, "subscription_in_progress", "Já existe uma assinatura em curso.")
+	case errors.Is(err, errSubscriptionNotFound):
+		writeError(httpContext, http.StatusNotFound, "subscription_not_found", "Assinatura não encontrada.")
+	case errors.Is(err, errSubscriptionStateChanged):
+		writeError(httpContext, http.StatusConflict, "subscription_state_changed", "A situação da assinatura mudou. Atualize a consulta para continuar.")
 	case errors.Is(err, errIdempotencyConflict):
 		writeError(httpContext, http.StatusConflict, "idempotency_conflict", "Essa tentativa já foi usada para outra opção.")
 	case errors.Is(err, errBillingUnavailable):

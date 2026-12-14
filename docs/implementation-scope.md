@@ -544,8 +544,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Implementar gateway mockado, explicitamente configurado e identificado em logs, sem dados ou dinheiro reais.
 - [x] Permitir contratação mockada mensal de `BRL 20,00` e anual de `BRL 200,00` pela API, aprovada imediatamente e de forma idempotente.
 - [ ] Processar renovação automática e idempotente, retentar falha técnica e iniciar novo período na reativação após expiração.
-- [ ] Permitir cancelamento ao fim do período, mantendo acesso até `current_period_end`.
-- [ ] Não produzir reembolso automático nem apagar dados no cancelamento.
+- [x] Permitir pela API o cancelamento da renovação sem alterar `current_period_end`, inclusive com renovação pendente, e retomar antes do vencimento.
+- [x] Preservar dados no cancelamento e manter a cobrança simulada sem reembolso automático.
 - [ ] Com trial ou assinatura expirados, preservar dados, congelar agendamentos e colocar o painel em leitura.
 - [ ] Na reativação, restaurar direitos sem alterar automaticamente estados ou registros preservados.
 - [ ] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.

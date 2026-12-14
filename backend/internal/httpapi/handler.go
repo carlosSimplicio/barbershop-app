@@ -202,6 +202,10 @@ func (handler *Handler) GetSubscription(httpContext *gin.Context) {
 	handler.subscriptions.GetSubscription(httpContext)
 }
 
+func (handler *Handler) PutSubscriptionAutoRenewal(httpContext *gin.Context, subscriptionID uuid.UUID) {
+	handler.subscriptions.PutSubscriptionAutoRenewal(httpContext, subscriptionID)
+}
+
 func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters api.GetServiceRecordsParams) {
 	handler.finance.GetServiceRecords(httpContext, parameters)
 }

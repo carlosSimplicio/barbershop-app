@@ -2310,6 +2310,51 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /subscriptions/{subscription_id}/auto-renewal:
+    put:
+      operationId: putSubscriptionAutoRenewal
+      summary: Cancela ou retoma a renovação automática
+      description: Exclusivo do proprietário. A alteração usa o identificador do período consultado e preserva o fim do período pago. A retomada é permitida antes do vencimento.
+      tags: [subscriptions]
+      security:
+        - accessCookie: []
+          csrfCookie: []
+          csrfHeader: []
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscriptionAutoRenewalRequest"
+      responses:
+        "200":
+          description: Estado comercial confirmado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionOverview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /expenses:
     get:
       operationId: getExpenses
@@ -3848,6 +3893,17 @@ components:
       in: header
       name: X-CSRF-Token
   schemas:
+    SubscriptionAutoRenewalRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_period_id, auto_renew]
+      properties:
+        expected_period_id:
+          type: string
+          format: uuid
+        auto_renew:
+          type: boolean
+          description: True retoma a renovação, false cancela as próximas tentativas.
     SubscriptionLifecycleStatus:
       type: string
       enum: [none, active, cancellation_scheduled, renewal_pending, declined, expired]

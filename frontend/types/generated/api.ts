@@ -794,6 +794,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscriptions/{subscription_id}/auto-renewal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cancela ou retoma a renovação automática
+         * @description Exclusivo do proprietário. A alteração usa o identificador do período consultado e preserva o fim do período pago. A retomada é permitida antes do vencimento.
+         */
+        put: operations["putSubscriptionAutoRenewal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expenses": {
         parameters: {
             query?: never;
@@ -1349,6 +1369,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SubscriptionAutoRenewalRequest: {
+            /** Format: uuid */
+            expected_period_id: string;
+            /** @description True retoma a renovação, false cancela as próximas tentativas. */
+            auto_renew: boolean;
+        };
         /** @enum {string} */
         SubscriptionLifecycleStatus: "none" | "active" | "cancellation_scheduled" | "renewal_pending" | "declined" | "expired";
         SubscriptionOverview: {
@@ -4977,6 +5003,39 @@ export interface operations {
             409: components["responses"]["Conflict"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    putSubscriptionAutoRenewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionAutoRenewalRequest"];
+            };
+        };
+        responses: {
+            /** @description Estado comercial confirmado */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalServerError"];
         };
     };
     getExpenses: {

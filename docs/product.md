@@ -46,7 +46,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Pela API, o proprietário contrata a opção mensal ou anual com aprovação simulada imediata, inclusive com acesso expirado. A contratação grava o primeiro período com renovação automática habilitada e preserva os limites do trial. Se a oferta mudar, o proprietário deve confirmar o novo preço. A interface e o processamento das renovações chegam nas próximas entregas da fase.
 - A situação comercial pode ser consultada pelo proprietário mesmo sem acesso gravável. Ela apresenta o trial, o período pago e os termos contratados quando existirem, a próxima renovação prevista e as ações permitidas pelo estado atual.
 - A renovação automática será processada no vencimento pelo backend. Falhas técnicas terão retentativas. Se a confirmação acontecer após o fim do acesso, o novo período começará na reativação. Uma recusa definitiva exigirá nova contratação.
-- O proprietário pode cancelar a assinatura; o acesso permanece ativo até o fim do período já contratado e nenhuma nova renovação ocorre depois.
+- Pela API, o proprietário pode cancelar as próximas renovações, inclusive as tentativas pendentes após o vencimento, ou retomar a renovação antes do vencimento. O período já contratado conserva sua data final. Depois do vencimento com renovação cancelada, o proprietário pode fazer nova contratação.
 - O cancelamento não remove dados, não encerra o acesso imediatamente e não gera reembolso automático.
 - Quando trial ou assinatura expirar, preserve todos os dados e coloque o painel em modo somente leitura.
 - Com acesso expirado, permita autenticação, consulta dos dados e assinatura/renovação, mas bloqueie demais alterações.

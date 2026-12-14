@@ -47,12 +47,9 @@ func NewCheckoutService(store *PostgresStore, billing BillingGateway, now func()
 }
 
 func (service *CheckoutService) checkout(ctx context.Context, principal auth.Principal, input checkoutInput) (purchase, error) {
-	if principal.Role != "owner" {
-		return purchase{}, errForbidden
-	}
-	tenantID, err := uuid.Parse(principal.EstablishmentID)
+	tenantID, err := ownerTenantID(principal)
 	if err != nil {
-		return purchase{}, fmt.Errorf("parse authenticated establishment: %w", err)
+		return purchase{}, err
 	}
 	actorID, err := uuid.Parse(principal.UserID)
 	if err != nil {

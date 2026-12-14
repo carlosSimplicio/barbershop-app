@@ -2,7 +2,6 @@ package subscriptions
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"barbershop-app/backend/internal/auth"
@@ -64,12 +63,9 @@ func NewStatusService(store *PostgresStore, billingAvailable bool, now func() ti
 }
 
 func (service *StatusService) read(ctx context.Context, principal auth.Principal) (subscriptionOverview, error) {
-	if principal.Role != "owner" {
-		return subscriptionOverview{}, errForbidden
-	}
-	tenantID, err := uuid.Parse(principal.EstablishmentID)
+	tenantID, err := ownerTenantID(principal)
 	if err != nil {
-		return subscriptionOverview{}, fmt.Errorf("parse authenticated establishment: %w", err)
+		return subscriptionOverview{}, err
 	}
 	snapshot, err := service.store.readStatus(ctx, tenantID)
 	if err != nil {

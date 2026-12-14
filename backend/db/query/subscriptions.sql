@@ -19,6 +19,16 @@ SELECT time_zone FROM establishments WHERE id = $1 FOR NO KEY UPDATE;
 -- name: LockOpenSubscription :one
 SELECT id, auto_renew FROM subscriptions WHERE establishment_id = $1 AND closed_at IS NULL FOR UPDATE;
 
+-- name: LockSubscriptionForRenewalChange :one
+SELECT auto_renew, closed_at FROM subscriptions WHERE id = $1 AND establishment_id = $2 FOR UPDATE;
+
+-- name: SetSubscriptionAutoRenewal :exec
+UPDATE subscriptions SET auto_renew = $3, next_attempt_at = $4 WHERE id = $1 AND establishment_id = $2;
+
+-- name: RecordSubscriptionAutoRenewalChange :exec
+INSERT INTO subscription_auto_renewal_changes (subscription_id, establishment_id, period_id, changed_by, auto_renew, changed_at)
+VALUES ($1, $2, $3, $4, $5, $6);
+
 -- name: GetLatestSubscriptionPeriod :one
 SELECT id, starts_at, ends_at
 FROM subscription_periods

@@ -337,3 +337,71 @@ func (q *Queries) LockSubscriptionEstablishment(ctx context.Context, id pgtype.U
 	err := row.Scan(&time_zone)
 	return time_zone, err
 }
+
+const lockSubscriptionForRenewalChange = `-- name: LockSubscriptionForRenewalChange :one
+SELECT auto_renew, closed_at FROM subscriptions WHERE id = $1 AND establishment_id = $2 FOR UPDATE
+`
+
+type LockSubscriptionForRenewalChangeParams struct {
+	ID              pgtype.UUID `json:"id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+type LockSubscriptionForRenewalChangeRow struct {
+	AutoRenew bool               `json:"auto_renew"`
+	ClosedAt  pgtype.Timestamptz `json:"closed_at"`
+}
+
+func (q *Queries) LockSubscriptionForRenewalChange(ctx context.Context, arg LockSubscriptionForRenewalChangeParams) (LockSubscriptionForRenewalChangeRow, error) {
+	row := q.db.QueryRow(ctx, lockSubscriptionForRenewalChange, arg.ID, arg.EstablishmentID)
+	var i LockSubscriptionForRenewalChangeRow
+	err := row.Scan(&i.AutoRenew, &i.ClosedAt)
+	return i, err
+}
+
+const recordSubscriptionAutoRenewalChange = `-- name: RecordSubscriptionAutoRenewalChange :exec
+INSERT INTO subscription_auto_renewal_changes (subscription_id, establishment_id, period_id, changed_by, auto_renew, changed_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type RecordSubscriptionAutoRenewalChangeParams struct {
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	PeriodID        pgtype.UUID        `json:"period_id"`
+	ChangedBy       pgtype.UUID        `json:"changed_by"`
+	AutoRenew       bool               `json:"auto_renew"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+}
+
+func (q *Queries) RecordSubscriptionAutoRenewalChange(ctx context.Context, arg RecordSubscriptionAutoRenewalChangeParams) error {
+	_, err := q.db.Exec(ctx, recordSubscriptionAutoRenewalChange,
+		arg.SubscriptionID,
+		arg.EstablishmentID,
+		arg.PeriodID,
+		arg.ChangedBy,
+		arg.AutoRenew,
+		arg.ChangedAt,
+	)
+	return err
+}
+
+const setSubscriptionAutoRenewal = `-- name: SetSubscriptionAutoRenewal :exec
+UPDATE subscriptions SET auto_renew = $3, next_attempt_at = $4 WHERE id = $1 AND establishment_id = $2
+`
+
+type SetSubscriptionAutoRenewalParams struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	AutoRenew       bool               `json:"auto_renew"`
+	NextAttemptAt   pgtype.Timestamptz `json:"next_attempt_at"`
+}
+
+func (q *Queries) SetSubscriptionAutoRenewal(ctx context.Context, arg SetSubscriptionAutoRenewalParams) error {
+	_, err := q.db.Exec(ctx, setSubscriptionAutoRenewal,
+		arg.ID,
+		arg.EstablishmentID,
+		arg.AutoRenew,
+		arg.NextAttemptAt,
+	)
+	return err
+}
