@@ -198,7 +198,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Usar tipos monetários exatos e nunca ponto flutuante binário para valores financeiros.
 - [ ] Persistir instantes de forma inequívoca e aplicar o fuso IANA do estabelecimento nas regras locais.
 - [ ] Usar transações e proteção contra concorrência em toda operação com invariantes de múltiplas escritas.
-- [ ] Criar seed idempotente e versionado para categorias padrão de despesas, plano inicial e preço mensal de `BRL 20,00`.
+- [x] Criar seeds idempotentes e versionados para categorias padrão de despesas e para o plano inicial com preços de `BRL 20,00` ao mês e `BRL 200,00` ao ano.
 
 ## 4. Frontend e experiência compartilhada
 
@@ -535,7 +535,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Iniciar um único trial de 14 dias após confirmação do e-mail, com acesso completo.
 - [x] Serializar reenvio e consumo da confirmação na ordem proprietário → token, com regressão concorrente em PostgreSQL real.
 - [x] Persistir uso do trial independentemente da assinatura atual para impedir reutilização.
-- [ ] Modelar catálogo com planos, opções de preço e período, sem assumir plano único no schema ou domínio.
+- [x] Modelar e consultar catálogo com planos, opções de período e versões de preço vigentes, sem assumir plano único no schema ou domínio.
 - [ ] Preservar versão, preço e termos contratados no histórico da assinatura.
 - [ ] Preparar adicionais como itens independentes com preço e direitos próprios, sem implementar adicional real no MVP.
 - [x] Centralizar a decisão de escrita durante o trial, sem condicionar endpoints diretamente às datas do benefício.

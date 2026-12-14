@@ -390,8 +390,8 @@
 - Persista a utilização do trial separadamente da assinatura atual; nunca derive elegibilidade apenas da ausência de uma assinatura ativa.
 - O MVP possui um plano comercial, mas não codifique a suposição de plano único em tabelas, regras ou contratos.
 - Separe o conceito de plano das opções de preço e período de cobrança, permitindo vários preços ou durações para o mesmo conjunto de funcionalidades.
-- Cadastre o preço mensal inicial como `BRL 20,00` no catálogo persistido ou em dados de inicialização versionados; não o espalhe como constante no código.
-- Crie plano e preço iniciais por migration/seed idempotente e versionado.
+- A migration `00038_subscription_catalog.sql` cria `subscription_plans`, `subscription_plan_options` e `subscription_plan_prices` e cadastra o plano completo com opções de 1 e 12 meses, por `BRL 20,00` e `BRL 200,00`. O seed é idempotente. Cada opção admite uma versão vigente e preserva as anteriores. Retirar uma opção de venda consiste em retirar sua versão vigente, preservando seu registro.
+- `GET /subscription-plans` exige sessão de proprietário, retorna `Cache-Control: no-store` e lista as opções com preço vigente, inclusive após a expiração do acesso. A resposta inclui o identificador do plano e da versão de preço, seu nome, moeda, valor em centavos e intervalo em meses. A consulta ordena por plano e intervalo.
 - Não implemente perfil ou painel de administrador da plataforma no MVP; mudanças de catálogo são alterações controladas de seed/migration.
 - Versione preços e preserve na assinatura a opção contratada, para que reajustes futuros não alterem silenciosamente contratos existentes.
 - Modele adicionais como itens opcionais da assinatura, com preço e direitos próprios, sem adicionar colunas específicas para cada produto futuro.

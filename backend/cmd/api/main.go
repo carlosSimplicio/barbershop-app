@@ -37,6 +37,7 @@ import (
 	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
+	"barbershop-app/backend/internal/subscriptions"
 
 	"github.com/gin-gonic/gin"
 )
@@ -164,6 +165,8 @@ func run() error {
 	expenseStore := expenses.NewPostgresStore(pool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, time.Now)
+	subscriptionCatalogStore := subscriptions.NewCatalogStore(pool)
+	subscriptionCatalog := subscriptions.NewCatalogService(subscriptionCatalogStore)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -179,6 +182,7 @@ func run() error {
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
+		subscriptions.NewHandler(subscriptionCatalog),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

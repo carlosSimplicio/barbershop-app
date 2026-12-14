@@ -47,6 +47,7 @@ import (
 	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
+	"barbershop-app/backend/internal/subscriptions"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -231,6 +232,8 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	expenseStore := expenses.NewPostgresStore(integrationPool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, availabilityClock)
+	subscriptionCatalogStore := subscriptions.NewCatalogStore(integrationPool)
+	subscriptionCatalog := subscriptions.NewCatalogService(subscriptionCatalogStore)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -246,6 +249,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
+		subscriptions.NewHandler(subscriptionCatalog),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

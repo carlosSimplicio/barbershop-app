@@ -39,7 +39,7 @@ O fluxo público permite escolher profissional, serviço, dia e horário. O pain
 - Cada proprietário e estabelecimento tem direito a um único trial. Cancelar, expirar, renovar ou recriar a assinatura não reinicia o benefício.
 - A confirmação válida cria o trial no intervalo exato de 14 períodos de 24 horas a partir do instante da confirmação; a confirmação, o consumo do token, o trial e a sessão são persistidos atomicamente.
 - O MVP oferece um único plano pago com todas as funcionalidades atuais.
-- O plano inicial custa R$ 20,00 por mês.
+- O plano inicial oferece as mesmas funcionalidades por R$ 20,00 ao mês ou R$ 200,00 ao ano. O proprietário já pode consultar as opções vigentes pela API, inclusive com acesso expirado.
 - O catálogo inicial é criado por seed versionado; não existe perfil ou painel de administrador da plataforma no MVP.
 - A arquitetura deve permitir futuramente múltiplos planos, diferentes períodos de cobrança, como mensal e semestral, e adicionais cobrados junto à assinatura, como uma ferramenta de IA.
 - O gateway real ainda não foi escolhido; a primeira versão usa cobrança mockada, sem movimentar dinheiro.

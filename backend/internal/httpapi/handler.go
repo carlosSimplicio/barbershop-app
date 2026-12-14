@@ -14,6 +14,7 @@ import (
 	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
+	"barbershop-app/backend/internal/subscriptions"
 	api "barbershop-app/backend/openapi/generated"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -34,9 +35,10 @@ type Handler struct {
 	expenses             *expenses.Handler
 	finance              *finance.Handler
 	professionals        *professionals.Handler
+	subscriptions        *subscriptions.Handler
 }
 
-func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler, financeHandler *finance.Handler, expensesHandler *expenses.Handler) *Handler {
+func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handler, onboardingHandler *onboarding.Handler, establishmentHandler *establishment.Handler, professionalsHandler *professionals.Handler, catalogHandler *catalog.Handler, professionalServicesHandler *offerings.Handler, professionalScheduleHandler *schedule.Handler, scheduleBlocksHandler *blocks.Handler, availabilityHandler *availability.Handler, appointmentsHandler *appointments.Handler, agendaHandler *appointments.AgendaHandler, financeHandler *finance.Handler, expensesHandler *expenses.Handler, subscriptionHandler *subscriptions.Handler) *Handler {
 	return &Handler{
 		health:               healthHandler,
 		authentication:       authenticationHandler,
@@ -52,6 +54,7 @@ func NewHandler(healthHandler *health.Handler, authenticationHandler *auth.Handl
 		agenda:               agendaHandler,
 		finance:              financeHandler,
 		expenses:             expensesHandler,
+		subscriptions:        subscriptionHandler,
 	}
 }
 
@@ -185,6 +188,10 @@ func (handler *Handler) GetWalkInHistory(httpContext *gin.Context, walkInID uuid
 
 func (handler *Handler) GetFinancialDashboard(httpContext *gin.Context) {
 	handler.finance.GetFinancialDashboard(httpContext)
+}
+
+func (handler *Handler) GetSubscriptionPlans(httpContext *gin.Context) {
+	handler.subscriptions.GetSubscriptionPlans(httpContext)
 }
 
 func (handler *Handler) GetServiceRecords(httpContext *gin.Context, parameters api.GetServiceRecordsParams) {

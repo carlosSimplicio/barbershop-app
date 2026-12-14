@@ -340,6 +340,27 @@ type ServiceRecordCorrection struct {
 	NewCommissionAmountCents      int32              `json:"new_commission_amount_cents"`
 }
 
+type SubscriptionPlan struct {
+	ID   pgtype.UUID `json:"id"`
+	Code string      `json:"code"`
+	Name string      `json:"name"`
+}
+
+type SubscriptionPlanOption struct {
+	ID             pgtype.UUID `json:"id"`
+	PlanID         pgtype.UUID `json:"plan_id"`
+	IntervalMonths int32       `json:"interval_months"`
+}
+
+type SubscriptionPlanPrice struct {
+	ID          pgtype.UUID `json:"id"`
+	OptionID    pgtype.UUID `json:"option_id"`
+	Version     int32       `json:"version"`
+	Currency    string      `json:"currency"`
+	AmountCents int64       `json:"amount_cents"`
+	Current     bool        `json:"current"`
+}
+
 type User struct {
 	ID                     pgtype.UUID        `json:"id"`
 	EstablishmentID        pgtype.UUID        `json:"establishment_id"`

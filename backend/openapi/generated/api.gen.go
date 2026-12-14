@@ -497,6 +497,21 @@ func (e ScheduleBlockImpactConflictCode) Valid() bool {
 	}
 }
 
+// Defines values for SubscriptionCatalogOptionCurrency.
+const (
+	BRL SubscriptionCatalogOptionCurrency = "BRL"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionCatalogOptionCurrency enum.
+func (e SubscriptionCatalogOptionCurrency) Valid() bool {
+	switch e {
+	case BRL:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TrialStatus.
 const (
 	Active  TrialStatus = "active"
@@ -1911,6 +1926,26 @@ type ServiceStatusRequest struct {
 	Active bool `json:"active"`
 }
 
+// SubscriptionCatalog defines model for SubscriptionCatalog.
+type SubscriptionCatalog struct {
+	Options []SubscriptionCatalogOption `json:"options"`
+}
+
+// SubscriptionCatalogOption defines model for SubscriptionCatalogOption.
+type SubscriptionCatalogOption struct {
+	AmountCents    int64                             `json:"amount_cents"`
+	Currency       SubscriptionCatalogOptionCurrency `json:"currency"`
+	IntervalMonths int32                             `json:"interval_months"`
+	PlanId         openapi_types.UUID                `json:"plan_id"`
+	PlanName       string                            `json:"plan_name"`
+
+	// PriceId Identificador da versão vigente do preço para esta opção.
+	PriceId openapi_types.UUID `json:"price_id"`
+}
+
+// SubscriptionCatalogOptionCurrency defines model for SubscriptionCatalogOption.Currency.
+type SubscriptionCatalogOptionCurrency string
+
 // TrialStatus defines model for TrialStatus.
 type TrialStatus string
 
@@ -2954,6 +2989,9 @@ type ServerInterface interface {
 	// PutServiceStatus Define o estado ativo do serviço de forma idempotente
 	// (PUT /services/{service_id}/status)
 	PutServiceStatus(c *gin.Context, serviceId openapi_types.UUID)
+	// GetSubscriptionPlans Consulta as opções vigentes de assinatura
+	// (GET /subscription-plans)
+	GetSubscriptionPlans(c *gin.Context)
 	// PostWalkIn Registra um atendimento sem agendamento com receita e comissão
 	// (POST /walk-ins)
 	PostWalkIn(c *gin.Context)
@@ -4858,6 +4896,19 @@ func (siw *ServerInterfaceWrapper) PutServiceStatus(c *gin.Context) {
 	siw.Handler.PutServiceStatus(c, serviceId)
 }
 
+// GetSubscriptionPlans operation middleware
+func (siw *ServerInterfaceWrapper) GetSubscriptionPlans(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetSubscriptionPlans(c)
+}
+
 // PostWalkIn operation middleware
 func (siw *ServerInterfaceWrapper) PostWalkIn(c *gin.Context) {
 
@@ -5066,6 +5117,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/services/:service_id", wrapper.PatchService)
 	router.GET(options.BaseURL+"/services/:service_id/deactivation-impact", wrapper.GetServiceDeactivationImpact)
 	router.PUT(options.BaseURL+"/services/:service_id/status", wrapper.PutServiceStatus)
+	router.GET(options.BaseURL+"/subscription-plans", wrapper.GetSubscriptionPlans)
 	router.POST(options.BaseURL+"/walk-ins", wrapper.PostWalkIn)
 	router.POST(options.BaseURL+"/walk-ins/:walk_in_id/correction", wrapper.PostWalkInCorrection)
 	router.GET(options.BaseURL+"/walk-ins/:walk_in_id/history", wrapper.GetWalkInHistory)

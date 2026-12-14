@@ -2222,6 +2222,32 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /subscription-plans:
+    get:
+      operationId: getSubscriptionPlans
+      summary: Consulta as opções vigentes de assinatura
+      description: Exclusivo do proprietário. Disponível inclusive com acesso expirado.
+      tags: [subscriptions]
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Planos e opções de preço vigentes
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionCatalog"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /expenses:
     get:
       operationId: getExpenses
@@ -3760,6 +3786,41 @@ components:
       in: header
       name: X-CSRF-Token
   schemas:
+    SubscriptionCatalog:
+      type: object
+      additionalProperties: false
+      required: [options]
+      properties:
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubscriptionCatalogOption"
+    SubscriptionCatalogOption:
+      type: object
+      additionalProperties: false
+      required: [plan_id, plan_name, price_id, interval_months, currency, amount_cents]
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        plan_name:
+          type: string
+        price_id:
+          type: string
+          format: uuid
+          description: Identificador da versão vigente do preço para esta opção.
+        interval_months:
+          type: integer
+          format: int32
+          minimum: 1
+        currency:
+          type: string
+          const: BRL
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
     ProfessionalWorkPeriod:
       type: object
       additionalProperties: false
