@@ -171,6 +171,17 @@ func run() error {
 	var subscriptionBilling subscriptions.BillingGateway
 	if configuration.SubscriptionBillingProvider == "mock" {
 		subscriptionBilling = subscriptions.NewMockGateway(configuration.SubscriptionMockRenewalScenario, logger)
+		renewalService := subscriptions.NewRenewalService(subscriptionStore, subscriptionBilling, time.Now)
+		renewalContext, stopRenewal := context.WithCancel(rootContext)
+		renewalStopped := make(chan struct{})
+		go func() {
+			defer close(renewalStopped)
+			renewalService.Run(renewalContext, logger)
+		}()
+		defer func() {
+			stopRenewal()
+			<-renewalStopped
+		}()
 	}
 	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, time.Now)
 	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, subscriptionBilling != nil, time.Now)

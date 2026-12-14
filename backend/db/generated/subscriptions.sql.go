@@ -110,6 +110,27 @@ func (q *Queries) GetLatestSubscription(ctx context.Context, establishmentID pgt
 	return i, err
 }
 
+const getLatestSubscriptionChargeAttempt = `-- name: GetLatestSubscriptionChargeAttempt :one
+SELECT attempt_number
+FROM subscription_charge_attempts
+WHERE operation_id = $1 AND subscription_id = $2 AND establishment_id = $3
+ORDER BY attempt_number DESC
+LIMIT 1
+`
+
+type GetLatestSubscriptionChargeAttemptParams struct {
+	OperationID     pgtype.UUID `json:"operation_id"`
+	SubscriptionID  pgtype.UUID `json:"subscription_id"`
+	EstablishmentID pgtype.UUID `json:"establishment_id"`
+}
+
+func (q *Queries) GetLatestSubscriptionChargeAttempt(ctx context.Context, arg GetLatestSubscriptionChargeAttemptParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getLatestSubscriptionChargeAttempt, arg.OperationID, arg.SubscriptionID, arg.EstablishmentID)
+	var attempt_number int32
+	err := row.Scan(&attempt_number)
+	return attempt_number, err
+}
+
 const getLatestSubscriptionPeriod = `-- name: GetLatestSubscriptionPeriod :one
 SELECT id, starts_at, ends_at
 FROM subscription_periods
@@ -311,6 +332,35 @@ func (q *Queries) LockCurrentSubscriptionPrice(ctx context.Context, id pgtype.UU
 	return i, err
 }
 
+const lockNextDueSubscription = `-- name: LockNextDueSubscription :one
+SELECT contract.id, contract.establishment_id, contract.next_attempt_at, establishment.time_zone
+FROM subscriptions AS contract
+JOIN establishments AS establishment ON establishment.id = contract.establishment_id
+WHERE contract.auto_renew AND contract.closed_at IS NULL AND contract.next_attempt_at <= $1
+ORDER BY contract.next_attempt_at, contract.id
+LIMIT 1
+FOR UPDATE OF contract SKIP LOCKED
+`
+
+type LockNextDueSubscriptionRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	NextAttemptAt   pgtype.Timestamptz `json:"next_attempt_at"`
+	TimeZone        string             `json:"time_zone"`
+}
+
+func (q *Queries) LockNextDueSubscription(ctx context.Context, nextAttemptAt pgtype.Timestamptz) (LockNextDueSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, lockNextDueSubscription, nextAttemptAt)
+	var i LockNextDueSubscriptionRow
+	err := row.Scan(
+		&i.ID,
+		&i.EstablishmentID,
+		&i.NextAttemptAt,
+		&i.TimeZone,
+	)
+	return i, err
+}
+
 const lockOpenSubscription = `-- name: LockOpenSubscription :one
 SELECT id, auto_renew FROM subscriptions WHERE establishment_id = $1 AND closed_at IS NULL FOR UPDATE
 `
@@ -382,6 +432,21 @@ func (q *Queries) RecordSubscriptionAutoRenewalChange(ctx context.Context, arg R
 		arg.AutoRenew,
 		arg.ChangedAt,
 	)
+	return err
+}
+
+const scheduleSubscriptionAttempt = `-- name: ScheduleSubscriptionAttempt :exec
+UPDATE subscriptions SET next_attempt_at = $3 WHERE id = $1 AND establishment_id = $2 AND auto_renew AND closed_at IS NULL
+`
+
+type ScheduleSubscriptionAttemptParams struct {
+	ID              pgtype.UUID        `json:"id"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+	NextAttemptAt   pgtype.Timestamptz `json:"next_attempt_at"`
+}
+
+func (q *Queries) ScheduleSubscriptionAttempt(ctx context.Context, arg ScheduleSubscriptionAttemptParams) error {
+	_, err := q.db.Exec(ctx, scheduleSubscriptionAttempt, arg.ID, arg.EstablishmentID, arg.NextAttemptAt)
 	return err
 }
 

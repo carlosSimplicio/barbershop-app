@@ -543,7 +543,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar interface de gateway de cobrança desacoplada.
 - [x] Implementar gateway mockado, explicitamente configurado e identificado em logs, sem dados ou dinheiro reais.
 - [x] Permitir contratação mockada mensal de `BRL 20,00` e anual de `BRL 200,00` pela API, aprovada imediatamente e de forma idempotente.
-- [ ] Processar renovação automática e idempotente, retentar falha técnica e iniciar novo período na reativação após expiração.
+- [x] Processar renovação automática e idempotente, retentar falha técnica e iniciar novo período na reativação após expiração.
 - [x] Permitir pela API o cancelamento da renovação sem alterar `current_period_end`, inclusive com renovação pendente, e retomar antes do vencimento.
 - [x] Preservar dados no cancelamento e manter a cobrança simulada sem reembolso automático.
 - [ ] Com trial ou assinatura expirados, preservar dados, congelar agendamentos e colocar o painel em leitura.

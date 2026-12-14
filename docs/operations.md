@@ -56,6 +56,11 @@
 - Ao adicionar configuração obrigatória, atualize `.env.example` e a documentação operacional.
 - `SUBSCRIPTION_BILLING_PROVIDER=disabled` é o padrão. Use `mock` somente em desenvolvimento ou teste. O backend rejeita `mock` em produção. `SUBSCRIPTION_MOCK_RENEWAL_SCENARIO` aceita `approve` (padrão), `retry_once` (falha técnica na primeira tentativa do ciclo) ou `decline` (recusa definitiva). A configuração só altera a simulação de renovação. A contratação simulada sempre é aprovada.
 
+### Renovação simulada de assinaturas
+
+- Aplique as migrations e inicie o backend local com `SUBSCRIPTION_BILLING_PROVIDER=mock`. O processo registra `subscription_renewal_started`, consulta vencimentos na inicialização e a cada cinco segundos e registra `subscription_renewal_stopped` ao encerrar. O PostgreSQL conserva a próxima tentativa e o histórico entre reinícios.
+- Falhas técnicas repetem a cobrança após um minuto, com atraso crescente até uma hora. O evento `subscription_renewal_batch` informa aprovações, retentativas, recusas e atraso máximo em milissegundos. Confira eventos `subscription_renewal_batch_failed` e a prontidão do PostgreSQL se o atraso crescer ou a rotina deixar de concluir lotes. Para validar cenários com relógio controlado, execute `go -C backend test -tags=integration ./integration -run '^TestSubscriptionRenewal'`.
+
 ### Validação local do onboarding pela interface
 
 O [checklist de validação local](local-validation-checklist.md) consolida as

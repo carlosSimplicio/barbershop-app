@@ -72,3 +72,22 @@ VALUES ($1, $2, $3, $4, $5, $6);
 INSERT INTO subscription_periods (subscription_id, establishment_id, operation_id, starts_at, ends_at)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING id;
+
+-- name: LockNextDueSubscription :one
+SELECT contract.id, contract.establishment_id, contract.next_attempt_at, establishment.time_zone
+FROM subscriptions AS contract
+JOIN establishments AS establishment ON establishment.id = contract.establishment_id
+WHERE contract.auto_renew AND contract.closed_at IS NULL AND contract.next_attempt_at <= $1
+ORDER BY contract.next_attempt_at, contract.id
+LIMIT 1
+FOR UPDATE OF contract SKIP LOCKED;
+
+-- name: GetLatestSubscriptionChargeAttempt :one
+SELECT attempt_number
+FROM subscription_charge_attempts
+WHERE operation_id = $1 AND subscription_id = $2 AND establishment_id = $3
+ORDER BY attempt_number DESC
+LIMIT 1;
+
+-- name: ScheduleSubscriptionAttempt :exec
+UPDATE subscriptions SET next_attempt_at = $3 WHERE id = $1 AND establishment_id = $2 AND auto_renew AND closed_at IS NULL;
