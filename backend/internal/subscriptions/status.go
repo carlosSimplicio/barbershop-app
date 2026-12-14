@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
 
 	"github.com/google/uuid"
 )
@@ -39,9 +40,11 @@ type contractSnapshot struct {
 }
 
 type statusSnapshot struct {
-	timeZone string
-	trial    *accessWindow
-	contract *contractSnapshot
+	timeZone   string
+	trial      *accessWindow
+	contract   *contractSnapshot
+	observedAt time.Time
+	canWrite   bool
 }
 
 type subscriptionOverview struct {
@@ -54,12 +57,13 @@ type subscriptionOverview struct {
 
 type StatusService struct {
 	store            *PostgresStore
+	access           *entitlements.Service
 	billingAvailable bool
 	now              func() time.Time
 }
 
-func NewStatusService(store *PostgresStore, billingAvailable bool, now func() time.Time) *StatusService {
-	return &StatusService{store: store, billingAvailable: billingAvailable, now: now}
+func NewStatusService(store *PostgresStore, access *entitlements.Service, billingAvailable bool, now func() time.Time) *StatusService {
+	return &StatusService{store: store, access: access, billingAvailable: billingAvailable, now: now}
 }
 
 func (service *StatusService) read(ctx context.Context, principal auth.Principal) (subscriptionOverview, error) {
@@ -67,14 +71,15 @@ func (service *StatusService) read(ctx context.Context, principal auth.Principal
 	if err != nil {
 		return subscriptionOverview{}, err
 	}
-	snapshot, err := service.store.readStatus(ctx, tenantID)
+	snapshot, err := service.store.readStatus(ctx, tenantID, service.access, service.now)
 	if err != nil {
 		return subscriptionOverview{}, err
 	}
-	return projectStatus(snapshot, service.now(), service.billingAvailable), nil
+	return projectStatus(snapshot, service.billingAvailable), nil
 }
 
-func projectStatus(snapshot statusSnapshot, now time.Time, billingAvailable bool) subscriptionOverview {
+func projectStatus(snapshot statusSnapshot, billingAvailable bool) subscriptionOverview {
+	now := snapshot.observedAt
 	result := subscriptionOverview{
 		snapshot: snapshot, billingAvailable: billingAvailable,
 		trialActive: snapshot.trial != nil && snapshot.trial.includes(now),
@@ -85,9 +90,9 @@ func projectStatus(snapshot statusSnapshot, now time.Time, billingAvailable bool
 		result.status, result.canSubscribe = statusNone, billingAvailable
 	case contract.closeReason == "declined":
 		result.status, result.canSubscribe = statusDeclined, billingAvailable
-	case contract.period.includes(now) && contract.autoRenew:
+	case now.Before(contract.period.endsAt) && contract.autoRenew:
 		result.status, result.canCancel = statusActive, true
-	case contract.period.includes(now):
+	case now.Before(contract.period.endsAt):
 		result.status, result.canResume = statusCancellationScheduled, true
 	case contract.autoRenew:
 		result.status, result.canCancel = statusRenewalPending, true

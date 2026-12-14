@@ -19,6 +19,7 @@ type subscriptionOverviewResult struct {
 	CanSubscribe bool   `json:"can_subscribe"`
 	CanCancel    bool   `json:"can_cancel"`
 	CanResume    bool   `json:"can_resume"`
+	CanWrite     bool   `json:"can_write"`
 	Trial        *struct {
 		Status string `json:"status"`
 	} `json:"trial"`

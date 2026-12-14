@@ -2057,8 +2057,11 @@ type SubscriptionOverview struct {
 	CanCancel    bool                            `json:"can_cancel"`
 	CanResume    bool                            `json:"can_resume"`
 	CanSubscribe bool                            `json:"can_subscribe"`
-	Status       SubscriptionLifecycleStatus     `json:"status"`
-	Subscription *SubscriptionContract           `json:"subscription"`
+
+	// CanWrite Direito efetivo de escrita do estabelecimento, avaliado pela política central de acesso no mesmo snapshot.
+	CanWrite     bool                        `json:"can_write"`
+	Status       SubscriptionLifecycleStatus `json:"status"`
+	Subscription *SubscriptionContract       `json:"subscription"`
 
 	// TimeZone Fuso IANA do estabelecimento.
 	TimeZone string              `json:"time_zone"`

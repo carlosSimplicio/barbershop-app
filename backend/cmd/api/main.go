@@ -184,7 +184,7 @@ func run() error {
 		}()
 	}
 	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, time.Now)
-	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, subscriptionBilling != nil, time.Now)
+	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, entitlementService, subscriptionBilling != nil, time.Now)
 	logger.Info("subscription_billing_configured", "provider", configuration.SubscriptionBillingProvider)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),

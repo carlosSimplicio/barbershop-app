@@ -77,4 +77,7 @@ func TestSubscriptionEntitlementsKeepPreviousPeriodWhileLatestIsFuture(t *testin
 	assertRenewalBatch(t, newRenewalWorker(fixture, renewalMock("approve")), 1, 0, 0)
 	fixture.clock.Store(contract.EndsAt.Add(-time.Second).Unix())
 	assertStatus(t, fixture.anonymous.request(t, http.MethodGet, optionsPath, nil), http.StatusOK)
+	if overview := readSubscriptionOverview(t, fixture.owner); !overview.CanWrite || overview.Status != "active" {
+		t.Fatalf("commercial status must report the active paid access: %+v", overview)
+	}
 }

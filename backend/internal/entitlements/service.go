@@ -52,6 +52,12 @@ func (service *Service) RequireWriteWithStore(ctx context.Context, establishment
 	return err
 }
 
+// RequireWriteAt shares a decision instant with a response that reads other data in the same snapshot.
+func (service *Service) RequireWriteAt(ctx context.Context, establishmentID string, store Store, instant time.Time) error {
+	_, err := requireActiveAccess(ctx, establishmentID, store, func() time.Time { return instant }, writeRight, ErrReadOnly)
+	return err
+}
+
 // RequireScheduleWithStore returns the instant used to evaluate access after the entitlement snapshot.
 func (service *Service) RequireScheduleWithStore(ctx context.Context, establishmentID string, store Store, clock func() time.Time) (time.Time, error) {
 	return requireActiveAccess(ctx, establishmentID, store, clock, scheduleRight, ErrScheduleUnavailable)

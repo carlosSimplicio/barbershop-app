@@ -1388,6 +1388,8 @@ export interface components {
             can_subscribe: boolean;
             can_cancel: boolean;
             can_resume: boolean;
+            /** @description Direito efetivo de escrita do estabelecimento, avaliado pela política central de acesso no mesmo snapshot. */
+            can_write: boolean;
         };
         SubscriptionContract: {
             /** Format: uuid */

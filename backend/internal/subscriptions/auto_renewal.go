@@ -8,6 +8,7 @@ import (
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,16 +34,15 @@ func (service *StatusService) changeAutoRenewal(ctx context.Context, principal a
 	if err != nil {
 		return subscriptionOverview{}, fmt.Errorf("parse authenticated owner: %w", err)
 	}
-	snapshot, now, err := service.store.changeAutoRenewal(ctx, tenantID, actorID, change, service.now)
+	snapshot, err := service.store.changeAutoRenewal(ctx, tenantID, actorID, change, service.access, service.now)
 	if err != nil {
 		return subscriptionOverview{}, err
 	}
-	return projectStatus(snapshot, now, service.billingAvailable), nil
+	return projectStatus(snapshot, service.billingAvailable), nil
 }
 
-func (store *PostgresStore) changeAutoRenewal(ctx context.Context, tenantID, actorID uuid.UUID, change renewalChange, clock func() time.Time) (statusSnapshot, time.Time, error) {
+func (store *PostgresStore) changeAutoRenewal(ctx context.Context, tenantID, actorID uuid.UUID, change renewalChange, access *entitlements.Service, clock func() time.Time) (statusSnapshot, error) {
 	var snapshot statusSnapshot
-	var now time.Time
 	establishmentID, subscriptionID := postgresUUID(tenantID), postgresUUID(change.subscriptionID)
 	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		queries := db.New(tx)
@@ -57,7 +57,7 @@ func (store *PostgresStore) changeAutoRenewal(ctx context.Context, tenantID, act
 		if err != nil {
 			return err
 		}
-		now = postgresTime(clock()).Time
+		now := postgresTime(clock()).Time
 		if contract.ClosedAt.Valid || uuid.UUID(period.ID.Bytes) != change.periodID {
 			return errSubscriptionStateChanged
 		}
@@ -81,8 +81,8 @@ func (store *PostgresStore) changeAutoRenewal(ctx context.Context, tenantID, act
 				return err
 			}
 		}
-		snapshot, err = readSnapshot(ctx, queries, establishmentID)
+		snapshot, err = readOverviewSnapshot(ctx, tx, tenantID, access, func() time.Time { return now })
 		return err
 	})
-	return snapshot, now, err
+	return snapshot, err
 }

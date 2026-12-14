@@ -3910,7 +3910,7 @@ components:
     SubscriptionOverview:
       type: object
       additionalProperties: false
-      required: [status, billing_mode, time_zone, trial, subscription, can_subscribe, can_cancel, can_resume]
+      required: [status, billing_mode, time_zone, trial, subscription, can_subscribe, can_cancel, can_resume, can_write]
       properties:
         status:
           $ref: "#/components/schemas/SubscriptionLifecycleStatus"
@@ -3934,6 +3934,9 @@ components:
           type: boolean
         can_resume:
           type: boolean
+        can_write:
+          type: boolean
+          description: Direito efetivo de escrita do estabelecimento, avaliado pela política central de acesso no mesmo snapshot.
     SubscriptionContract:
       type: object
       additionalProperties: false

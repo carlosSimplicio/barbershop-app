@@ -242,7 +242,7 @@ func newTestApplicationWithClocks(t *testing.T, availabilityClock, writeClock fu
 	subscriptionStore := subscriptions.NewPostgresStore(integrationPool)
 	subscriptionBilling := subscriptions.NewMockGateway("approve", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, availabilityClock)
-	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, true, availabilityClock)
+	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, entitlementService, true, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),

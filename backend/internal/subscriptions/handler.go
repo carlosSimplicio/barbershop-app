@@ -131,6 +131,7 @@ func overviewResponse(overview subscriptionOverview) api.SubscriptionOverview {
 	response := api.SubscriptionOverview{
 		Status: api.SubscriptionLifecycleStatus(overview.status), TimeZone: overview.snapshot.timeZone,
 		BillingMode: api.Disabled, CanSubscribe: overview.canSubscribe, CanCancel: overview.canCancel, CanResume: overview.canResume,
+		CanWrite: overview.snapshot.canWrite,
 	}
 	if overview.billingAvailable {
 		response.BillingMode = api.Simulated
