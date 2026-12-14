@@ -4,9 +4,40 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestLoadRejectsUnsafeSubscriptionBilling(t *testing.T) {
+	for _, test := range []struct {
+		name, environment, provider, scenario, message string
+	}{
+		{"unknown provider", "development", "external", "approve", "SUBSCRIPTION_BILLING_PROVIDER"},
+		{"unknown simulation", "development", "mock", "unknown", "SUBSCRIPTION_MOCK_RENEWAL_SCENARIO"},
+		{"production mock", "production", "mock", "approve", "production subscription billing"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			values := validValues(t)
+			values["APP_ENV"] = test.environment
+			values["SUBSCRIPTION_BILLING_PROVIDER"] = test.provider
+			values["SUBSCRIPTION_MOCK_RENEWAL_SCENARIO"] = test.scenario
+			if _, err := load(mapLookup(values)); err == nil || !strings.Contains(err.Error(), test.message) {
+				t.Fatalf("billing configuration should fail with %q, got %v", test.message, err)
+			}
+		})
+	}
+}
+
+func TestLoadAcceptsExplicitDevelopmentSubscriptionMock(t *testing.T) {
+	values := validValues(t)
+	values["SUBSCRIPTION_BILLING_PROVIDER"] = "mock"
+	values["SUBSCRIPTION_MOCK_RENEWAL_SCENARIO"] = "retry_once"
+	configuration, err := load(mapLookup(values))
+	if err != nil || configuration.SubscriptionBillingProvider != "mock" || configuration.SubscriptionMockRenewalScenario != "retry_once" {
+		t.Fatalf("explicit development mock configuration was rejected: %v", err)
+	}
+}
 
 func TestLoadRequiresDatabaseURL(t *testing.T) {
 	_, err := load(func(string) (string, bool) { return "", false })
@@ -28,6 +59,9 @@ func TestLoadAppliesSafeDefaults(t *testing.T) {
 
 	if config.Environment != "development" {
 		t.Errorf("Environment = %q, want development", config.Environment)
+	}
+	if config.SubscriptionBillingProvider != "disabled" {
+		t.Errorf("SubscriptionBillingProvider = %q, want disabled", config.SubscriptionBillingProvider)
 	}
 	if config.HTTPAddress != ":8080" {
 		t.Errorf("HTTPAddress = %q, want :8080", config.HTTPAddress)

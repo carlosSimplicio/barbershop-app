@@ -398,10 +398,9 @@
 - Centralize a resolução de direitos de acesso; não espalhe comparações de nome de plano ou adicional pela aplicação.
 - Preserve em cada assinatura os identificadores e termos necessários para interpretar historicamente o que foi contratado.
 - Não acople o domínio a um gateway específico enquanto o provedor de cobrança não estiver decidido.
-- Defina uma interface de provedor de cobrança e implemente inicialmente um adaptador mockado.
-- O mock não movimenta dinheiro nem coleta dados reais de pagamento e deve ser identificado claramente na interface e nos logs.
-- Habilite o mock somente por configuração explícita nos ambientes autorizados; falhe de forma segura se produção exigir um provedor real ainda não configurado.
-- Faça o mock simular de forma determinística os estados necessários para desenvolver assinatura, renovação, falha e cancelamento.
+- `subscriptions.BillingGateway` recebe identidade da operação, tipo de cobrança, número da tentativa e termos monetários. O adaptador mockado aprova a contratação imediatamente e simula aprovação, falha técnica inicial com posterior aprovação ou recusa definitiva em renovações. Repetir a mesma tentativa produz a mesma decisão.
+- O mock não movimenta dinheiro nem coleta dados de pagamento. O evento `subscription_billing_decided` identifica o modo `mock`, com tipo e decisão, sem valores monetários nem identificação pessoal. A interface do proprietário também deve apresentar a indicação de simulação.
+- O backend valida e registra no startup o provedor de cobrança configurado. O modo `SUBSCRIPTION_BILLING_PROVIDER=mock` é restrito a desenvolvimento e teste. Sem habilitação explícita, a configuração seleciona cobrança desativada.
 - A ação mockada de assinatura é idempotente: repetição da mesma solicitação não cria assinaturas ou períodos duplicados.
 - Ao aprovar, registre início e fim do período contratado e conceda os direitos do plano pelo domínio de assinaturas, não diretamente pelo handler.
 - A renovação mockada é manual e idempotente. Período ativo é estendido a partir do fim atual; assinatura expirada cria novo período a partir da reativação.

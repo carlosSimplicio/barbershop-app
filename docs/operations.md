@@ -54,6 +54,7 @@
 - Configure `PUBLIC_APP_URL` como a origem HTTPS usada nos links transacionais e nos metadados da página pública. No ambiente local, `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` e `SMTP_FROM` apontam exclusivamente para o Mailpit interno. O modo desabilitado é aceito somente em testes; produção recusa a inicialização enquanto não houver um provedor real suportado e explicitamente configurado.
 - `PUBLIC_APP_URL` e cada item de `TRUSTED_ORIGINS` devem ser origens HTTPS sem path, query ou fragmento. `SMTP_HOST` não inclui porta; `SMTP_PORT` aceita de 1 a 65535; `SMTP_FROM` precisa ser um endereço válido. `EMAIL_PROVIDER=disabled` é exclusivo de testes.
 - Ao adicionar configuração obrigatória, atualize `.env.example` e a documentação operacional.
+- `SUBSCRIPTION_BILLING_PROVIDER=disabled` é o padrão. Use `mock` somente em desenvolvimento ou teste. O backend rejeita `mock` em produção. `SUBSCRIPTION_MOCK_RENEWAL_SCENARIO` aceita `approve` (padrão), `retry_once` (falha técnica na primeira tentativa do ciclo) ou `decline` (recusa definitiva). A configuração só altera a simulação de renovação. A contratação simulada sempre é aprovada.
 
 ### Validação local do onboarding pela interface
 

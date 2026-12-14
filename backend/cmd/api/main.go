@@ -167,6 +167,7 @@ func run() error {
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, time.Now)
 	subscriptionCatalogStore := subscriptions.NewCatalogStore(pool)
 	subscriptionCatalog := subscriptions.NewCatalogService(subscriptionCatalogStore)
+	logger.Info("subscription_billing_configured", "provider", configuration.SubscriptionBillingProvider)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),

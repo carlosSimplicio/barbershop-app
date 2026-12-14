@@ -540,8 +540,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [ ] Preparar adicionais como itens independentes com preço e direitos próprios, sem implementar adicional real no MVP.
 - [x] Centralizar a decisão de escrita durante o trial, sem condicionar endpoints diretamente às datas do benefício.
 - [ ] Estender a resolução de direitos aos planos, períodos e adicionais futuros sem condicionais espalhadas por nome de plano.
-- [ ] Criar interface de gateway de cobrança desacoplada.
-- [ ] Implementar gateway mockado, explicitamente configurado e identificado, sem dados ou dinheiro reais.
+- [x] Criar interface de gateway de cobrança desacoplada.
+- [x] Implementar gateway mockado, explicitamente configurado e identificado em logs, sem dados ou dinheiro reais.
 - [ ] Permitir assinatura mockada mensal de `BRL 20,00`, aprovada imediatamente e de forma idempotente.
 - [ ] Permitir renovação manual e idempotente; estender período ativo ou iniciar novo período após expiração.
 - [ ] Permitir cancelamento ao fim do período, mantendo acesso até `current_period_end`.
