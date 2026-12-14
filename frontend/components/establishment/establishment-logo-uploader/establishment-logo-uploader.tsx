@@ -117,7 +117,7 @@ export function EstablishmentLogoUploader({
             setFeedback({
               title: "Configurações somente para leitura",
               message:
-                "O trial expirou. Você pode consultar o logo, mas não enviá-lo ou substituí-lo.",
+                "O acesso expirou. Você pode consultar o logo, mas não enviá-lo ou substituí-lo.",
               variant: "warning",
             });
             return;

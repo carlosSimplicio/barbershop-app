@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	db "barbershop-app/backend/db/generated"
 
@@ -12,29 +13,42 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type trialQueries interface {
-	GetTrialWindowByEstablishment(context.Context, pgtype.UUID) (db.GetTrialWindowByEstablishmentRow, error)
+type entitlementQueries interface {
+	GetEstablishmentAccessWindows(context.Context, db.GetEstablishmentAccessWindowsParams) (db.GetEstablishmentAccessWindowsRow, error)
 }
 
 type PostgresStore struct {
-	queries trialQueries
+	queries entitlementQueries
 }
 
 func NewPostgresStore(executor db.DBTX) *PostgresStore {
 	return &PostgresStore{queries: db.New(executor)}
 }
 
-func (store *PostgresStore) GetTrialWindow(ctx context.Context, establishmentID string) (*TrialWindow, error) {
+func (store *PostgresStore) GetAccessWindows(ctx context.Context, establishmentID string, right AccessRight, paidAt *time.Time) (AccessWindows, error) {
 	parsedID, err := uuid.Parse(establishmentID)
 	if err != nil {
-		return nil, fmt.Errorf("parse establishment ID: %w", err)
+		return AccessWindows{}, fmt.Errorf("parse establishment ID: %w", err)
 	}
-	row, err := store.queries.GetTrialWindowByEstablishment(ctx, pgtype.UUID{Bytes: parsedID, Valid: true})
+	var asOf pgtype.Timestamptz
+	if paidAt != nil {
+		asOf = pgtype.Timestamptz{Time: *paidAt, Valid: true}
+	}
+	row, err := store.queries.GetEstablishmentAccessWindows(ctx, db.GetEstablishmentAccessWindowsParams{
+		EstablishmentID: pgtype.UUID{Bytes: parsedID, Valid: true}, AccessRight: string(right), PaidAt: asOf,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return AccessWindows{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("query trial window: %w", err)
+		return AccessWindows{}, fmt.Errorf("query establishment access windows: %w", err)
 	}
-	return &TrialWindow{StartsAt: row.StartsAt.Time, EndsAt: row.EndsAt.Time}, nil
+	windows := AccessWindows{PaidGranted: row.PaidGranted.Valid && row.PaidGranted.Bool}
+	if row.TrialStartsAt.Valid {
+		windows.Trial = &AccessWindow{StartsAt: row.TrialStartsAt.Time, EndsAt: row.TrialEndsAt.Time}
+	}
+	if row.PaidStartsAt.Valid {
+		windows.Paid = &AccessWindow{StartsAt: row.PaidStartsAt.Time, EndsAt: row.PaidEndsAt.Time}
+	}
+	return windows, nil
 }

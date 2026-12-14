@@ -11,6 +11,62 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getEstablishmentAccessWindows = `-- name: GetEstablishmentAccessWindows :one
+SELECT trial.starts_at AS trial_starts_at, trial.ends_at AS trial_ends_at,
+       paid.starts_at AS paid_starts_at, paid.ends_at AS paid_ends_at,
+       (EXISTS (
+           SELECT 1 FROM subscription_plan_rights AS plan_right
+           JOIN subscription_plan_options AS plan_option ON plan_option.plan_id = plan_right.plan_id
+           JOIN subscription_plan_prices AS price ON price.option_id = plan_option.id
+           JOIN subscriptions AS contract ON contract.price_id = price.id
+           WHERE contract.id = paid.subscription_id AND contract.establishment_id = establishment.id
+             AND plan_right.code = $1::text
+       ) OR EXISTS (
+           SELECT 1 FROM subscription_items AS item
+           WHERE item.subscription_id = paid.subscription_id AND item.establishment_id = establishment.id
+             AND item.entitlement_code = $1::text
+       )) AS paid_granted
+FROM establishments AS establishment
+LEFT JOIN establishment_trials AS trial ON trial.establishment_id = establishment.id
+LEFT JOIN LATERAL (
+    SELECT period.starts_at, period.ends_at, period.subscription_id
+    FROM subscription_periods AS period
+    WHERE period.establishment_id = establishment.id
+      AND ($2::timestamptz IS NULL
+           OR tstzrange(period.starts_at, period.ends_at, '[)') @> $2::timestamptz)
+    ORDER BY period.ends_at DESC
+    LIMIT 1
+) AS paid ON true
+WHERE establishment.id = $3
+`
+
+type GetEstablishmentAccessWindowsParams struct {
+	AccessRight     string             `json:"access_right"`
+	PaidAt          pgtype.Timestamptz `json:"paid_at"`
+	EstablishmentID pgtype.UUID        `json:"establishment_id"`
+}
+
+type GetEstablishmentAccessWindowsRow struct {
+	TrialStartsAt pgtype.Timestamptz `json:"trial_starts_at"`
+	TrialEndsAt   pgtype.Timestamptz `json:"trial_ends_at"`
+	PaidStartsAt  pgtype.Timestamptz `json:"paid_starts_at"`
+	PaidEndsAt    pgtype.Timestamptz `json:"paid_ends_at"`
+	PaidGranted   pgtype.Bool        `json:"paid_granted"`
+}
+
+func (q *Queries) GetEstablishmentAccessWindows(ctx context.Context, arg GetEstablishmentAccessWindowsParams) (GetEstablishmentAccessWindowsRow, error) {
+	row := q.db.QueryRow(ctx, getEstablishmentAccessWindows, arg.AccessRight, arg.PaidAt, arg.EstablishmentID)
+	var i GetEstablishmentAccessWindowsRow
+	err := row.Scan(
+		&i.TrialStartsAt,
+		&i.TrialEndsAt,
+		&i.PaidStartsAt,
+		&i.PaidEndsAt,
+		&i.PaidGranted,
+	)
+	return i, err
+}
+
 const getTrialWindowByEstablishment = `-- name: GetTrialWindowByEstablishment :one
 SELECT starts_at, ends_at
 FROM establishment_trials

@@ -12,13 +12,26 @@ var (
 	ErrScheduleUnavailable = errors.New("establishment schedule is unavailable")
 )
 
-type TrialWindow struct {
+type AccessRight string
+
+const (
+	writeRight    AccessRight = "write"
+	scheduleRight AccessRight = "public_schedule"
+)
+
+type AccessWindow struct {
 	StartsAt time.Time
 	EndsAt   time.Time
 }
 
+type AccessWindows struct {
+	Trial       *AccessWindow
+	Paid        *AccessWindow
+	PaidGranted bool
+}
+
 type Store interface {
-	GetTrialWindow(context.Context, string) (*TrialWindow, error)
+	GetAccessWindows(context.Context, string, AccessRight, *time.Time) (AccessWindows, error)
 }
 
 type Service struct {
@@ -26,8 +39,8 @@ type Service struct {
 	now   func() time.Time
 }
 
-func NewService(store Store) *Service {
-	return &Service{store: store, now: time.Now}
+func NewService(store Store, now func() time.Time) *Service {
+	return &Service{store: store, now: now}
 }
 
 func (service *Service) RequireWrite(ctx context.Context, establishmentID string) error {
@@ -35,27 +48,39 @@ func (service *Service) RequireWrite(ctx context.Context, establishmentID string
 }
 
 func (service *Service) RequireWriteWithStore(ctx context.Context, establishmentID string, store Store) error {
-	_, err := requireActiveTrial(ctx, establishmentID, store, service.now, ErrReadOnly)
+	_, err := requireActiveAccess(ctx, establishmentID, store, service.now, writeRight, ErrReadOnly)
 	return err
 }
 
-// RequireScheduleWithStore returns the instant used to evaluate access after the trial read.
+// RequireScheduleWithStore returns the instant used to evaluate access after the entitlement snapshot.
 func (service *Service) RequireScheduleWithStore(ctx context.Context, establishmentID string, store Store, clock func() time.Time) (time.Time, error) {
-	return requireActiveTrial(ctx, establishmentID, store, clock, ErrScheduleUnavailable)
+	return requireActiveAccess(ctx, establishmentID, store, clock, scheduleRight, ErrScheduleUnavailable)
 }
 
-func requireActiveTrial(ctx context.Context, establishmentID string, store Store, clock func() time.Time, unavailable error) (time.Time, error) {
-	trial, err := store.GetTrialWindow(ctx, establishmentID)
+func requireActiveAccess(ctx context.Context, establishmentID string, store Store, clock func() time.Time, right AccessRight, unavailable error) (time.Time, error) {
+	windows, err := store.GetAccessWindows(ctx, establishmentID, right, nil)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("get trial entitlement: %w", err)
-	}
-	if trial == nil {
-		return time.Time{}, unavailable
+		return time.Time{}, fmt.Errorf("get establishment access windows: %w", err)
 	}
 
 	now := clock()
-	if now.Before(trial.StartsAt) || !now.Before(trial.EndsAt) {
-		return time.Time{}, unavailable
+	if includes(windows.Trial, now) || windows.PaidGranted && includes(windows.Paid, now) {
+		return now, nil
 	}
-	return now, nil
+	// A newer paid period can start after this instance's decision time. Resolve the
+	// period that covers the same instant using the consumer's transaction when present.
+	if windows.Paid != nil && now.Before(windows.Paid.StartsAt) {
+		previous, err := store.GetAccessWindows(ctx, establishmentID, right, &now)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("get establishment paid window at decision time: %w", err)
+		}
+		if previous.PaidGranted && includes(previous.Paid, now) {
+			return now, nil
+		}
+	}
+	return time.Time{}, unavailable
+}
+
+func includes(window *AccessWindow, now time.Time) bool {
+	return window != nil && !now.Before(window.StartsAt) && now.Before(window.EndsAt)
 }

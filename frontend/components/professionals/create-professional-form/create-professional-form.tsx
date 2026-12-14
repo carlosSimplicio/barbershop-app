@@ -134,7 +134,7 @@ export function CreateProfessionalForm({
           variant: "warning",
           title: "Cadastro indisponível",
           message:
-            "O período de avaliação não está ativo. Você ainda pode consultar a lista, mas novos cadastros estão bloqueados.",
+            "O acesso do estabelecimento expirou. Você ainda pode consultar a lista, mas novos cadastros estão bloqueados.",
         });
         return;
       }

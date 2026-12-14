@@ -1490,7 +1490,7 @@ type PercentageCommissionRuleType string
 
 // ProfessionalListResponse defines model for ProfessionalListResponse.
 type ProfessionalListResponse struct {
-	// CanWrite Direito de escrita resolvido centralmente; leitura permanece disponível sem trial ativo.
+	// CanWrite Direito de escrita resolvido centralmente; leitura permanece disponível sem acesso ativo.
 	CanWrite bool                   `json:"can_write"`
 	HasMore  bool                   `json:"has_more"`
 	Items    []ProfessionalResponse `json:"items"`

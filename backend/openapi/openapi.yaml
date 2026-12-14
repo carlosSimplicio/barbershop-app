@@ -2983,7 +2983,7 @@ paths:
         - accessCookie: []
       responses:
         "200":
-          description: Cadastro do profissional, disponível inclusive sem trial ativo
+          description: Cadastro do profissional, disponível inclusive sem acesso ativo
           content:
             application/json:
               schema:
@@ -3083,7 +3083,7 @@ paths:
     get:
       operationId: getProfessionalServices
       summary: Consulta catálogo e vínculos de um profissional do estabelecimento
-      description: Exclusivo ao proprietário. Inclui serviços e profissionais inativos; ausência ou inatividade do vínculo resulta em associated false. Leitura permanece disponível sem trial ativo.
+      description: Exclusivo ao proprietário. Inclui serviços e profissionais inativos; ausência ou inatividade do vínculo resulta em associated false. Leitura permanece disponível sem acesso ativo.
       tags: [professionals]
       security:
         - accessCookie: []
@@ -3182,7 +3182,7 @@ paths:
     get:
       operationId: getProfessionalServiceCommission
       summary: Consulta a comissão de um serviço associado ao profissional
-      description: Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o trial.
+      description: Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o acesso.
       tags: [professionals]
       security:
         - accessCookie: []
@@ -4521,7 +4521,7 @@ components:
           type: boolean
         can_write:
           type: boolean
-          description: Direito de escrita resolvido centralmente; leitura permanece disponível sem trial ativo.
+          description: Direito de escrita resolvido centralmente; leitura permanece disponível sem acesso ativo.
     PasswordRecoveryRequest:
       type: object
       additionalProperties: false

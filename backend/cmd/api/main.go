@@ -120,7 +120,7 @@ func run() error {
 	sessions := auth.NewSessionService(authStore, passwords, accessTokens, csrfTokens)
 	confirmationVerification := emailconfirmation.NewEmailConfirmationVerificationService(onboardingStore, sessions)
 	entitlementsStore := entitlements.NewPostgresStore(pool)
-	entitlementService := entitlements.NewService(entitlementsStore)
+	entitlementService := entitlements.NewService(entitlementsStore, time.Now)
 	establishmentStore := establishment.NewPostgresStore(pool)
 	establishments := establishment.NewService(establishmentStore)
 	establishmentSettingsStore := establishment.NewPostgresSettingsStore(pool)

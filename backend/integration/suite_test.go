@@ -140,6 +140,11 @@ func newTestApplication(t *testing.T) *testApplication {
 
 func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock func() time.Time) *testApplication {
 	t.Helper()
+	return newTestApplicationWithClocks(t, availabilityClock, time.Now)
+}
+
+func newTestApplicationWithClocks(t *testing.T, availabilityClock, writeClock func() time.Time) *testApplication {
+	t.Helper()
 	resetDatabase(t)
 	gin.SetMode(gin.TestMode)
 
@@ -177,7 +182,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	confirmationMailer := emailconfirmation.NewConfirmationMailer(messages, trustedOrigin)
 	sessions := auth.NewSessionService(authStore, passwords, accessTokens, csrfTokens)
 	entitlementsStore := entitlements.NewPostgresStore(integrationPool)
-	entitlementService := entitlements.NewService(entitlementsStore)
+	entitlementService := entitlements.NewService(entitlementsStore, writeClock)
 	logoStorage, err := storage.NewLocalStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("create test logo storage: %v", err)

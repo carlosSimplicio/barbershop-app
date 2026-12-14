@@ -15,23 +15,22 @@ func TestRequireWriteUsesActiveTrialWindow(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		trial   *TrialWindow
+		trial   *AccessWindow
 		now     time.Time
 		allowed bool
 	}{
 		{name: "no trial", now: startsAt},
-		{name: "before start", trial: &TrialWindow{StartsAt: startsAt, EndsAt: endsAt}, now: startsAt.Add(-time.Nanosecond)},
-		{name: "at start", trial: &TrialWindow{StartsAt: startsAt, EndsAt: endsAt}, now: startsAt, allowed: true},
-		{name: "before end", trial: &TrialWindow{StartsAt: startsAt, EndsAt: endsAt}, now: endsAt.Add(-time.Nanosecond), allowed: true},
-		{name: "at end", trial: &TrialWindow{StartsAt: startsAt, EndsAt: endsAt}, now: endsAt},
-		{name: "after end", trial: &TrialWindow{StartsAt: startsAt, EndsAt: endsAt}, now: endsAt.Add(time.Nanosecond)},
+		{name: "before start", trial: &AccessWindow{StartsAt: startsAt, EndsAt: endsAt}, now: startsAt.Add(-time.Nanosecond)},
+		{name: "at start", trial: &AccessWindow{StartsAt: startsAt, EndsAt: endsAt}, now: startsAt, allowed: true},
+		{name: "before end", trial: &AccessWindow{StartsAt: startsAt, EndsAt: endsAt}, now: endsAt.Add(-time.Nanosecond), allowed: true},
+		{name: "at end", trial: &AccessWindow{StartsAt: startsAt, EndsAt: endsAt}, now: endsAt},
+		{name: "after end", trial: &AccessWindow{StartsAt: startsAt, EndsAt: endsAt}, now: endsAt.Add(time.Nanosecond)},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			store := &trialStoreStub{trial: test.trial}
-			service := NewService(store)
-			service.now = func() time.Time { return test.now }
+			store := &accessStoreStub{trial: test.trial}
+			service := NewService(store, func() time.Time { return test.now })
 
 			err := service.RequireWrite(context.Background(), testEstablishmentID)
 			if test.allowed && err != nil {
@@ -49,7 +48,7 @@ func TestRequireWriteUsesActiveTrialWindow(t *testing.T) {
 
 func TestRequireWriteFailsClosedWhenTrialLookupFails(t *testing.T) {
 	lookupErr := errors.New("database unavailable")
-	service := NewService(&trialStoreStub{err: lookupErr})
+	service := NewService(&accessStoreStub{err: lookupErr}, time.Now)
 
 	err := service.RequireWrite(context.Background(), testEstablishmentID)
 	if !errors.Is(err, lookupErr) {
@@ -60,10 +59,9 @@ func TestRequireWriteFailsClosedWhenTrialLookupFails(t *testing.T) {
 func TestRequireWriteWithStoreUsesTheConfiguredClockAndAlternateStore(t *testing.T) {
 	const oneHour = time.Hour
 	now := time.Date(2026, time.October, 22, 12, 0, 0, 0, time.UTC)
-	defaultStore := &trialStoreStub{trial: &TrialWindow{StartsAt: now.Add(-oneHour), EndsAt: now.Add(oneHour)}}
-	transactionStore := &trialStoreStub{trial: &TrialWindow{StartsAt: now.Add(-oneHour), EndsAt: now}}
-	service := NewService(defaultStore)
-	service.now = func() time.Time { return now }
+	defaultStore := &accessStoreStub{trial: &AccessWindow{StartsAt: now.Add(-oneHour), EndsAt: now.Add(oneHour)}}
+	transactionStore := &accessStoreStub{trial: &AccessWindow{StartsAt: now.Add(-oneHour), EndsAt: now}}
+	service := NewService(defaultStore, func() time.Time { return now })
 
 	ctx := context.Background()
 	if err := service.RequireWriteWithStore(ctx, testEstablishmentID, transactionStore); !errors.Is(err, ErrReadOnly) {
@@ -77,13 +75,37 @@ func TestRequireWriteWithStoreUsesTheConfiguredClockAndAlternateStore(t *testing
 	}
 }
 
-type trialStoreStub struct {
+func TestEntitlementsKeepOverlappingTrialAndPaidWindowsIndependent(t *testing.T) {
+	now := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)
+	paid := &AccessWindow{StartsAt: now, EndsAt: now.Add(time.Hour)}
+	trial := &AccessWindow{StartsAt: now.Add(-time.Hour), EndsAt: now.Add(30 * time.Minute)}
+	store := &accessStoreStub{trial: trial, paid: paid}
+	service := NewService(store, func() time.Time { return now })
+	for _, moment := range []time.Time{trial.StartsAt, paid.StartsAt, trial.EndsAt, paid.EndsAt.Add(-time.Nanosecond)} {
+		now = moment
+		if err := service.RequireWrite(t.Context(), testEstablishmentID); err != nil || store.right != writeRight {
+			t.Fatalf("write was refused at %v: %v", now, err)
+		}
+		decisionAt, err := service.RequireScheduleWithStore(t.Context(), testEstablishmentID, store, func() time.Time { return now })
+		if err != nil || store.right != scheduleRight || !decisionAt.Equal(now) {
+			t.Fatalf("agenda was refused at %v: %v", now, err)
+		}
+	}
+	now = paid.EndsAt
+	if err := service.RequireWrite(t.Context(), testEstablishmentID); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("write after both periods ended: %v", err)
+	}
+}
+
+type accessStoreStub struct {
 	establishmentID string
-	trial           *TrialWindow
+	trial, paid     *AccessWindow
+	right           AccessRight
 	err             error
 }
 
-func (stub *trialStoreStub) GetTrialWindow(_ context.Context, establishmentID string) (*TrialWindow, error) {
+func (stub *accessStoreStub) GetAccessWindows(_ context.Context, establishmentID string, right AccessRight, _ *time.Time) (AccessWindows, error) {
 	stub.establishmentID = establishmentID
-	return stub.trial, stub.err
+	stub.right = right
+	return AccessWindows{Trial: stub.trial, Paid: stub.paid, PaidGranted: stub.paid != nil}, stub.err
 }

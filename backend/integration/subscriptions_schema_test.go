@@ -37,7 +37,7 @@ func TestSubscriptionsSchemaPreservesTenantPeriodsAndHistory(t *testing.T) {
 	}
 	tenant, owner := createOwner()
 	otherTenant, otherOwner := createOwner()
-	if err := goose.UpContext(ctx, database, directory); err != nil {
+	if err := goose.UpToContext(ctx, database, directory, 39); err != nil {
 		t.Fatal(err)
 	}
 	var priceID uuid.UUID

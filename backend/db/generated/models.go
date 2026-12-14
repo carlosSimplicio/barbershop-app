@@ -423,6 +423,11 @@ type SubscriptionPlanPrice struct {
 	Current     bool        `json:"current"`
 }
 
+type SubscriptionPlanRight struct {
+	PlanID pgtype.UUID `json:"plan_id"`
+	Code   string      `json:"code"`
+}
+
 type User struct {
 	ID                     pgtype.UUID        `json:"id"`
 	EstablishmentID        pgtype.UUID        `json:"establishment_id"`

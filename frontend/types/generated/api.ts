@@ -1054,7 +1054,7 @@ export interface paths {
         };
         /**
          * Consulta catálogo e vínculos de um profissional do estabelecimento
-         * @description Exclusivo ao proprietário. Inclui serviços e profissionais inativos; ausência ou inatividade do vínculo resulta em associated false. Leitura permanece disponível sem trial ativo.
+         * @description Exclusivo ao proprietário. Inclui serviços e profissionais inativos; ausência ou inatividade do vínculo resulta em associated false. Leitura permanece disponível sem acesso ativo.
          */
         get: operations["getProfessionalServices"];
         put?: never;
@@ -1100,7 +1100,7 @@ export interface paths {
         };
         /**
          * Consulta a comissão de um serviço associado ao profissional
-         * @description Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o trial.
+         * @description Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o acesso.
          */
         get: operations["getProfessionalServiceCommission"];
         /**
@@ -1703,7 +1703,7 @@ export interface components {
             limit: number;
             offset: number;
             has_more: boolean;
-            /** @description Direito de escrita resolvido centralmente; leitura permanece disponível sem trial ativo. */
+            /** @description Direito de escrita resolvido centralmente; leitura permanece disponível sem acesso ativo. */
             can_write: boolean;
         };
         PasswordRecoveryRequest: {
@@ -5561,7 +5561,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cadastro do profissional, disponível inclusive sem trial ativo */
+            /** @description Cadastro do profissional, disponível inclusive sem acesso ativo */
             200: {
                 headers: {
                     [name: string]: unknown;
