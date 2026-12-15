@@ -434,7 +434,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista reservas futuras ligadas a profissional ou serviço inativo */
+        /** Lista reservas afetadas por cadastros inativos ou pela expiração do acesso */
         get: operations["getOperationalAgendaAlerts"];
         put?: never;
         post?: never;
@@ -1932,7 +1932,7 @@ export interface components {
             time_zone: string;
             /**
              * Format: date-time
-             * @description Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+             * @description Instante UTC do servidor usado para determinar a elegibilidade dos alertas.
              */
             as_of: string;
             limit: number;
@@ -1942,10 +1942,12 @@ export interface components {
         };
         OperationalAgendaAlert: {
             appointment: components["schemas"]["OperationalAgendaAppointment"];
-            /** @description Indica que o serviço vinculado à reserva está inativo. */
+            /** @description Indica que o serviço vinculado à reserva está inativo no momento da consulta. */
             service_inactive: boolean;
-            /** @description Indica que o profissional responsável pela reserva está inativo. */
+            /** @description Indica que o profissional responsável pela reserva está inativo no momento da consulta. */
             professional_inactive: boolean;
+            /** @description Indica que a reserva continua marcada após a reativação e que seu horário passou durante a expiração do acesso. */
+            access_expired: boolean;
         };
         OperationalAgendaHistoryResponse: {
             /** Format: uuid */

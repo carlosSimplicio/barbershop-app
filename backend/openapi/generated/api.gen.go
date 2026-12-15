@@ -1164,18 +1164,20 @@ type LoginRequest struct {
 
 // OperationalAgendaAlert defines model for OperationalAgendaAlert.
 type OperationalAgendaAlert struct {
-	Appointment OperationalAgendaAppointment `json:"appointment"`
+	// AccessExpired Indica que a reserva continua marcada após a reativação e que seu horário passou durante a expiração do acesso.
+	AccessExpired bool                         `json:"access_expired"`
+	Appointment   OperationalAgendaAppointment `json:"appointment"`
 
-	// ProfessionalInactive Indica que o profissional responsável pela reserva está inativo.
+	// ProfessionalInactive Indica que o profissional responsável pela reserva está inativo no momento da consulta.
 	ProfessionalInactive bool `json:"professional_inactive"`
 
-	// ServiceInactive Indica que o serviço vinculado à reserva está inativo.
+	// ServiceInactive Indica que o serviço vinculado à reserva está inativo no momento da consulta.
 	ServiceInactive bool `json:"service_inactive"`
 }
 
 // OperationalAgendaAlertsResponse defines model for OperationalAgendaAlertsResponse.
 type OperationalAgendaAlertsResponse struct {
-	// AsOf Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+	// AsOf Instante UTC do servidor usado para determinar a elegibilidade dos alertas.
 	AsOf     time.Time                `json:"as_of"`
 	HasMore  bool                     `json:"has_more"`
 	Items    []OperationalAgendaAlert `json:"items"`
@@ -2928,7 +2930,7 @@ type ServerInterface interface {
 	// PostOperationalAppointment Cria um agendamento pelo painel
 	// (POST /appointments)
 	PostOperationalAppointment(c *gin.Context)
-	// GetOperationalAgendaAlerts Lista reservas futuras ligadas a profissional ou serviço inativo
+	// GetOperationalAgendaAlerts Lista reservas afetadas por cadastros inativos ou pela expiração do acesso
 	// (GET /appointments/alerts)
 	GetOperationalAgendaAlerts(c *gin.Context, params GetOperationalAgendaAlertsParams)
 	// GetOperationalAvailability Consulta horários disponíveis pela equipe

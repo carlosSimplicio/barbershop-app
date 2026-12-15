@@ -2,11 +2,13 @@ package appointments
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
 	db "barbershop-app/backend/db/generated"
 	"barbershop-app/backend/internal/auth"
+	"barbershop-app/backend/internal/entitlements"
 	"barbershop-app/backend/internal/platform/pagination"
 	api "barbershop-app/backend/openapi/generated"
 
@@ -19,6 +21,7 @@ type agendaAlert struct {
 	Appointment          agendaAppointment
 	ServiceInactive      bool
 	ProfessionalInactive bool
+	AccessExpired        bool
 }
 
 type agendaAlertsPage struct {
@@ -39,10 +42,11 @@ func (service *AgendaService) alerts(ctx context.Context, principal auth.Princip
 	if err := validateAgendaPagination(limit, offset); err != nil {
 		return agendaAlertsPage{}, err
 	}
-	return service.store.readAgendaAlerts(ctx, tenant, limit, offset, service.now)
+	return service.store.readAgendaAlerts(ctx, tenant, limit, offset, service.now, service.access.RequireWriteAt)
 }
 
-func (store *PostgresStore) readAgendaAlerts(ctx context.Context, tenant uuid.UUID, limit, offset int, now func() time.Time) (agendaAlertsPage, error) {
+func (store *PostgresStore) readAgendaAlerts(ctx context.Context, tenant uuid.UUID, limit, offset int, now func() time.Time,
+	requireWrite agendaWriteAtCheck) (agendaAlertsPage, error) {
 	var page agendaAlertsPage
 	err := pgx.BeginTxFunc(ctx, store.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		queries := db.New(tx)
@@ -52,8 +56,12 @@ func (store *PostgresStore) readAgendaAlerts(ctx context.Context, tenant uuid.UU
 			return err
 		}
 		asOf := now().UTC()
+		accessErr := requireWrite(ctx, tenant.String(), entitlements.NewPostgresStore(tx), asOf)
+		if accessErr != nil && !errors.Is(accessErr, entitlements.ErrReadOnly) {
+			return accessErr
+		}
 		rows, err := queries.ListOperationalAgendaAlerts(ctx, db.ListOperationalAgendaAlertsParams{
-			EstablishmentID: establishmentID, AsOf: dbTime(asOf),
+			EstablishmentID: establishmentID, AsOf: dbTime(asOf), IncludeExpired: accessErr == nil,
 			PageSize: int32(limit + 1), PageOffset: int32(offset),
 		})
 		if err != nil {
@@ -70,7 +78,7 @@ func (store *PostgresStore) readAgendaAlerts(ctx context.Context, tenant uuid.UU
 					StartsAt: row.StartsAt.Time.UTC(), EndsAt: row.EndsAt.Time.UTC(), State: row.State, Version: row.ScheduleVersion,
 					PriceCents: row.PriceCents,
 				},
-				ServiceInactive: row.ServiceInactive.Bool, ProfessionalInactive: row.ProfessionalInactive.Bool,
+				ServiceInactive: row.ServiceInactive.Bool, ProfessionalInactive: row.ProfessionalInactive.Bool, AccessExpired: row.AccessExpired,
 			})
 		}
 		return nil
@@ -101,6 +109,7 @@ func (handler *AgendaHandler) GetAlerts(httpContext *gin.Context, parameters api
 		items = append(items, api.OperationalAgendaAlert{
 			Appointment:     agendaAppointmentResponse(item.Appointment),
 			ServiceInactive: item.ServiceInactive, ProfessionalInactive: item.ProfessionalInactive,
+			AccessExpired: item.AccessExpired,
 		})
 	}
 	httpContext.JSON(http.StatusOK, api.OperationalAgendaAlertsResponse{

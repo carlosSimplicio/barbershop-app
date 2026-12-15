@@ -548,7 +548,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Preservar dados no cancelamento e manter a cobrança simulada sem reembolso automático.
 - [x] Com acesso expirado, preservar dados, congelar agendamentos e colocar o painel em leitura.
 - [x] Na reativação, restaurar direitos sem alterar automaticamente estados ou registros preservados.
-- [ ] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.
+- [x] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.
 - [x] Consultar pela API a situação comercial, trial, termos, período e ações disponíveis para o proprietário, inclusive com acesso expirado.
 - [x] Exibir no painel do proprietário situação do trial e da assinatura, acesso expirado e comparação de valores mensal e anual.
 - [x] Confirmar contratação, recontratação, cancelamento e retomada da renovação pela interface.

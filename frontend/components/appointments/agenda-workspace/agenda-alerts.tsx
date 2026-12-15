@@ -64,6 +64,9 @@ export function AgendaAlerts({
       ? read.page
       : undefined;
   const bannerPage = current ? page : read?.page;
+  const hasExpiredAccessAlerts = bannerPage?.items.some(
+    (item) => item.access_expired,
+  );
   const settled = current !== undefined;
   const format = page && agendaTimeFormatters(page.time_zone);
   const sessionRefused = useEffectEvent(onSessionRefused);
@@ -105,7 +108,7 @@ export function AgendaAlerts({
   }, [query, revision]);
 
   useEffect(() => {
-    const first = page?.items[0];
+    const first = page?.items.find((item) => !item.access_expired);
     if (!page || !first) return;
     // Use elapsed time from the eligibility check even if the browser clock is skewed.
     const delay =
@@ -141,7 +144,11 @@ export function AgendaAlerts({
       {bannerPage?.items.length ? (
         <Feedback
           variant="warning"
-          title="Agendamentos com itens inativos"
+          title={
+            hasExpiredAccessAlerts
+              ? "Agendamentos para revisar"
+              : "Agendamentos com itens inativos"
+          }
           action={
             <Button
               variant="secondary"
@@ -156,7 +163,9 @@ export function AgendaAlerts({
             </Button>
           }
         >
-          As reservas continuam agendadas.
+          {hasExpiredAccessAlerts
+            ? "Há reservas que passaram enquanto o acesso estava expirado."
+            : "As reservas continuam agendadas."}
         </Feedback>
       ) : current && !page && !open ? (
         <Feedback
@@ -191,7 +200,7 @@ export function AgendaAlerts({
             busy={false}
             messages={{
               loading: "Carregando alertas…",
-              empty: "Nenhuma reserva futura ligada a itens inativos.",
+              empty: "Nenhuma reserva afetada.",
               errorTitle: "Não foi possível carregar os alertas",
               errorDescription: "Tente consultar os alertas novamente.",
             }}
@@ -222,6 +231,9 @@ export function AgendaAlerts({
                   {item.professional_inactive ? (
                     <span>Profissional inativo</span>
                   ) : null}
+                  {item.access_expired && (
+                    <span>Horário durante a expiração do acesso</span>
+                  )}
                 </RecordSummary>
               );
             }}
@@ -252,15 +264,21 @@ function isAgendaAlertsPage(
     typeof value.has_more === "boolean" &&
     Array.isArray(value.items) &&
     value.items.length <= DEFAULT_PAGE_SIZE &&
-    value.items.every(
-      (item: unknown) =>
-        isRecord(item) &&
-        typeof item.service_inactive === "boolean" &&
-        typeof item.professional_inactive === "boolean" &&
-        (item.service_inactive || item.professional_inactive) &&
-        isAgendaAppointment(item.appointment) &&
-        item.appointment.state === "scheduled" &&
-        Date.parse(item.appointment.starts_at) >= asOf,
-    )
+    value.items.every((item: unknown) => isAgendaAlert(item, asOf))
   );
+}
+
+function isAgendaAlert(item: unknown, asOf: number): boolean {
+  if (
+    !isRecord(item) ||
+    typeof item.service_inactive !== "boolean" ||
+    typeof item.professional_inactive !== "boolean" ||
+    typeof item.access_expired !== "boolean" ||
+    !isAgendaAppointment(item.appointment) ||
+    item.appointment.state !== "scheduled"
+  )
+    return false;
+  const start = Date.parse(item.appointment.starts_at);
+  const inactive = item.service_inactive || item.professional_inactive;
+  return item.access_expired ? start <= asOf : inactive && start >= asOf;
 }

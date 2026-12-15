@@ -1259,7 +1259,7 @@ paths:
   /appointments/alerts:
     get:
       operationId: getOperationalAgendaAlerts
-      summary: Lista reservas futuras ligadas a profissional ou serviço inativo
+      summary: Lista reservas afetadas por cadastros inativos ou pela expiração do acesso
       tags: [appointments]
       security:
         - accessCookie: []
@@ -4967,7 +4967,7 @@ components:
         as_of:
           type: string
           format: date-time
-          description: Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+          description: Instante UTC do servidor usado para determinar a elegibilidade dos alertas.
         limit:
           type: integer
         offset:
@@ -4981,16 +4981,19 @@ components:
     OperationalAgendaAlert:
       type: object
       additionalProperties: false
-      required: [appointment, service_inactive, professional_inactive]
+      required: [appointment, service_inactive, professional_inactive, access_expired]
       properties:
         appointment:
           $ref: "#/components/schemas/OperationalAgendaAppointment"
         service_inactive:
           type: boolean
-          description: Indica que o serviço vinculado à reserva está inativo.
+          description: Indica que o serviço vinculado à reserva está inativo no momento da consulta.
         professional_inactive:
           type: boolean
-          description: Indica que o profissional responsável pela reserva está inativo.
+          description: Indica que o profissional responsável pela reserva está inativo no momento da consulta.
+        access_expired:
+          type: boolean
+          description: Indica que a reserva continua marcada após a reativação e que seu horário passou durante a expiração do acesso.
     OperationalAgendaHistoryResponse:
       type: object
       additionalProperties: false

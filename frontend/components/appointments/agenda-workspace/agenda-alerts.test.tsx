@@ -36,6 +36,7 @@ const alert = {
   appointment,
   service_inactive: true,
   professional_inactive: true,
+  access_expired: false,
 };
 const pagination = { limit: 20, offset: 0, has_more: false };
 const asOf = `${date}T12:00:00Z`;
@@ -43,6 +44,73 @@ const asOf = `${date}T12:00:00Z`;
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+test("mostra a reserva do período expirado, abre o dia e evita atualizações imediatas", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse(asOf));
+  const missedDate = "2027-01-03";
+  const missed = {
+    ...appointment,
+    starts_at: `${missedDate}T12:00:00Z`,
+    ends_at: `${missedDate}T12:30:00Z`,
+  };
+  let alertsReads = 0;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname.endsWith("/alerts")) {
+      alertsReads++;
+      return Response.json({
+        time_zone: timeZone,
+        ...pagination,
+        as_of: asOf,
+        items: [
+          {
+            appointment: missed,
+            service_inactive: false,
+            professional_inactive: true,
+            access_expired: true,
+          },
+        ],
+      });
+    }
+    if (url.pathname.endsWith("/professionals"))
+      return Response.json({ ...pagination, items: [], can_write: true });
+    const selectedDate = url.searchParams.get("date") ?? date;
+    return Response.json({
+      time_zone: timeZone,
+      date: selectedDate,
+      as_of: asOf,
+      ...pagination,
+      can_write: true,
+      appointments: selectedDate === missedDate ? [missed] : [],
+    });
+  });
+  await act(async () => {
+    render(<AgendaWorkspace owner />);
+  });
+  expect(screen.getByText("Agendamentos para revisar")).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(alertsReads).toBe(1);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ver alertas" }));
+  });
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Alertas da Agenda" }),
+  );
+  expect(
+    dialog.getByText("Horário durante a expiração do acesso"),
+  ).toBeVisible();
+  await act(async () => {
+    fireEvent.click(
+      dialog.getByRole("button", { name: /Abrir dia de Cliente fictício/ }),
+    );
+  });
+  expect(screen.getByLabelText("Data")).toHaveValue(missedDate);
+  expect(
+    screen.getByRole("option", { name: "Lu (Inativo)" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(missed.client_name)).toBeVisible();
 });
 
 test("mostra as duas causas e abre diretamente a segunda página da reserva em modo somente leitura", async () => {
@@ -232,9 +300,7 @@ test("revalida os alertas ao recuperar o foco e consulta novamente na abertura",
   expect(button).toHaveFocus();
   resolved = true;
   fireEvent.click(button);
-  expect(
-    await screen.findByText("Nenhuma reserva futura ligada a itens inativos."),
-  ).toBeVisible();
+  expect(await screen.findByText("Nenhuma reserva afetada.")).toBeVisible();
   expect(alertsReads).toBe(4);
 });
 
