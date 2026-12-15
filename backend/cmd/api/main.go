@@ -37,6 +37,7 @@ import (
 	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
+	"barbershop-app/backend/internal/subscriptions"
 
 	"github.com/gin-gonic/gin"
 )
@@ -119,7 +120,7 @@ func run() error {
 	sessions := auth.NewSessionService(authStore, passwords, accessTokens, csrfTokens)
 	confirmationVerification := emailconfirmation.NewEmailConfirmationVerificationService(onboardingStore, sessions)
 	entitlementsStore := entitlements.NewPostgresStore(pool)
-	entitlementService := entitlements.NewService(entitlementsStore)
+	entitlementService := entitlements.NewService(entitlementsStore, time.Now)
 	establishmentStore := establishment.NewPostgresStore(pool)
 	establishments := establishment.NewService(establishmentStore)
 	establishmentSettingsStore := establishment.NewPostgresSettingsStore(pool)
@@ -164,6 +165,27 @@ func run() error {
 	expenseStore := expenses.NewPostgresStore(pool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, time.Now)
+	subscriptionCatalogStore := subscriptions.NewCatalogStore(pool)
+	subscriptionCatalog := subscriptions.NewCatalogService(subscriptionCatalogStore)
+	subscriptionStore := subscriptions.NewPostgresStore(pool)
+	var subscriptionBilling subscriptions.BillingGateway
+	if configuration.SubscriptionBillingProvider == "mock" {
+		subscriptionBilling = subscriptions.NewMockGateway(configuration.SubscriptionMockRenewalScenario, logger)
+		renewalService := subscriptions.NewRenewalService(subscriptionStore, subscriptionBilling, time.Now)
+		renewalContext, stopRenewal := context.WithCancel(rootContext)
+		renewalStopped := make(chan struct{})
+		go func() {
+			defer close(renewalStopped)
+			renewalService.Run(renewalContext, logger)
+		}()
+		defer func() {
+			stopRenewal()
+			<-renewalStopped
+		}()
+	}
+	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, time.Now)
+	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, entitlementService, subscriptionBilling != nil, time.Now)
+	logger.Info("subscription_billing_configured", "provider", configuration.SubscriptionBillingProvider)
 	handler := httpapi.NewHandler(
 		health.NewHandler(pool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -179,6 +201,7 @@ func run() error {
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
+		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout, subscriptionStatus),
 	)
 	authMiddleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, configuration.TrustedOrigins)
 	server := httpserver.New(configuration.HTTPAddress, logger, handler, configuration.TrustedProxyCIDRs, authMiddleware.Handle())

@@ -110,7 +110,7 @@ Critério de saída: os indicadores seguem regime de caixa e produzem os mesmos 
 Escopo principal: restante do 20.
 
 - Finalizar catálogo, versões de preço, períodos e estrutura para futuros adicionais.
-- Implementar gateway mockado, assinatura, renovação manual e cancelamento ao fim do período.
+- Implementar gateway mockado, assinatura, renovação automática e cancelamento ao fim do período.
 - Implementar telas de contratação, situação, renovação e acesso expirado.
 - Validar modo somente leitura, congelamento de agendamentos e reativação.
 - Alertar o proprietário sobre agendamentos que passaram durante a expiração e continuaram `scheduled` após reativar a assinatura.
@@ -194,11 +194,11 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar persistência para revisões de reagendamento público, com versão da reserva, autoria do cliente e termos anteriores e novos.
 - [x] Persistir o histórico das transições de `scheduled` para `canceled` usadas pelo fluxo de bloqueios.
 - [x] Criar persistência para atendimentos, receitas, comissões, despesas, categorias e auditoria financeira.
-- [ ] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
+- [x] Criar persistência para planos, preços, trials, assinaturas, períodos e futuros adicionais.
 - [ ] Usar tipos monetários exatos e nunca ponto flutuante binário para valores financeiros.
 - [ ] Persistir instantes de forma inequívoca e aplicar o fuso IANA do estabelecimento nas regras locais.
 - [ ] Usar transações e proteção contra concorrência em toda operação com invariantes de múltiplas escritas.
-- [ ] Criar seed idempotente e versionado para categorias padrão de despesas, plano inicial e preço mensal de `BRL 20,00`.
+- [x] Criar seeds idempotentes e versionados para categorias padrão de despesas e para o plano inicial com preços de `BRL 20,00` ao mês e `BRL 200,00` ao ano.
 
 ## 4. Frontend e experiência compartilhada
 
@@ -277,8 +277,8 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar componente reutilizável que decide o direito de escrita a partir do trial persistido, incluindo o início e excluindo o fim.
 - [x] Exigir esse direito de escrita na API de cadastro de profissionais.
 - [x] Informar `can_write` na listagem de profissionais pelo componente central, preservando leitura sem trial ativo e distinguindo falhas de infraestrutura.
-- [ ] Estender a decisão de escrita aos períodos de assinatura e aplicá-la aos endpoints de mutação autenticados e públicos.
-- [ ] Com acesso expirado, permitir autenticação, leitura e assinatura/renovação, bloqueando demais mutações.
+- [x] Estender a decisão de escrita aos períodos de assinatura e aplicá-la aos endpoints de mutação autenticados e públicos.
+- [x] Com acesso expirado, permitir autenticação, leitura e gestão da assinatura, bloqueando mutações operacionais.
 - [ ] Cobrir a matriz de autorização e isolamento com testes unitários.
 
 ## 7. Cadastro e administração do estabelecimento
@@ -535,21 +535,23 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Iniciar um único trial de 14 dias após confirmação do e-mail, com acesso completo.
 - [x] Serializar reenvio e consumo da confirmação na ordem proprietário → token, com regressão concorrente em PostgreSQL real.
 - [x] Persistir uso do trial independentemente da assinatura atual para impedir reutilização.
-- [ ] Modelar catálogo com planos, opções de preço e período, sem assumir plano único no schema ou domínio.
-- [ ] Preservar versão, preço e termos contratados no histórico da assinatura.
-- [ ] Preparar adicionais como itens independentes com preço e direitos próprios, sem implementar adicional real no MVP.
+- [x] Modelar e consultar catálogo com planos, opções de período e versões de preço vigentes, sem assumir plano único no schema ou domínio.
+- [x] Preservar versão, preço e termos contratados na persistência do histórico da assinatura.
+- [x] Preparar adicionais como itens independentes com preço e direitos próprios, sem implementar adicional real no MVP.
 - [x] Centralizar a decisão de escrita durante o trial, sem condicionar endpoints diretamente às datas do benefício.
-- [ ] Estender a resolução de direitos aos planos, períodos e adicionais futuros sem condicionais espalhadas por nome de plano.
-- [ ] Criar interface de gateway de cobrança desacoplada.
-- [ ] Implementar gateway mockado, explicitamente configurado e identificado, sem dados ou dinheiro reais.
-- [ ] Permitir assinatura mockada mensal de `BRL 20,00`, aprovada imediatamente e de forma idempotente.
-- [ ] Permitir renovação manual e idempotente; estender período ativo ou iniciar novo período após expiração.
-- [ ] Permitir cancelamento ao fim do período, mantendo acesso até `current_period_end`.
-- [ ] Não produzir reembolso automático nem apagar dados no cancelamento.
-- [ ] Com trial ou assinatura expirados, preservar dados, congelar agendamentos e colocar o painel em leitura.
-- [ ] Na reativação, restaurar direitos sem alterar automaticamente estados ou registros preservados.
-- [ ] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.
-- [ ] Criar telas de situação do trial, assinatura, contratação, renovação, cancelamento e acesso expirado.
+- [x] Estender a resolução de direitos aos planos, períodos e adicionais futuros sem condicionais espalhadas por nome de plano.
+- [x] Criar interface de gateway de cobrança desacoplada.
+- [x] Implementar gateway mockado, explicitamente configurado e identificado em logs, sem dados ou dinheiro reais.
+- [x] Permitir contratação mockada mensal de `BRL 20,00` e anual de `BRL 200,00` pela API, aprovada imediatamente e de forma idempotente.
+- [x] Processar renovação automática e idempotente, retentar falha técnica e iniciar novo período na reativação após expiração.
+- [x] Permitir pela API o cancelamento da renovação sem alterar `current_period_end`, inclusive com renovação pendente, e retomar antes do vencimento.
+- [x] Preservar dados no cancelamento e manter a cobrança simulada sem reembolso automático.
+- [x] Com acesso expirado, preservar dados, congelar agendamentos e colocar o painel em leitura.
+- [x] Na reativação, restaurar direitos sem alterar automaticamente estados ou registros preservados.
+- [x] Após reativar a assinatura, alertar sobre agendamentos que passaram durante a expiração e permaneceram `scheduled`.
+- [x] Consultar pela API a situação comercial, trial, termos, período e ações disponíveis para o proprietário, inclusive com acesso expirado.
+- [x] Exibir no painel do proprietário situação do trial e da assinatura, acesso expirado e comparação de valores mensal e anual.
+- [x] Confirmar contratação, recontratação, cancelamento e retomada da renovação pela interface.
 - [ ] Não criar administração de catálogo pela interface no MVP; alterações são seeds ou migrations versionados.
 - [ ] Definir estados, webhooks e idempotência antes de substituir o mock por gateway real.
 
@@ -644,6 +646,7 @@ Dentro de cada fase, implemente capacidades completas em fatias verticais pequen
 - [x] Criar infraestrutura de integração do backend com Testcontainers, PostgreSQL real, migrations Goose e servidor HTTP TLS descartável.
 - [x] Cobrir por integração os fluxos entregues de health check, cadastro e confirmação do proprietário, autenticação, sessão, consulta do estabelecimento e troca obrigatória de senha do profissional.
 - [ ] Cobrir prioritariamente isolamento de tenant, autorização, autenticação e política de assinatura.
+- [x] Cobrir por integração o acesso por período pago, isolamento, expiração, congelamento da agenda e restauração de direitos na reativação.
 - [x] Cobrir a disponibilidade pública, o snapshot e a concorrência da cota com HTTP e PostgreSQL real.
 - [x] Cobrir a consulta pública por telefone, isolamento, snapshot, paginação e cotas com HTTP e PostgreSQL real. Verificar a interface de consulta com Vitest.
 - [ ] Cobrir concorrência na gravação e transições de agendamento.

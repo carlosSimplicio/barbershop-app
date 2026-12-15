@@ -180,7 +180,7 @@ export function SettingsForm({
             variant: "warning",
             title: "Configurações somente para leitura",
             message:
-              "O trial expirou. Você pode consultar as configurações, mas não salvá-las.",
+              "O acesso expirou. Você pode consultar as configurações, mas não salvá-las.",
           });
           return;
         }
@@ -232,7 +232,7 @@ export function SettingsForm({
     >
       {!settings.can_write ? (
         <Feedback title="Configurações somente para leitura" variant="warning">
-          O trial expirou. Você pode consultar as configurações, mas não
+          O acesso expirou. Você pode consultar as configurações, mas não
           salvá-las.
         </Feedback>
       ) : null}

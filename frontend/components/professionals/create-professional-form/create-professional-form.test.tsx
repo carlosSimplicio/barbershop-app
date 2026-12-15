@@ -86,7 +86,7 @@ test("explica a leitura permitida e o bloqueio de cadastro após o trial", async
   fireEvent.click(screen.getByRole("button", { name: "Cadastrar" }));
 
   expect(
-    await screen.findByText(/período de avaliação não está ativo/i),
+    await screen.findByText(/acesso do estabelecimento expirou/i),
   ).toBeInTheDocument();
   expect(
     screen.getByText(/Você ainda pode consultar a lista/i),

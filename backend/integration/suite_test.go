@@ -47,6 +47,7 @@ import (
 	"barbershop-app/backend/internal/professionals/blocks"
 	"barbershop-app/backend/internal/professionals/offerings"
 	"barbershop-app/backend/internal/professionals/schedule"
+	"barbershop-app/backend/internal/subscriptions"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -139,6 +140,11 @@ func newTestApplication(t *testing.T) *testApplication {
 
 func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock func() time.Time) *testApplication {
 	t.Helper()
+	return newTestApplicationWithClocks(t, availabilityClock, time.Now)
+}
+
+func newTestApplicationWithClocks(t *testing.T, availabilityClock, writeClock func() time.Time) *testApplication {
+	t.Helper()
 	resetDatabase(t)
 	gin.SetMode(gin.TestMode)
 
@@ -176,7 +182,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	confirmationMailer := emailconfirmation.NewConfirmationMailer(messages, trustedOrigin)
 	sessions := auth.NewSessionService(authStore, passwords, accessTokens, csrfTokens)
 	entitlementsStore := entitlements.NewPostgresStore(integrationPool)
-	entitlementService := entitlements.NewService(entitlementsStore)
+	entitlementService := entitlements.NewService(entitlementsStore, writeClock)
 	logoStorage, err := storage.NewLocalStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("create test logo storage: %v", err)
@@ -231,6 +237,12 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 	expenseStore := expenses.NewPostgresStore(integrationPool)
 	expenseCategories := expenses.NewCategoryService(expenseStore, entitlementService)
 	expenseService := expenses.NewService(expenseStore, entitlementService, rateKeys, availabilityClock)
+	subscriptionCatalogStore := subscriptions.NewCatalogStore(integrationPool)
+	subscriptionCatalog := subscriptions.NewCatalogService(subscriptionCatalogStore)
+	subscriptionStore := subscriptions.NewPostgresStore(integrationPool)
+	subscriptionBilling := subscriptions.NewMockGateway("approve", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	subscriptionCheckout := subscriptions.NewCheckoutService(subscriptionStore, subscriptionBilling, availabilityClock)
+	subscriptionStatus := subscriptions.NewStatusService(subscriptionStore, entitlementService, true, availabilityClock)
 	handler := httpapi.NewHandler(
 		health.NewHandler(integrationPool),
 		auth.NewHandler(login, sessions, passwordRecovery, passwordRecoveryVerification),
@@ -246,6 +258,7 @@ func newTestApplicationWithAvailabilityClock(t *testing.T, availabilityClock fun
 		appointments.NewAgendaHandler(agendaService),
 		finance.NewHandler(financialRecords, financialDashboard),
 		expenses.NewHandler(expenseCategories, expenseService),
+		subscriptions.NewHandler(subscriptionCatalog, subscriptionCheckout, subscriptionStatus),
 	)
 	middleware := auth.NewMiddleware(authStore, accessTokens, csrfTokens, []string{trustedOrigin})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -342,9 +355,12 @@ func requiresTestCSRF(method, path string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		return false
 	}
-	if method == http.MethodPost && (path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/") ||
+	if method == http.MethodPost && (path == "/api/v1/subscriptions" || path == "/api/v1/appointments" || strings.HasPrefix(path, "/api/v1/appointments/") ||
 		path == "/api/v1/walk-ins" || strings.HasPrefix(path, "/api/v1/walk-ins/")) ||
 		strings.HasPrefix(path, "/api/v1/expense") {
+		return true
+	}
+	if method == http.MethodPut && strings.HasPrefix(path, "/api/v1/subscriptions/") && strings.HasSuffix(path, "/auto-renewal") {
 		return true
 	}
 	return path == "/api/v1/services" || strings.HasPrefix(path, "/api/v1/services/") || path == "/api/v1/auth/logout" || path == "/api/v1/auth/password/change" || path == "/api/v1/establishment/settings" || path == "/api/v1/establishment/logo" || path == "/api/v1/professionals" || strings.HasPrefix(path, "/api/v1/professionals/")

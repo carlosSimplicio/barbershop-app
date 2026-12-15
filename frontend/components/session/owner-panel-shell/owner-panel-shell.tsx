@@ -13,6 +13,7 @@ export function OwnerPanelShell({
     | "services"
     | "expenses"
     | "finance"
+    | "subscription"
     | "settings"
     | "none";
   children: ReactNode;
@@ -61,6 +62,13 @@ export function OwnerPanelShell({
             href="/painel/financeiro"
           >
             Financeiro
+          </Link>
+          <Link
+            aria-current={activePage === "subscription" ? "page" : undefined}
+            className={styles.link}
+            href="/painel/assinatura"
+          >
+            Assinatura
           </Link>
           <Link
             aria-current={activePage === "settings" ? "page" : undefined}

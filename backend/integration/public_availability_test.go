@@ -638,8 +638,8 @@ func TestPublicAvailabilityEvaluatesTrialAndBookingWindowAfterWaiting(t *testing
 	}{
 		{"slot starts while waiting for admission", "LOCK TABLE auth_login_attempts IN SHARE MODE", "auth_login_attempts", false},
 		{"trial expires while waiting for admission", "LOCK TABLE auth_login_attempts IN SHARE MODE", "auth_login_attempts", true},
-		{"slot starts while reading the trial", "LOCK TABLE establishment_trials IN ACCESS EXCLUSIVE MODE", "GetTrialWindowByEstablishment", false},
-		{"trial expires while reading the trial", "LOCK TABLE establishment_trials IN ACCESS EXCLUSIVE MODE", "GetTrialWindowByEstablishment", true},
+		{"slot starts while reading entitlements", "LOCK TABLE establishment_trials IN ACCESS EXCLUSIVE MODE", "GetEstablishmentAccessWindows", false},
+		{"trial expires while reading entitlements", "LOCK TABLE establishment_trials IN ACCESS EXCLUSIVE MODE", "GetEstablishmentAccessWindows", true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			startedAt := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)

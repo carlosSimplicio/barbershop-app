@@ -29,12 +29,22 @@ type publicBookingFixture struct {
 
 func newPublicBookingFixture(t *testing.T) publicBookingFixture {
 	t.Helper()
+	return newPublicBookingFixtureWithApplication(t, newTestApplicationWithAvailabilityClock)
+}
+
+func newPublicBookingFixtureWithApplication(t *testing.T, application func(*testing.T, func() time.Time) *testApplication) publicBookingFixture {
+	t.Helper()
 	now := time.Date(2027, time.January, 4, 12, 0, 0, 0, time.UTC)
 	clock := new(atomic.Int64)
-	clock.Store(now.Unix())
-	owner := newTestApplicationWithAvailabilityClock(t, func() time.Time { return time.Unix(clock.Load(), 0).UTC() })
+	owner := application(t, func() time.Time {
+		if seconds := clock.Load(); seconds != 0 {
+			return time.Unix(seconds, 0).UTC()
+		}
+		return time.Now()
+	})
 	pair := createAvailabilityPair(t, owner, defaultOwnerRegistration(), 30, true)
 	includeAvailabilityTrialTime(t, pair, now)
+	clock.Store(now.Unix())
 	saveSchedule(t, owner, pair.professionalID, []api.ProfessionalWorkPeriod{{Weekday: 1, StartTime: "09:00", EndTime: "11:30"}})
 	return publicBookingFixture{
 		owner: owner, anonymous: independentClient(t, owner), pair: pair, clock: clock, now: now,

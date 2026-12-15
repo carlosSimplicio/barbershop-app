@@ -1,7 +1,6 @@
 package schedule
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,7 +76,7 @@ func decodeWeek(httpContext *gin.Context) ([]periodInput, error) {
 		}
 		return nil, errInvalidRequest
 	}
-	week, err := decodeObject(payload, 1)
+	week, err := httpserver.DecodeJSONObject(payload, 1)
 	if err != nil {
 		return nil, errInvalidRequest
 	}
@@ -90,7 +89,7 @@ func decodeWeek(httpContext *gin.Context) ([]periodInput, error) {
 	}
 	periods := make([]periodInput, 0, len(rawPeriods))
 	for _, rawPeriod := range rawPeriods {
-		fields, err := decodeObject(rawPeriod, 3)
+		fields, err := httpserver.DecodeJSONObject(rawPeriod, 3)
 		if err != nil {
 			return nil, errInvalidRequest
 		}
@@ -104,38 +103,6 @@ func decodeWeek(httpContext *gin.Context) ([]periodInput, error) {
 		periods = append(periods, periodInput{Weekday: *weekday, StartTime: *start, EndTime: *end})
 	}
 	return periods, nil
-}
-
-// Decode keys explicitly to enforce the contract's casing and prevent a
-// duplicate key from hiding an invalid or null value earlier in the object.
-func decodeObject(payload []byte, fieldCount int) (map[string]json.RawMessage, error) {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	if opening, err := decoder.Token(); err != nil || opening != json.Delim('{') {
-		return nil, errInvalidRequest
-	}
-	fields := make(map[string]json.RawMessage, fieldCount)
-	for decoder.More() {
-		token, err := decoder.Token()
-		key, isKey := token.(string)
-		if err != nil || !isKey || len(fields) == fieldCount {
-			return nil, errInvalidRequest
-		}
-		if _, duplicate := fields[key]; duplicate {
-			return nil, errInvalidRequest
-		}
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
-			return nil, errInvalidRequest
-		}
-		fields[key] = value
-	}
-	if closing, err := decoder.Token(); err != nil || closing != json.Delim('}') || len(fields) != fieldCount {
-		return nil, errInvalidRequest
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return nil, errInvalidRequest
-	}
-	return fields, nil
 }
 
 func writeWeek(httpContext *gin.Context, professionalID uuid.UUID, week Week) {

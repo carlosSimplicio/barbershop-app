@@ -434,7 +434,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lista reservas futuras ligadas a profissional ou serviço inativo */
+        /** Lista reservas afetadas por cadastros inativos ou pela expiração do acesso */
         get: operations["getOperationalAgendaAlerts"];
         put?: never;
         post?: never;
@@ -734,6 +734,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscription-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta as opções vigentes de assinatura
+         * @description Exclusivo do proprietário. Disponível inclusive com acesso expirado.
+         */
+        get: operations["getSubscriptionPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulta o trial e a situação da assinatura do estabelecimento
+         * @description Exclusivo do proprietário, inclusive com acesso expirado.
+         */
+        get: operations["getSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Contrata uma opção de assinatura com cobrança simulada
+         * @description Exclusivo do proprietário, inclusive com acesso expirado. Repetir a mesma chave e preço devolve a contratação original. Alterar o preço para a mesma chave, enviar oferta obsoleta ou já ter assinatura vigente ou com renovação pendente produz conflito.
+         */
+        post: operations["postSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscriptions/{subscription_id}/auto-renewal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cancela ou retoma a renovação automática
+         * @description Exclusivo do proprietário. A alteração usa o identificador do período consultado e preserva o fim do período pago. A retomada é permitida antes do vencimento.
+         */
+        put: operations["putSubscriptionAutoRenewal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expenses": {
         parameters: {
             query?: never;
@@ -974,7 +1054,7 @@ export interface paths {
         };
         /**
          * Consulta catálogo e vínculos de um profissional do estabelecimento
-         * @description Exclusivo ao proprietário. Inclui serviços e profissionais inativos; ausência ou inatividade do vínculo resulta em associated false. Leitura permanece disponível sem trial ativo.
+         * @description Exclusivo ao proprietário. Inclui serviços e profissionais inativos; ausência ou inatividade do vínculo resulta em associated false. Leitura permanece disponível sem acesso ativo.
          */
         get: operations["getProfessionalServices"];
         put?: never;
@@ -1020,7 +1100,7 @@ export interface paths {
         };
         /**
          * Consulta a comissão de um serviço associado ao profissional
-         * @description Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o trial.
+         * @description Exclusivo ao proprietário do estabelecimento. A consulta inclui cadastros inativos e está disponível após expirar o acesso.
          */
         get: operations["getProfessionalServiceCommission"];
         /**
@@ -1289,6 +1369,98 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SubscriptionAutoRenewalRequest: {
+            /** Format: uuid */
+            expected_period_id: string;
+            /** @description True retoma a renovação, false cancela as próximas tentativas. */
+            auto_renew: boolean;
+        };
+        /** @enum {string} */
+        SubscriptionLifecycleStatus: "none" | "active" | "cancellation_scheduled" | "renewal_pending" | "declined" | "expired";
+        SubscriptionOverview: {
+            status: components["schemas"]["SubscriptionLifecycleStatus"];
+            /** @enum {string} */
+            billing_mode: "simulated" | "disabled";
+            /** @description Fuso IANA do estabelecimento. */
+            time_zone: string;
+            trial: components["schemas"]["EstablishmentTrial"] | null;
+            subscription: components["schemas"]["SubscriptionContract"] | null;
+            can_subscribe: boolean;
+            can_cancel: boolean;
+            can_resume: boolean;
+            /** @description Direito efetivo de escrita do estabelecimento, avaliado pela política central de acesso no mesmo snapshot. */
+            can_write: boolean;
+        };
+        SubscriptionContract: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            current_period_id: string;
+            /** Format: uuid */
+            price_id: string;
+            /** Format: int32 */
+            interval_months: number;
+            /** Format: int64 */
+            amount_cents: number;
+            /** @constant */
+            currency: "BRL";
+            /** Format: date-time */
+            current_period_start: string;
+            /** Format: date-time */
+            current_period_end: string;
+            /** Format: date-time */
+            next_renewal_at: string | null;
+            auto_renew: boolean;
+        };
+        SubscriptionPurchaseRequest: {
+            /**
+             * Format: uuid
+             * @description Versão do preço confirmada pelo proprietário.
+             */
+            price_id: string;
+            /**
+             * Format: uuid
+             * @description Identidade da tentativa de contratação no estabelecimento. Reutilize na repetição da mesma solicitação.
+             */
+            operation_key: string;
+        };
+        SubscriptionPurchase: {
+            /** Format: uuid */
+            subscription_id: string;
+            /** Format: uuid */
+            period_id: string;
+            /** Format: uuid */
+            price_id: string;
+            /** Format: int32 */
+            interval_months: number;
+            /** Format: int64 */
+            amount_cents: number;
+            /** @constant */
+            currency: "BRL";
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
+        SubscriptionCatalog: {
+            options: components["schemas"]["SubscriptionCatalogOption"][];
+        };
+        SubscriptionCatalogOption: {
+            /** Format: uuid */
+            plan_id: string;
+            plan_name: string;
+            /**
+             * Format: uuid
+             * @description Identificador da versão vigente do preço para esta opção.
+             */
+            price_id: string;
+            /** Format: int32 */
+            interval_months: number;
+            /** @constant */
+            currency: "BRL";
+            /** Format: int64 */
+            amount_cents: number;
+        };
         ProfessionalWorkPeriod: {
             /** @description Dia ISO da semana, de segunda-feira a domingo. */
             weekday: number;
@@ -1533,7 +1705,7 @@ export interface components {
             limit: number;
             offset: number;
             has_more: boolean;
-            /** @description Direito de escrita resolvido centralmente; leitura permanece disponível sem trial ativo. */
+            /** @description Direito de escrita resolvido centralmente; leitura permanece disponível sem acesso ativo. */
             can_write: boolean;
         };
         PasswordRecoveryRequest: {
@@ -1760,7 +1932,7 @@ export interface components {
             time_zone: string;
             /**
              * Format: date-time
-             * @description Instante UTC do servidor usado para verificar se a reserva ainda é futura.
+             * @description Instante UTC do servidor usado para determinar a elegibilidade dos alertas.
              */
             as_of: string;
             limit: number;
@@ -1770,10 +1942,12 @@ export interface components {
         };
         OperationalAgendaAlert: {
             appointment: components["schemas"]["OperationalAgendaAppointment"];
-            /** @description Indica que o serviço vinculado à reserva está inativo. */
+            /** @description Indica que o serviço vinculado à reserva está inativo no momento da consulta. */
             service_inactive: boolean;
-            /** @description Indica que o profissional responsável pela reserva está inativo. */
+            /** @description Indica que o profissional responsável pela reserva está inativo no momento da consulta. */
             professional_inactive: boolean;
+            /** @description Indica que a reserva continua marcada após a reativação e que seu horário passou durante a expiração do acesso. */
+            access_expired: boolean;
         };
         OperationalAgendaHistoryResponse: {
             /** Format: uuid */
@@ -4756,6 +4930,118 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    getSubscriptionPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planos e opções de preço vigentes */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionCatalog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Situação comercial e ações disponíveis */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    postSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionPurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Contratação aprovada ou confirmação de contratação idempotente */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionPurchase"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    putSubscriptionAutoRenewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionAutoRenewalRequest"];
+            };
+        };
+        responses: {
+            /** @description Estado comercial confirmado */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     getExpenses: {
         parameters: {
             query: {
@@ -5279,7 +5565,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cadastro do profissional, disponível inclusive sem trial ativo */
+            /** @description Cadastro do profissional, disponível inclusive sem acesso ativo */
             200: {
                 headers: {
                     [name: string]: unknown;

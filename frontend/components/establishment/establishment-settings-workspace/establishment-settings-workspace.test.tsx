@@ -426,7 +426,7 @@ test("bloqueia escrita e alteração de fuso conforme as permissões do backend"
 
   expect(
     await screen.findByText(
-      "O trial expirou. Você pode consultar as configurações, mas não salvá-las.",
+      "O acesso expirou. Você pode consultar as configurações, mas não salvá-las.",
     ),
   ).toBeVisible();
   expect(screen.getByLabelText("Fuso horário")).toBeDisabled();

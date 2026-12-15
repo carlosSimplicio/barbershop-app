@@ -17,27 +17,29 @@ import (
 )
 
 type Config struct {
-	Environment       string
-	HTTPAddress       string
-	DatabaseURL       string
-	LogLevel          string
-	ShutdownTimeout   time.Duration
-	Argon2MemoryKiB   uint32
-	Argon2Iterations  uint32
-	Argon2Parallelism uint8
-	JWTActiveKeyID    string
-	JWTPrivateKey     ed25519.PrivateKey
-	JWTPublicKeys     map[string]ed25519.PublicKey
-	CSRFSigningKey    []byte
-	RateLimitHMACKey  []byte
-	TrustedOrigins    []string
-	TrustedProxyCIDRs []string
-	EmailProvider     string
-	PublicAppURL      string
-	LogoStorageDir    string
-	SMTPHost          string
-	SMTPPort          uint16
-	SMTPFrom          string
+	Environment                     string
+	HTTPAddress                     string
+	DatabaseURL                     string
+	LogLevel                        string
+	ShutdownTimeout                 time.Duration
+	Argon2MemoryKiB                 uint32
+	Argon2Iterations                uint32
+	Argon2Parallelism               uint8
+	JWTActiveKeyID                  string
+	JWTPrivateKey                   ed25519.PrivateKey
+	JWTPublicKeys                   map[string]ed25519.PublicKey
+	CSRFSigningKey                  []byte
+	RateLimitHMACKey                []byte
+	TrustedOrigins                  []string
+	TrustedProxyCIDRs               []string
+	EmailProvider                   string
+	SubscriptionBillingProvider     string
+	SubscriptionMockRenewalScenario string
+	PublicAppURL                    string
+	LogoStorageDir                  string
+	SMTPHost                        string
+	SMTPPort                        uint16
+	SMTPFrom                        string
 }
 
 func Load() (Config, error) {
@@ -90,11 +92,34 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	if err := loadAuthenticationConfig(&config, lookup); err != nil {
 		return Config{}, err
 	}
+	if err := loadSubscriptionBillingConfig(&config, lookup); err != nil {
+		return Config{}, err
+	}
 	if err := loadEmailConfig(&config, lookup); err != nil {
 		return Config{}, err
 	}
 
 	return config, nil
+}
+
+func loadSubscriptionBillingConfig(config *Config, lookup func(string) (string, bool)) error {
+	config.SubscriptionBillingProvider = valueOrDefault(lookup, "SUBSCRIPTION_BILLING_PROVIDER", "disabled")
+	switch config.SubscriptionBillingProvider {
+	case "disabled":
+	case "mock":
+		if config.Environment == "production" {
+			return errors.New("production subscription billing requires a supported real provider")
+		}
+	default:
+		return errors.New("SUBSCRIPTION_BILLING_PROVIDER must be disabled or mock")
+	}
+	config.SubscriptionMockRenewalScenario = valueOrDefault(lookup, "SUBSCRIPTION_MOCK_RENEWAL_SCENARIO", "approve")
+	switch config.SubscriptionMockRenewalScenario {
+	case "approve", "retry_once", "decline":
+		return nil
+	default:
+		return errors.New("SUBSCRIPTION_MOCK_RENEWAL_SCENARIO must be approve, retry_once, or decline")
+	}
 }
 
 func loadEmailConfig(config *Config, lookup func(string) (string, bool)) error {
